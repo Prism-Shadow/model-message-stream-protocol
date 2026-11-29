@@ -3,6 +3,7 @@
 - **Date:** 2026-11-30
 - **Type:** process
 - **Scope:** `design`, `site`, `skills`, `ci`
+- **PR:** [#368](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/368)
 
 [English](2026-11-30-artspec-rfcs-and-skills.md)
 
