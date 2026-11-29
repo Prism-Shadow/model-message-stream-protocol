@@ -331,6 +331,15 @@
         "cost_usd": 0.00089314,
         "error": null,
         "samples": 3
+      },
+      "2026-11-29": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 604,
+        "tps": 170.8,
+        "cost_usd": 0.00076,
+        "error": null,
+        "samples": 3
       }
     },
     "google-genai+https://aiplatform.googleapis.com+gemini-3.8-flash": {
@@ -661,6 +670,15 @@
         "ttft_ms": 1813,
         "tps": 82.2,
         "cost_usd": 0.008976,
+        "error": null,
+        "samples": 3
+      },
+      "2026-11-29": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 1498,
+        "tps": 87.5,
+        "cost_usd": 0.0091935,
         "error": null,
         "samples": 3
       }
@@ -997,6 +1015,15 @@
         "cost_usd": 0.00076434,
         "error": null,
         "samples": 3
+      },
+      "2026-11-29": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 815,
+        "tps": 102.8,
+        "cost_usd": 0.00134583,
+        "error": null,
+        "samples": 3
       }
     },
     "zai-official+https://tokendance.space/gateway/v1+glm-5.3-flash": {
@@ -1141,6 +1168,15 @@
         "ttft_ms": 1657,
         "tps": 37.7,
         "cost_usd": 0.00044475,
+        "error": null,
+        "samples": 3
+      },
+      "2026-11-29": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 3257,
+        "tps": 37.0,
+        "cost_usd": 0.00044547,
         "error": null,
         "samples": 3
       }
@@ -1289,6 +1325,15 @@
         "cost_usd": 0.00065524,
         "error": null,
         "samples": 3
+      },
+      "2026-11-29": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 1002,
+        "tps": 73.6,
+        "cost_usd": 0.00059006,
+        "error": null,
+        "samples": 3
       }
     },
     "openai-responses+https://tokendance.space/gateway/v1+mimo-v2.6-flash": {
@@ -1432,6 +1477,15 @@
         "ok": 3,
         "ttft_ms": 1078,
         "tps": 35.5,
+        "cost_usd": 0.00035543,
+        "error": null,
+        "samples": 3
+      },
+      "2026-11-29": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 2916,
+        "tps": 30.0,
         "cost_usd": 0.00035543,
         "error": null,
         "samples": 3
@@ -1579,6 +1633,15 @@
         "ttft_ms": 587,
         "tps": 82.1,
         "cost_usd": 0.019176,
+        "error": null,
+        "samples": 3
+      },
+      "2026-11-29": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 613,
+        "tps": 79.2,
+        "cost_usd": 0.018936,
         "error": null,
         "samples": 3
       }
