@@ -1,13 +1,24 @@
 ---
 import Base from "./Base.astro";
 import DocSearch from "../components/DocSearch.astro";
-import { designHtml, docDescription, docSummary, type DocFile } from "../shared/docs";
+import RfcIndexTable from "@artspec/ui-astro/RfcIndex.astro";
+import RfcMetaBar from "@artspec/ui-astro/RfcMeta.astro";
+import RfcChanges from "@artspec/ui-astro/RfcChanges.astro";
+import { prs as rfcPrRecords } from "virtual:mmsp-rfc-prs";
+import { designHtml, docDescription, docFile, docSummary, type DocFile } from "../shared/docs";
 import { STRINGS, localePath, type Locale } from "../shared/i18n";
+import {
+  buildMmspRfcTree,
+  mmspRfcChanges,
+  mmspRfcMeta,
+  stripMmspRfcHeaderAndChanges,
+} from "../shared/rfcs";
 import {
   ALL_DOCS,
   ALL_RFCS,
   DOC_SECTIONS,
   REPO_URL,
+  RFC_INDEX,
   RFC_SECTIONS,
   docHref,
   docMarkdownPath,
@@ -43,6 +54,35 @@ const entryTitle = (item: DocLink) =>
   item.number ? item.title[locale].replace(/^MMSP-RFC-\d+\s+/, "") : item.title[locale];
 // the page's own Markdown, served next to it (see src/pages/docs/[slug].md.ts, src/pages/rfcs/[slug].md.ts)
 const markdown = localePath(locale, docMarkdownPath(doc));
+const isRfcIndex = doc === RFC_INDEX;
+const isRfcDoc = doc.area === "rfc" && !isRfcIndex;
+const rfcMeta = isRfcDoc
+  ? mmspRfcMeta(
+      doc,
+      page.rawContent(),
+      locale === "zh" ? docFile("en", doc).rawContent() : undefined,
+      rfcPrRecords,
+    )
+  : undefined;
+const rfcChanges = isRfcDoc ? mmspRfcChanges(doc, page.rawContent(), rfcPrRecords) : undefined;
+const rfcBodyHtml =
+  isRfcDoc && html !== undefined
+    ? stripMmspRfcHeaderAndChanges(
+        html,
+        Boolean(rfcMeta?.fields?.length),
+        Boolean(rfcChanges?.releases.length),
+      )
+    : html;
+const rfcTree = isRfcIndex
+  ? buildMmspRfcTree(
+      ALL_RFCS.filter((item) => item !== RFC_INDEX),
+      locale,
+      (item) => docHref(locale, item),
+      (item) => docFile(locale, item).rawContent(),
+      (item) => (locale === "zh" ? docFile("en", item).rawContent() : undefined),
+      rfcPrRecords,
+    )
+  : undefined;
 
 const label = "text-[13px] font-semibold text-gray-900 dark:text-gray-100";
 const entry = "-ml-px block border-l py-1 pl-3 transition-colors";
@@ -152,11 +192,17 @@ const number = "mono shrink-0 text-xs text-gray-400 dark:text-gray-500";
             </button>
           </div>
           {description && <p class="mt-3 text-[15px] text-gray-600 dark:text-gray-400">{description}</p>}
+          {rfcMeta && <RfcMetaBar locale={locale} meta={rfcMeta} />}
         </header>
 
+        {isRfcIndex && rfcTree && <RfcIndexTable locale={locale} tree={rfcTree} />}
+
         <div class="md-body mt-6 text-[15px] text-gray-800 dark:text-gray-200">
-          {html === undefined ? <Content /> : <Fragment set:html={html} />}
+          {rfcBodyHtml === undefined ? <Content /> : <Fragment set:html={rfcBodyHtml} />}
         </div>
+        {rfcChanges && (
+          <RfcChanges heading={rfcChanges.heading} releases={rfcChanges.releases} />
+        )}
 
         <div class="mt-10 grid gap-3 border-t border-gray-200 pt-6 sm:grid-cols-2 dark:border-gray-800">
           {

@@ -2,7 +2,9 @@
 
 [中文版](README.zh.md)
 
-Every **specification** MMSP conforms to and every **protocol or public API decision** is recorded as an RFC. **Precedence**: when code and an accepted RFC disagree, the RFC wins—fix the code or update the RFC first.
+Every **specification** MMSP conforms to and every **protocol or public API decision** is recorded as an RFC, managed with [ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec). **Precedence**: when code and an accepted RFC disagree, the RFC wins—fix the code or update the RFC first.
+
+> **Use the bundled `artspec-rfcs` skill** ([`.agents/skills/artspec-rfcs/SKILL.md`](../.agents/skills/artspec-rfcs/SKILL.md)) whenever drafting, revising, or reviewing RFCs. Validate locally with `npx --prefix site artspec check-rfcs --base origin/dev`, add at most one new SemVer heading per PR under `## Changes`, avoid GitHub `/blob/` code links, and check the `artspec-rfcs` box in your PR description.
 
 ## The RFCs
 

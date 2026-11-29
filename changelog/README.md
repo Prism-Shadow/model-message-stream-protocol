@@ -2,6 +2,8 @@
 
 [中文版](README.zh.md)
 
+Use the bundled [`artspec-changelog`](../.agents/skills/artspec-changelog/SKILL.md) skill when writing or auditing changelog entries.
+
 Release history lives in three levels, each one link away from the next:
 
 1. [`../CHANGELOG.md`](../CHANGELOG.md) — one line per release.

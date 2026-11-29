@@ -1,0 +1,33 @@
+{
+  "repo": "Prism-Shadow/model-message-stream-protocol",
+  "languages": ["en", "zh"],
+  "rfcs": {
+    "dir": "design/rfcs",
+    "prefix": "MMSP-RFC",
+    "label": "request-for-comments",
+    "requiredSections": [],
+    "headings": {
+      "en": { "changes": "Changes", "invariants": "Invariants" },
+      "zh": { "changes": "变更记录", "invariants": "不变量" }
+    },
+    "invariantsStyle": "any",
+    "invariantsBeforeChanges": false,
+    "changesForNew": true,
+    "forbidHandKeptHeaders": false,
+    "forbidCodeLinks": true,
+    "requirePrChecklist": true,
+    "seedFile": "site/src/shared/rfc-pr-status.json",
+    "cacheFile": "site/node_modules/.cache/artspec/rfc-pr-status.json"
+  },
+  "changelog": {
+    "dir": "changelog",
+    "unreleasedDir": "unreleased",
+    "types": ["feature", "fix", "refactor", "process"],
+    "compatibilityHeadings": {
+      "en": "Compatibility",
+      "zh": "兼容性"
+    },
+    "forbidReasoningHeadings": true,
+    "requirePrOnRelease": false
+  }
+}

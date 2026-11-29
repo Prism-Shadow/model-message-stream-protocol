@@ -9,6 +9,10 @@ Adding or updating model support follows the stages below, in order. Where a sta
 
 Before changing a client, read the specifications in `design/README.md`'s index, one RFC each under `design/rfcs/`; the rules below cite the RFC each one serves as `(MMSP-RFC-NNNN)`.
 
+For authoring or revising RFCs under `design/rfcs/` and changelog entries under `changelog/unreleased/`, **always use the bundled [ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec) skills**:
+- `.agents/skills/artspec-rfcs/SKILL.md` — invariant-focused RFC authoring, single SemVer per PR under `## Changes`, no GitHub code permalinks, and the required `artspec-rfcs` PR description checkbox (validated by `.github/workflows/check-rfcs.yml`).
+- `.agents/skills/artspec-changelog/SKILL.md` — zero-conflict bilingual changelog entries (alongside `changelog/README.md`).
+
 ## Directory map
 
 ```

@@ -2,7 +2,9 @@
 
 [English](README.md)
 
-MMSP 遵守的每项**规范**，以及每个修改**协议或公开 API 的决定**，都记录为一篇 RFC。**优先级**：代码与已采纳的 RFC 不一致时，以 RFC 为准——要么修正代码，要么先修改 RFC。
+MMSP 遵守的每项**规范**，以及每个修改**协议或公开 API 的决定**，都记录为一篇 RFC，并由 [ArtificialSpectrum（`artspec`）](https://github.com/Prism-Shadow/artspec) 统一校验与管理。**优先级**：代码与已采纳的 RFC 不一致时，以 RFC 为准——要么修正代码，要么先修改 RFC。
+
+> **撰写或修订 RFC 时请使用内置的 `artspec-rfcs` Skill**（[`.agents/skills/artspec-rfcs/SKILL.md`](../.agents/skills/artspec-rfcs/SKILL.md)）。提交前运行 `npx --prefix site artspec check-rfcs --base origin/dev`，单个 PR 在 `## 变更记录` / `## Changes` 下最多新增一个 SemVer，不引用 GitHub `/blob/` 代码永久链接，并在 PR 描述中勾选 `- [x] 已按照 artspec-rfcs 书写 RFC`。
 
 ## 全部 RFC
 

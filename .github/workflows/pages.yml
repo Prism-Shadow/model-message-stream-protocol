@@ -10,6 +10,7 @@ on:
       - "CHANGELOG.md"
       - "CHANGELOG.zh.md"
       - "design/**"
+      - "artspec.config.json"
       # the model catalog is built from the SDK's registry and its family table
       - "src_ts/src/registry.ts"
       - "src_ts/src/credentials.ts"
@@ -24,6 +25,7 @@ on:
       - "CHANGELOG.md"
       - "CHANGELOG.zh.md"
       - "design/**"
+      - "artspec.config.json"
       # the model catalog is built from the SDK's registry and its family table
       - "src_ts/src/registry.ts"
       - "src_ts/src/credentials.ts"
@@ -43,6 +45,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # the status page and the catalog are built with the status probe's files
       - name: Check out the status data
@@ -69,6 +73,8 @@ jobs:
 
       - name: Build
         working-directory: ./site
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: npm run build
 
       - name: Upload the site
