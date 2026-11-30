@@ -1,5 +1,13 @@
 # Contributing
 
+## Agent Skills, RFCs & Changelogs
+
+This repository ships [ArtificialSpectrum (`artspec`)](https://github.com/Prism-Shadow/artspec) skills alongside `mmsp-dev` under [`.agents/skills/`](../.agents/skills/) (symlinked at `.claude/skills/`):
+
+- **[`artspec-rfcs`](../.agents/skills/artspec-rfcs/SKILL.md)** — use when drafting, revising, or checking RFCs under `design/rfcs/` (`MMSP-RFC-NNNN-*.md`). Validate locally with `npx --prefix site artspec check-rfcs --base origin/dev`, add at most one new SemVer entry per PR under `## Changes`, avoid GitHub code permalinks, and check `- [x] I have written/updated this RFC in accordance with artspec-rfcs.` in the PR description.
+- **[`artspec-changelog`](../.agents/skills/artspec-changelog/SKILL.md)** — use when authoring bilingual entries under `changelog/unreleased/` (see also [`changelog/README.md`](../changelog/README.md)).
+- **[`mmsp-dev`](../.agents/skills/mmsp-dev/SKILL.md)** — end-to-end model support, protocol, and site workflow.
+
 ## Python Package
 
 ### Style guide

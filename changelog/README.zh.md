@@ -2,6 +2,8 @@
 
 [English](README.md)
 
+撰写或审阅变更日志时请使用内置的 [`artspec-changelog`](../.agents/skills/artspec-changelog/SKILL.md) Skill。
+
 发布历史分三层，每层都只隔一个链接：
 
 1. [`../CHANGELOG.zh.md`](../CHANGELOG.zh.md) —— 每个发布版本一行。
