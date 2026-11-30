@@ -10,7 +10,6 @@ on:
       - "CHANGELOG.md"
       - "CHANGELOG.zh.md"
       - "design/**"
-      - "artspec.config.json"
       # the model catalog is built from the SDK's registry and its family table
       - "src_ts/src/registry.ts"
       - "src_ts/src/credentials.ts"
@@ -25,7 +24,6 @@ on:
       - "CHANGELOG.md"
       - "CHANGELOG.zh.md"
       - "design/**"
-      - "artspec.config.json"
       # the model catalog is built from the SDK's registry and its family table
       - "src_ts/src/registry.ts"
       - "src_ts/src/credentials.ts"
@@ -70,6 +68,14 @@ jobs:
       - name: Install dependencies
         working-directory: ./site
         run: npm ci
+
+      - name: Restore RFC PR status cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/artspec
+          key: artspec-rfc-prs-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            artspec-rfc-prs-${{ runner.os }}-
 
       - name: Build
         working-directory: ./site

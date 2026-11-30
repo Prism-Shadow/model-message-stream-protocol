@@ -13,9 +13,9 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "@artspec/ui-astro": "https://github.com/Prism-Shadow/artspec/releases/download/v0.1.1/artspec-ui-astro-0.1.1.tgz",
+    "@artspec/ui-astro": "https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-ui-astro-0.2.2.tgz",
     "@tailwindcss/vite": "^4.3.3",
-    "artspec": "https://github.com/Prism-Shadow/artspec/releases/download/v0.1.1/artspec-0.1.1.tgz",
+    "artspec": "https://github.com/Prism-Shadow/artspec/releases/download/v0.2.2/artspec-0.2.2.tgz",
     "astro": "^7.4.13",
     "tailwindcss": "^4.3.3"
   },
