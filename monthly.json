@@ -22,6 +22,19 @@
         "openai-responses+https://tokendance.space/gateway/v1+mimo-v2.6-flash": 0.00658027,
         "anthropic-official+bedrock://us-east-1+global.anthropic.claude-sonnet-4-6": 0.339243
       }
+    },
+    "2026-12": {
+      "runs": 1,
+      "total_usd": 0.0315352,
+      "targets": {
+        "deepseek-official+https://api.deepseek.com+deepseek-flash": 0.00070457,
+        "google-genai+https://aiplatform.googleapis.com+gemini-3.8-flash": 0.0089985,
+        "openai-chat+https://tokendance.space/gateway/v1+deepseek-v4.1-flash": 0.00114286,
+        "zai-official+https://tokendance.space/gateway/v1+glm-5.3-flash": 0.00044979,
+        "openai-responses+https://tokendance.space/gateway/v1+qwen3.8-flash": 0.00070191,
+        "openai-responses+https://tokendance.space/gateway/v1+mimo-v2.6-flash": 0.00037657,
+        "anthropic-official+bedrock://us-east-1+global.anthropic.claude-sonnet-4-6": 0.019161
+      }
     }
   }
 }
