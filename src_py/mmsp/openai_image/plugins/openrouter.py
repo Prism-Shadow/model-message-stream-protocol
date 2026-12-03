@@ -24,9 +24,10 @@ class OpenRouterPlugin(ClientPlugin):
 
     OpenRouter has no `/images/edits` (404, verified live 2026-11-28): its images endpoint takes the
     reference images as `input_references`, each a `{"type": "image_url", "image_url": {"url"}}`
-    holding an HTTP(S) or data URL. Seedream bills $0.018 a generated image and nothing for the
-    input, whatever tokens the answer reports (4,096 for a 1024x1024 image), so its usage counts
-    1,000 response tokens per image and no prompt tokens (MMSP-RFC-0013 §6).
+    holding an HTTP(S) or data URL. Seedream is billed by the generated image, whatever tokens the
+    answer reports ($0.018 for a 1024x1024 image of 4,096 tokens on Seedream 5.0 Flash), so its usage
+    counts 1,000 response tokens per image and no prompt tokens (MMSP-RFC-0013 §6). The $0.008 that
+    Seedream 5.5 bills per reference image beside it is not counted.
     """
 
     hosts = ("openrouter.ai",)
