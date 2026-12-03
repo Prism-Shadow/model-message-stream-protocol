@@ -4,7 +4,7 @@
 - Start Date: 2026-11-20
 - RFC PR: [#359](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/359)
 - Updated by: [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)
-- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360)
+- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366), [#367](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/367), [#369](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/369)
 - Kind: change
 
 [中文版](MMSP-RFC-0012-thinking-priced-as-output.zh.md)
@@ -68,10 +68,10 @@ cost = ( cached_tokens   × pricing.cached_tokens
 
 ## 5. Output by Modality
 
-- **Split per response**: When a response's modality details report media output tokens, the client MUST count `response_tokens` as those media output tokens alone, and `thoughts_tokens` as the thinking tokens plus the text output tokens.
+- **Split per response**: When a response's modality details report media output tokens, the client MUST count `response_tokens` as those media output tokens alone, and `thoughts_tokens` as the thinking tokens plus the rest of the output tokens, the text, which the details often do not list.
 - **Other responses**: A response without modality details, or whose modality details report no media output tokens, MUST keep thinking and answer apart: `thoughts_tokens` = the thinking tokens, `response_tokens` = the answer.
 - **Read from the upstream**: The split MUST come from the modality details the upstream reports for that response, not from the model id.
-- **Prices of a media row**: A row whose output is image, video or audio MUST store the vendor's text-output rate in `thoughts_tokens` where the vendor lists one, else its output price, and the media output price in `response_tokens`:
+- **Prices of a media row**: A row whose output is image, video or audio MUST store the vendor's text-output rate in `thoughts_tokens` where the vendor lists one, else its output price, and the media output price in `response_tokens`, for example:
 
 | Row | Client | `thoughts_tokens` | `response_tokens` |
 | --- | --- | --- | --- |
@@ -81,18 +81,18 @@ cost = ( cached_tokens   × pricing.cached_tokens
 
 ## 6. Every Billed Quantity Counted
 
-- **No null for a billed quantity**: A client MUST count every quantity its row's platform bills, and the bucket that holds it MUST NOT be `None` / `null`. A bucket that holds nothing the platform bills (such as `cached_tokens` on an endpoint without a prompt cache) stays `None` / `null` where the endpoint does not report it.
+- **No null for a billed quantity**: A client MUST count every quantity its row's platform bills, and the bucket that holds it MUST NOT be `None` / `null`, except for two quantities that are not counted (§8): the input of `gemini-embedding-2` on `google-official`, and the reference images of `bytedance-seed/seedream-5-5` on OpenRouter. A bucket that holds nothing the platform bills (such as `cached_tokens` on an endpoint without a prompt cache) stays `None` / `null` where the endpoint does not report it.
 - **One unit per bucket**: A count MUST be in the unit its price is per, so that §4 gives the bill.
 - **Derived counts**: Where the endpoint reports no count of a billed quantity, the client MUST derive one by a rule of the table below ([MMSP-RFC-0003](MMSP-RFC-0003-message-requests.md#32-streaming-everything) §3.2):
 
 | Billing | Where | Count | Price stored |
 | --- | --- | --- | --- |
 | **Per image** | `openai-image` on TokenDance (every model on its `openai:image-generations` protocol) and on OpenRouter's `bytedance-seed/seedream-*` | `response_tokens` = 1,000 per generated image, whatever tokens the gateway reports; `prompt_tokens` = `0` where the endpoint bills no input. | The per-image price × 1,000 in `response_tokens` (¥0.1 → ¥100, ¥0.25 → ¥250, ¥0.22 → ¥220, $0.02 → $20 per million). |
-| **Audio tokens of Gemini TTS** | `openai-speech` through its `gemini` plugin (`gemini-.*tts`) | `response_tokens` = ⌈audio seconds × 25⌉, Google's published 25 audio tokens per second (`llmsdk_docs/gemini4/docs/pricing.md`), the seconds computed from the PCM byte length and the `rate` and `channels` of its MIME type (16-bit samples); `prompt_tokens` stays the UTF-8 byte length of the input. | The audio output price per token in `response_tokens`; the text input price per token in `prompt_tokens`. |
+| **Audio tokens of Gemini TTS** | `openai-speech` through its `gemini` plugin (`gemini-.*tts`) | `response_tokens` = ⌈audio seconds × 25⌉ for each request, summed over the messages, at Google's published 25 audio tokens per second (`llmsdk_docs/gemini4/docs/pricing.md`), the seconds computed from the PCM byte length and the `rate` and `channels` of its MIME type (16-bit samples); `prompt_tokens` stays the UTF-8 byte length of the input. | The audio output price per token in `response_tokens`; the text input price per token in `prompt_tokens`. |
 | **UTF-8 bytes** | `openai-speech` | `prompt_tokens` = the UTF-8 byte length of the input. | Per million bytes. |
 | **Billed characters** | `deepseek-speech` | `prompt_tokens` = the characters DeepSeek bills (Han = 2, other = 1). | Per million characters. |
 | **Seconds** | `openai-transcription`, `deepseek-transcription` | `prompt_tokens` = the audio seconds, rounded up to a whole second. | Per million seconds. |
-| **Per request** | `deepseek-webtool` | `prompt_tokens` = 1,000 per request the endpoint bills, `0` per request it does not. | The price of 1,000 billed requests. |
+| **Per request** | `deepseek-webtool` | `prompt_tokens` = 1,000 per request the endpoint bills, `0` per request it does not. | The price of 1,000 billed requests. On Penguin Go (`mmsp`), whose relay counts one prompt token per billed request, the price of 1,000,000 billed requests. |
 
 ## 7. The Model Index
 
@@ -105,7 +105,8 @@ cost = ( cached_tokens   × pricing.cached_tokens
 - **`thoughts_tokens` holds text on media responses**: A caller that reads `thoughts_tokens` as thinking alone over-reads on those responses, and one that reads `response_tokens` as the whole answer under-reads; the whole output of a turn stays `thoughts_tokens + response_tokens`.
 - **Per-image counts are not tokens**: A per-image response counts 1,000 whatever its size, so token throughput computed from it (the status probe's tokens per second) measures images, not the gateway's tokens.
 - **Estimated speech**: The Gemini TTS count on `openai-speech` is computed from the audio length, not read from a bill, and its input is counted in UTF-8 bytes but priced per token, so the input cost computed is above the bill.
-- **Input stays one price**: A reference image is input, priced at `prompt_tokens`. Where a vendor prices image input apart, the cost computed is below the bill: OpenAI lists `gpt-image-2.6-sunburst` image input at $8 per million against $5 for text (`llmsdk_docs/openai_images/`).
+- **Input stays one price**: A reference image is input, priced at `prompt_tokens`. Where a vendor prices image input apart, the cost computed is below the bill: OpenAI lists `gpt-image-2.6-sunburst` image input at $8 per million against $5 for text (`llmsdk_docs/openai_images/`). OpenRouter bills GPT Image references the same way, and its `bytedance-seed/seedream-5-5` bills $0.008 per reference image, which is not counted.
+- **`gemini-embedding-2` on `google-official`**: Its `prompt_tokens` is `None`, so its cost computes as 0. The endpoint reports `usageMetadata.promptTokenCount`, which the Google SDKs pass on only from 3.1.0. `google-genai` on Vertex AI counts it.
 
 ## 9. Rationale and Alternatives
 

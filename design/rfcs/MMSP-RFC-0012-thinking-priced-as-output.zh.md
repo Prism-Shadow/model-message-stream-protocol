@@ -4,7 +4,7 @@
 - Start Date: 2026-11-20
 - RFC PR: [#359](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/359)
 - Updated by: [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)
-- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360)
+- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366), [#367](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/367), [#369](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/369)
 - Kind: change
 
 [English](MMSP-RFC-0012-thinking-priced-as-output.md)
@@ -68,10 +68,10 @@ cost = ( cached_tokens   × pricing.cached_tokens
 
 ## 5. 按模态划分的输出
 
-- **逐个响应拆分**：响应的模态明细报告了媒体输出 token 时，客户端必须把 `response_tokens` 计为这些媒体输出 token 本身，把 `thoughts_tokens` 计为思考 token 加文本输出 token。
+- **逐个响应拆分**：响应的模态明细报告了媒体输出 token 时，客户端必须把 `response_tokens` 计为这些媒体输出 token 本身，把 `thoughts_tokens` 计为思考 token 加其余的输出 token，即文本，明细往往不列出它。
 - **其他响应**：没有模态明细、或模态明细未报告媒体输出 token 的响应，必须把思考与回答分开计数：`thoughts_tokens` = 思考 token，`response_tokens` = 回答。
 - **读取上游**：拆分必须依据上游为该响应报告的模态明细，而不依据模型 id。
-- **媒体行的单价**：输出为图像、视频或音频的行，必须在 `thoughts_tokens` 存厂商所列的文本输出单价（厂商未列时取其输出单价），在 `response_tokens` 存媒体输出单价：
+- **媒体行的单价**：输出为图像、视频或音频的行，必须在 `thoughts_tokens` 存厂商所列的文本输出单价（厂商未列时取其输出单价），在 `response_tokens` 存媒体输出单价，例如：
 
 | 行 | 客户端 | `thoughts_tokens` | `response_tokens` |
 | --- | --- | --- | --- |
@@ -81,18 +81,18 @@ cost = ( cached_tokens   × pricing.cached_tokens
 
 ## 6. 计入每一项计费数量
 
-- **计费的数量不为空**：客户端必须计入其所在行的平台计费的每一项数量，承载它的分桶不得为 `None` / `null`。不承载任何计费数量的分桶（如没有提示缓存的端点上的 `cached_tokens`），在端点不报告时保持 `None` / `null`。
+- **计费的数量不为空**：客户端必须计入其所在行的平台计费的每一项数量，承载它的分桶不得为 `None` / `null`，唯有两项数量未计入（§8）：`google-official` 上 `gemini-embedding-2` 的输入，以及 OpenRouter 上 `bytedance-seed/seedream-5-5` 的参考图。不承载任何计费数量的分桶（如没有提示缓存的端点上的 `cached_tokens`），在端点不报告时保持 `None` / `null`。
 - **每个分桶一个单位**：计数的单位必须与其单价的单位一致，使 §4 算出账单。
 - **推算的计数**：端点不报告某项计费数量的计数时，客户端必须按下表的规则推算（[MMSP-RFC-0003](MMSP-RFC-0003-message-requests.zh.md#32-全部走流式) §3.2）：
 
 | 计费方式 | 适用范围 | 计数 | 存放的单价 |
 | --- | --- | --- | --- |
 | **按张** | TokenDance 上的 `openai-image`（其 `openai:image-generations` 协议上的每个模型），以及 OpenRouter 的 `bytedance-seed/seedream-*` | `response_tokens` = 每生成一张图像记 1,000，无论网关报告多少 token；端点不对输入计费时 `prompt_tokens` = `0`。 | `response_tokens` 存单张价格 × 1,000（¥0.1 → 每百万 ¥100，¥0.25 → ¥250，¥0.22 → ¥220，$0.02 → $20）。 |
-| **Gemini TTS 的音频 token** | `openai-speech` 经其 `gemini` 插件（`gemini-.*tts`） | `response_tokens` = ⌈音频秒数 × 25⌉，即 Google 公布的每秒 25 个音频 token（`llmsdk_docs/gemini4/docs/pricing.md`），秒数由 PCM 字节长度与其 MIME 类型的 `rate`、`channels` 算出（16 位采样）；`prompt_tokens` 仍为输入的 UTF-8 字节数。 | `response_tokens` 存每 token 的音频输出单价；`prompt_tokens` 存每 token 的文本输入单价。 |
+| **Gemini TTS 的音频 token** | `openai-speech` 经其 `gemini` 插件（`gemini-.*tts`） | `response_tokens` = 对每次请求记 ⌈音频秒数 × 25⌉，再按消息求和，即 Google 公布的每秒 25 个音频 token（`llmsdk_docs/gemini4/docs/pricing.md`），秒数由 PCM 字节长度与其 MIME 类型的 `rate`、`channels` 算出（16 位采样）；`prompt_tokens` 仍为输入的 UTF-8 字节数。 | `response_tokens` 存每 token 的音频输出单价；`prompt_tokens` 存每 token 的文本输入单价。 |
 | **UTF-8 字节** | `openai-speech` | `prompt_tokens` = 输入的 UTF-8 字节数。 | 每百万字节的价格。 |
 | **计费字符** | `deepseek-speech` | `prompt_tokens` = DeepSeek 计费的字符数（汉字记 2，其他记 1）。 | 每百万字符的价格。 |
 | **秒数** | `openai-transcription`、`deepseek-transcription` | `prompt_tokens` = 音频秒数，向上取整到整秒。 | 每百万秒的价格。 |
-| **按次** | `deepseek-webtool` | `prompt_tokens` = 端点计费的每次请求记 1,000，不计费的请求记 `0`。 | 1,000 次计费请求的价格。 |
+| **按次** | `deepseek-webtool` | `prompt_tokens` = 端点计费的每次请求记 1,000，不计费的请求记 `0`。 | 1,000 次计费请求的价格。Penguin Go（`mmsp`）的中继对每次计费请求记一个提示 token，故存 1,000,000 次计费请求的价格。 |
 
 ## 7. 模型索引
 
@@ -105,7 +105,8 @@ cost = ( cached_tokens   × pricing.cached_tokens
 - **媒体响应的 `thoughts_tokens` 含文本**：把 `thoughts_tokens` 读作纯思考的调用方在这些响应上会读多，把 `response_tokens` 读作完整回答的调用方会读少；一轮调用的全部输出仍是 `thoughts_tokens + response_tokens`。
 - **按张计数不是 token**：按张计费的响应无论尺寸都记 1,000，由它算出的 token 吞吐（状态探测的每秒 token 数）衡量的是图像张数，而非网关的 token。
 - **语音是估算的**：`openai-speech` 上 Gemini TTS 的计数由音频时长算出，而非读自账单；其输入按 UTF-8 字节计数、按 token 计价，算出的输入费用高于账单。
-- **输入仍只有一个单价**：参考图属于输入，按 `prompt_tokens` 计价。厂商为图像输入另列单价时，算出的费用低于账单：OpenAI 为 `gpt-image-2.6-sunburst` 标价图像输入每百万 $8、文本输入 $5（`llmsdk_docs/openai_images/`）。
+- **输入仍只有一个单价**：参考图属于输入，按 `prompt_tokens` 计价。厂商为图像输入另列单价时，算出的费用低于账单：OpenAI 为 `gpt-image-2.6-sunburst` 标价图像输入每百万 $8、文本输入 $5（`llmsdk_docs/openai_images/`）。OpenRouter 对 GPT Image 参考图的计费方式相同；其 `bytedance-seed/seedream-5-5` 每张参考图收费 $0.008，未计入用量。
+- **`google-official` 上的 `gemini-embedding-2`**：其 `prompt_tokens` 为 `None`，算出的费用因而为 0。端点报告 `usageMetadata.promptTokenCount`，而 Google 的 SDK 从 3.1.0 起才传出它。Vertex AI 上的 `google-genai` 会计入。
 
 ## 9. Rationale and Alternatives
 
