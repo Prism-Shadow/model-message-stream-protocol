@@ -32,6 +32,7 @@ import { beforeAll, expect, describe, test } from "@jest/globals";
 import { Gaxios } from "gaxios";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { assertStreamGrammar } from "./streamGrammar";
 
 const IMAGE =
@@ -46,6 +47,7 @@ interface Model {
   supportTextGeneration: boolean;
   supportImageUnderstanding: boolean;
   supportImageGeneration: boolean;
+  supportImageReference: boolean;
   supportVideoGeneration: boolean;
   supportAudioGeneration: boolean;
   supportEmbedding: boolean;
@@ -77,6 +79,7 @@ interface ModelCase {
   support_text?: boolean;
   support_image_understanding?: boolean;
   support_image_generation?: boolean;
+  support_image_reference?: boolean;
   support_video_generation?: boolean;
   support_tts?: boolean;
   support_embedding?: boolean;
@@ -123,6 +126,7 @@ for (const [client, group] of Object.entries(MODEL_CATALOG)) {
       supportTextGeneration: entry.support_text ?? true,
       supportImageUnderstanding: entry.support_image_understanding ?? true,
       supportImageGeneration: entry.support_image_generation ?? false,
+      supportImageReference: entry.support_image_reference ?? false,
       supportVideoGeneration: entry.support_video_generation ?? false,
       supportAudioGeneration: entry.support_tts ?? false,
       supportEmbedding: entry.support_embedding ?? false,
@@ -148,6 +152,7 @@ if (
     supportTextGeneration: true,
     supportImageUnderstanding: true,
     supportImageGeneration: false,
+    supportImageReference: false,
     supportVideoGeneration: false,
     supportAudioGeneration: false,
     supportEmbedding: false,
@@ -196,6 +201,42 @@ test.each(
     (client as unknown as { _client: object })._client.constructor,
   );
 });
+
+/**
+ * A 512x512 PNG, a red circle top left and a blue square bottom right on white, built here.
+ */
+function referencePng(): Buffer {
+  const rows = Buffer.alloc(512 * (1 + 512 * 3));
+  for (let y = 0; y < 512; y++) {
+    for (let x = 0; x < 512; x++) {
+      const pixel =
+        (x - 154) ** 2 + (y - 154) ** 2 <= 102 ** 2
+          ? [0xd0, 0x20, 0x20]
+          : x >= 307 && x < 461 && y >= 307 && y < 461
+            ? [0x20, 0x40, 0xd0]
+            : [0xff, 0xff, 0xff];
+      rows.set(pixel, y * (1 + 512 * 3) + 1 + x * 3);
+    }
+  }
+  const chunk = (kind: string, data: Buffer): Buffer => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(kind, "latin1"), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(512, 0);
+  header.writeUInt32BE(512, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
 
 function createClient(model: Model): AutoLLMClient {
   const keyEnv = PROVIDER_API_KEY_ENVS[model.provider];
@@ -1027,6 +1068,56 @@ if (AVAILABLE_MODELS.length > 0) {
       ).toBe(true);
       expect(inlineItems.every((item) => item.data.length > 0)).toBe(true);
     });
+
+    modelTest(
+      "should handle image generation with a reference image",
+      180000,
+      async (model) => {
+        if (!model.supportImageReference) {
+          return;
+        }
+        const client = createClient(model);
+        const config: UniConfig = {
+          image_config: { aspect_ratio: "1:1", resolution: "2K" },
+        };
+        const messages: UniMessage[] = [
+          {
+            role: "user",
+            content_items: [
+              {
+                type: "text.done",
+                text: "Redraw this image with the same two shapes in the same places, but swap their colors.",
+              },
+              {
+                type: "inline_data.done",
+                data: referencePng(),
+                mime_type: "image/png",
+              },
+            ],
+          },
+        ];
+
+        const events: UniEvent[] = [];
+        const inlineItems: { data: Buffer; mime_type: string }[] = [];
+        for await (const event of client.streamingResponse({
+          messages,
+          config,
+        })) {
+          checkEventIntegrity(event);
+          events.push(event);
+          for (const item of event.content_items) {
+            if (item.type === "inline_data.done") {
+              inlineItems.push(item);
+            }
+          }
+        }
+
+        assertStreamGrammar(events);
+        expect(inlineItems).toHaveLength(1);
+        expect(inlineItems[0].mime_type.startsWith("image/")).toBe(true);
+        expect(inlineItems[0].data.length).toBeGreaterThan(0);
+      },
+    );
 
     modelTest("should handle video generation", 300000, async (model) => {
       if (!model.supportVideoGeneration) {

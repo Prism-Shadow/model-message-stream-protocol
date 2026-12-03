@@ -26,8 +26,10 @@ from ..errors import (
     UnsupportedContentError,
     UnsupportedParameterError,
 )
+from ..plugin import enabled_plugins
 from ..types import UniConfig, UniEvent, UniMessage
 from ..utils import openai_client_options, resolve_credentials
+from .plugins import PLUGINS
 
 
 # Gemini's 1K and 2K sizes for each aspect ratio of ImageConfig; every one keeps OpenAI's rules:
@@ -45,11 +47,12 @@ _SIZES = {
 
 
 class OpenaiImageClient(LLMClient):
-    """OpenAI Images-compatible client: image generation by `POST /images/generations`.
+    """OpenAI Images-compatible client: image generation by `POST /images/generations`, and from
+    reference images by `POST /images/edits`.
 
     The endpoint answers each request with one JSON, whatever `stream` says: OpenAI sends a single
     `image_generation.completed` event, OpenRouter ignores the flag, and TokenDance sends events of
-    its own. Each message is one request, its text the prompt.
+    its own. Each message is one request, its text the prompt and its images the references.
     """
 
     def __init__(
@@ -67,6 +70,7 @@ class OpenaiImageClient(LLMClient):
             base_url=url,
             **openai_client_options("openai-image", base_url, key, default_headers),
         )
+        self._plugins = enabled_plugins(PLUGINS, model, str(self._client.base_url), self._client)
         self._history: list[UniMessage] = []
 
     def transform_uni_config_to_model_config(self, config: UniConfig) -> dict[str, Any]:
@@ -96,27 +100,39 @@ class OpenaiImageClient(LLMClient):
             params["size"] = size
         return params
 
-    def transform_uni_message_to_model_input(self, messages: list[UniMessage]) -> list[str]:
-        """Transform universal messages to the prompts to send, one per message."""
-        prompts = []
+    def transform_uni_message_to_model_input(self, messages: list[UniMessage]) -> list[tuple[str, list[dict[str, str]]]]:
+        """Transform universal messages to the requests to send, one per message.
+
+        Each request is the message's text, the prompt, and its images, the references, each an
+        `images` entry of OpenAI's JSON edit request: an image URL goes as it is, and inline image
+        bytes as a data URL.
+        """
+        requests = []
         for message_index, msg in enumerate(messages):
             msg_text = ""
+            images = []
             for item in msg["content_items"]:
-                if item["type"] != "text.done":
+                if item["type"] == "text.done":
+                    msg_text += item["text"]
+                elif item["type"] == "image_url.done":
+                    images.append({"image_url": item["image_url"]})
+                elif item["type"] == "inline_data.done" and item["mime_type"].lower().startswith("image/"):
+                    data = base64.b64encode(item["data"]).decode()
+                    images.append({"image_url": f"data:{item['mime_type']};base64,{data}"})
+                else:
                     raise UnsupportedContentError(
                         self.__class__.__name__,
                         item["type"],
-                        "OpenAI image generation only supports text content items.",
+                        "OpenAI image generation only supports text and image content items.",
                     )
-                msg_text += item["text"]
             if not msg_text:
                 raise InvalidMessageError(
                     self.__class__.__name__,
-                    f"message {message_index} has nothing {self.__class__.__name__} can send",
+                    f"message {message_index} has no text {self.__class__.__name__} can send as its prompt",
                     message_index=message_index,
                 )
-            prompts.append(msg_text)
-        return prompts
+            requests.append((msg_text, images))
+        return requests
 
     def transform_model_output_to_uni_event(self, model_output: tuple[dict[str, Any], list[bytes]]) -> UniEvent:
         """Transform one image generation answer into a universal event carrying its images.
@@ -181,25 +197,46 @@ class OpenaiImageClient(LLMClient):
         """Generate images using an OpenAI Images-compatible API, one request per message."""
         params = self.transform_uni_config_to_model_config(config)
         prompt_tokens = None
+        thoughts_tokens = None
         response_tokens = None
-        for prompt in self.transform_uni_message_to_model_input(messages):
-            answer = await self._client.post("/images/generations", cast_to=object, body={**params, "prompt": prompt})
+        for prompt, references in self.transform_uni_message_to_model_input(messages):
+            # a message with images edits them on OpenAI's JSON edit request; the generations
+            # endpoint refuses `images` ("Unknown parameter: 'images'.", verified live 2026-11-28)
+            if references:
+                request = {"path": "/images/edits", "body": {**params, "prompt": prompt, "images": references}}
+            else:
+                request = {"path": "/images/generations", "body": {**params, "prompt": prompt}}
+            for plugin in self._plugins:
+                await plugin.on_request(config, request)
+            answer = await self._client.post(request["path"], cast_to=object, body=request["body"])
+            for plugin in self._plugins:
+                plugin.on_wire_event(answer)
             images = [await self._image_bytes(image) for image in answer["data"]]
-            yield self.transform_model_output_to_uni_event((answer, images))
+            event = self.transform_model_output_to_uni_event((answer, images))
+            for plugin in self._plugins:
+                plugin.on_event(event)
+            yield event
 
-            # OpenAI reports input and output tokens, OpenRouter prompt and completion tokens, and
-            # TokenDance the output tokens alone; each count is summed over the requests
+            # OpenAI reports input and output tokens and OpenRouter prompt and completion tokens, each
+            # summed over the requests. Where the output is split by modality, the image tokens are
+            # the response and the rest of the output, text and thinking at one price, the thoughts
+            # (MMSP-RFC-0013 §5)
             usage = answer.get("usage") or {}
             prompt_count = usage.get("input_tokens")
             if prompt_count is None:
                 prompt_count = usage.get("prompt_tokens")
             if prompt_count is not None:
                 prompt_tokens = (prompt_tokens or 0) + prompt_count
-            response_count = usage.get("output_tokens")
-            if response_count is None:
-                response_count = usage.get("completion_tokens")
-            if response_count is not None:
-                response_tokens = (response_tokens or 0) + response_count
+            output_count = usage.get("output_tokens")
+            if output_count is None:
+                output_count = usage.get("completion_tokens")
+            details = usage.get("output_tokens_details") or usage.get("completion_tokens_details") or {}
+            image_count = details.get("image_tokens")
+            if output_count is not None and image_count:
+                thoughts_tokens = (thoughts_tokens or 0) + output_count - image_count
+                response_tokens = (response_tokens or 0) + image_count
+            elif output_count is not None:
+                response_tokens = (response_tokens or 0) + output_count
 
         yield {
             "role": "assistant",
@@ -208,7 +245,7 @@ class OpenaiImageClient(LLMClient):
             "usage_metadata": {
                 "cached_tokens": None,
                 "prompt_tokens": prompt_tokens,
-                "thoughts_tokens": None,
+                "thoughts_tokens": thoughts_tokens,
                 "response_tokens": response_tokens,
             },
             "finish_reason": "stop",
