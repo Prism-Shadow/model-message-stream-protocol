@@ -31,7 +31,7 @@ class GeminiPlugin(ClientPlugin):
     The speech is billed by its audio tokens, which the raw audio of the answer does not report, so
     each response counts Google's 25 audio tokens a second (llmsdk_docs/gemini4/docs/pricing.md) of
     its 16-bit PCM, the seconds from its byte length and the rate and channels of its content type,
-    rounded up (MMSP-RFC-0013 §6). OpenRouter billed 46 audio tokens for 88,320 bytes of 24 kHz mono,
+    rounded up (MMSP-RFC-0012 §6). OpenRouter billed 46 audio tokens for 88,320 bytes of 24 kHz mono,
     1.84 s (verified live 2026-11-28).
     """
 

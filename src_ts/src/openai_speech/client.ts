@@ -245,7 +245,7 @@ export class OpenaiSpeechClient extends LLMClient {
       }
       // The endpoint reports no usage, so each response is counted here: the input's UTF-8 bytes, as
       // Fish Audio bills them, and no output, which a plugin counts for a model billed by its audio
-      // from the audio the response returned (MMSP-RFC-0013 §6)
+      // from the audio the response returned (MMSP-RFC-0012 §6)
       const usage = {
         content_type: contentType,
         audio_bytes: audioBytes,

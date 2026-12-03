@@ -1363,7 +1363,7 @@ function generateContentUsage(
 // The usage of media answers as the live APIs reported it (api_captures/, 2026-11-06 and
 // 2026-11-28), with the thoughts and response counted from it: the image, video or audio tokens
 // of the modality details are the response, and the rest of the output, the text, is counted
-// with the thoughts (MMSP-RFC-0013 §5); details listing text alone change nothing.
+// with the thoughts (MMSP-RFC-0012 §5); details listing text alone change nothing.
 const MODALITY_USAGE_CASES: Array<{
   testCase: StreamCase;
   name: string;

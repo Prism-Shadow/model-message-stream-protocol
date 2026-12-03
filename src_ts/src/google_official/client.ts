@@ -832,7 +832,7 @@ export class GoogleOfficialClient extends LLMClient {
         thoughts_tokens: usage?.total_thought_tokens ?? null,
         response_tokens: usage?.total_output_tokens ?? null,
       };
-      // Output priced by modality (MMSP-RFC-0013 §5): the image, video or audio tokens of the
+      // Output priced by modality (MMSP-RFC-0012 §5): the image, video or audio tokens of the
       // details are the response, and the rest of the output, the text, is counted with the
       // thoughts, whose price it shares. total_output_tokens holds the media tokens, except that an
       // image streamed with thought summaries is left out of it (193 output tokens beside 1,120

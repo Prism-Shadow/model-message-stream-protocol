@@ -169,7 +169,7 @@ class OpenaiSpeechClient(LLMClient):
                     yield self.transform_model_output_to_uni_event((message_index, content_type, pending))
             # The endpoint reports no usage, so each response is counted here: the input's UTF-8 bytes, as Fish
             # Audio bills them, and no output, which a plugin counts for a model billed by its audio from the
-            # audio the response returned (MMSP-RFC-0013 §6)
+            # audio the response returned (MMSP-RFC-0012 §6)
             usage = {
                 "content_type": content_type,
                 "audio_bytes": audio_bytes,

@@ -783,7 +783,7 @@ export class GoogleGenaiClient extends LLMClient {
         thoughts_tokens: usage.thoughtsTokenCount ?? null,
         response_tokens: usage.candidatesTokenCount ?? null,
       };
-      // Output priced by modality (MMSP-RFC-0013 §5): the image, video or audio tokens of the
+      // Output priced by modality (MMSP-RFC-0012 §5): the image, video or audio tokens of the
       // details are the response, and the rest of candidatesTokenCount, the text, is counted with
       // the thoughts, whose price it shares
       const mediaTokens = (usage.candidatesTokensDetails ?? [])
