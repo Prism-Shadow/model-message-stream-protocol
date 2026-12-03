@@ -222,7 +222,7 @@ class OpenaiImageClient(LLMClient):
             # OpenAI reports input and output tokens and OpenRouter prompt and completion tokens, each
             # summed over the requests. Where the output is split by modality, the image tokens are
             # the response and the rest of the output, text and thinking at one price, the thoughts
-            # (MMSP-RFC-0012)
+            # (MMSP-RFC-0012 §5)
             usage = answer.get("usage") or {}
             prompt_count = usage.get("input_tokens")
             if prompt_count is None:
