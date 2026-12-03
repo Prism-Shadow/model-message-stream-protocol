@@ -1,4 +1,4 @@
-> Sources: the public model APIs and model pages of openrouter.ai, read 2026-11-04 and 2026-11-19 without a key.
+> Sources: the public model APIs and model pages of openrouter.ai, read 2026-11-04, 2026-11-19 and 2026-11-28 (the `/api/v1/images/models/.../endpoints` records) without a key.
 
 # OpenRouter model records
 
@@ -135,6 +135,16 @@
   ]
 }
 ```
+
+## `GET /api/v1/images/models/<id>/endpoints`: the other image models (2026-11-28)
+
+| Model | Provider | `input_references` | `pricing` |
+| - | - | - | - |
+| `openai/gpt-image-2.6-sunburst` | OpenAI | 0 to 16 | `input_image` $0.000008 per token; `input_text` $0.000005 per token; `output_image` $0.00003 per token |
+| `openai/gpt-image-2.6-flare` | OpenAI | 0 to 16 | `input_image` $0.000008 per token; `input_text` $0.000005 per token; `output_image` $0.00003 per token |
+| `openai/gpt-image-2.5-sunburst` | OpenAI | 0 to 16 | `input_image` $0.000008 per token; `input_text` $0.000005 per token; `output_image` $0.00003 per token |
+| `openai/gpt-image-2.5-flare` | OpenAI | 0 to 16 | `input_image` $0.000008 per token; `input_text` $0.000005 per token; `output_image` $0.00003 per token |
+| `bytedance-seed/seedream-5-5` | Seed | 0 to 10 | `output_image` $0.02 per image; `output_image` $0.035 per image; `input_image` $0.008 per image |
 
 ## `GET /api/v1/models/google/gemini-nano-banana-2.1/endpoints`
 
@@ -287,6 +297,7 @@
           "type": "enum",
           "values": [
             "1K",
+            "1.5K",
             "2K"
           ]
         },
@@ -311,6 +322,21 @@
             "9:21",
             "21:9",
             "auto"
+          ]
+        },
+        "output_format": {
+          "type": "enum",
+          "values": [
+            "png",
+            "jpeg"
+          ]
+        },
+        "background": {
+          "type": "enum",
+          "values": [
+            "auto",
+            "transparent",
+            "opaque"
           ]
         },
         "n": {

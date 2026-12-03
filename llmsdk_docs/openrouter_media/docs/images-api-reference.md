@@ -1,4 +1,4 @@
-> Source: https://openrouter.ai/docs/api/api-reference/images/generate-an-image.md (fetched 2026-11-04)
+> Source: https://openrouter.ai/docs/api/api-reference/images/generate-an-image.md (fetched 2026-11-28)
 
 > ## Documentation Index
 > Fetch the complete documentation index at: https://openrouter.ai/docs/llms.txt
@@ -12,8 +12,7 @@
 
 ## OpenAPI
 
-The `info`, `servers` and `tags` preamble shared by every page of the OpenAPI document is left out.
-
+The `info`, `servers`, `security` and `tags` preamble shared by every page of the OpenAPI document is left out.
 ````yaml
 paths:
   /images:
@@ -29,6 +28,7 @@ paths:
             example:
               model: bytedance-seed/seedream-4.5
               prompt: a red panda astronaut floating in space, studio lighting
+              response_format: url
             schema:
               $ref: '#/components/schemas/ImageGenerationRequest'
         required: true
@@ -39,7 +39,10 @@ paths:
               example:
                 created: 1748372400
                 data:
-                  - b64_json: <base64-encoded-image>
+                  - media_type: image/png
+                    url: >-
+                      https://storage.googleapis.com/openrouter-generated-media-us/v1/...
+                expires_at: 1748458800
                 usage:
                   completion_tokens: 4175
                   cost: 0.04
@@ -176,6 +179,7 @@ components:
       example:
         model: bytedance-seed/seedream-4.5
         prompt: a red panda astronaut floating in space, studio lighting
+        response_format: url
       properties:
         aspect_ratio:
           description: >-
@@ -184,10 +188,12 @@ components:
           enum:
             - '1:1'
             - '1:2'
+            - '1:3'
             - '1:4'
             - '1:8'
             - '2:1'
             - '2:3'
+            - '3:1'
             - 2.35:1
             - '3:2'
             - '3:4'
@@ -220,6 +226,20 @@ components:
             - opaque
           example: auto
           type: string
+        frame_count:
+          description: >-
+            Number of animation frames (2-64) when `output_format` is `gif`.
+            Only honored by models that produce animations; each accepts its own
+            range and rejects values outside it. Ignored otherwise.
+          example: 8
+          type: integer
+        frame_duration_ms:
+          description: >-
+            Display time of each animation frame in milliseconds (20-2000) when
+            `output_format` is `gif`. Ignored by models that do not produce
+            animations.
+          example: 100
+          type: integer
         input_references:
           description: >-
             Reference images to guide image-to-image generation, as base64 data
@@ -228,6 +248,21 @@ components:
             $ref: '#/components/schemas/ContentPartImage'
           maxItems: 16
           type: array
+        markup:
+          allOf:
+            - $ref: '#/components/schemas/ContentPartImage'
+            - properties: {}
+              type: object
+          description: >-
+            A transparent PNG overlay (arrows, circles, annotations) with the
+            same dimensions as the first reference image, as a base64 data URL
+            or HTTP(S) URL, guiding where an edit applies. Image-to-image
+            requests only; honored by models with markup-guided editing (OpenAI
+            gpt-image-2.6) and ignored otherwise.
+          example:
+            image_url:
+              url: https://example.com/image.png
+            type: image_url
         model:
           description: The image generation model to use
           example: bytedance-seed/seedream-4.5
@@ -252,12 +287,14 @@ components:
             Encoding of the returned image bytes. Most models produce raster
             formats (png, jpeg, webp). SVG is supported by vectorization models
             (e.g. Quiver) — the SVG markup is UTF-8 base64-encoded in
-            `b64_json`.
+            `b64_json`. GIF produces an animation on models that support it
+            (OpenAI gpt-image-2.6; see `frame_count`).
           enum:
             - png
             - jpeg
             - webp
             - svg
+            - gif
           example: png
           type: string
         prompt:
@@ -289,7 +326,24 @@ components:
             - 1.5K
             - 2K
             - 4K
+            - 8K
           example: 2K
+          type: string
+        response_format:
+          description: >-
+            `b64_json` (default) returns the image bytes inline. `url` stores
+            each output in OpenRouter storage and returns a signed download URL
+            in place of the bytes. The URL is a bearer link: anyone holding it
+            can download the image until it expires, up to 24 hours after the
+            image was stored (use `expires_at`); the stored copy is deleted by
+            the storage lifecycle within the following day. The response falls
+            back to `b64_json` when a URL cannot be issued: streaming responses,
+            zero-data-retention requests (account settings, guardrails or
+            `provider.zdr`) or endpoints, or storage being unavailable.
+          enum:
+            - b64_json
+            - url
+          example: url
           type: string
         seed:
           description: >-
@@ -349,7 +403,10 @@ components:
       example:
         created: 1748372400
         data:
-          - b64_json: <base64-encoded-image>
+          - media_type: image/png
+            url: >-
+              https://storage.googleapis.com/openrouter-generated-media-us/v1/...
+        expires_at: 1748458800
         usage:
           completion_tokens: 4175
           cost: 0.04
@@ -365,8 +422,12 @@ components:
           items:
             properties:
               b64_json:
-                description: Base64-encoded image bytes
+                description: >-
+                  Base64-encoded image bytes. Present unless the request asked
+                  for `response_format: "url"` and `url` was issued.
                 type: string
+              layer:
+                $ref: '#/components/schemas/ImageGenerationLayer'
               media_type:
                 description: >-
                   Media type (MIME type) of the image, e.g. `image/png`,
@@ -374,10 +435,23 @@ components:
                   the format could not be determined.
                 example: image/png
                 type: string
-            required:
-              - b64_json
+              url:
+                description: >-
+                  Signed download URL for the image bytes, issued for
+                  `response_format: "url"` requests. Valid until `expires_at`.
+                  Absent when the response fell back to `b64_json`.
+                example: >-
+                  https://storage.googleapis.com/openrouter-generated-media-us/v1/...
+                type: string
             type: object
           type: array
+        expires_at:
+          description: >-
+            Unix timestamp (seconds) of the earliest expiry among the `url`s in
+            `data`; treat every URL as expired after it. Present only when URLs
+            were issued.
+          example: 1748458800
+          type: integer
         usage:
           $ref: '#/components/schemas/ImageGenerationUsage'
       required:
@@ -673,6 +747,25 @@ components:
           type:
             - boolean
             - 'null'
+        data_collection:
+          description: >-
+            Data collection setting. If no available model provider meets the
+            requirement, your request will return an error.
+
+            - allow: (default) allow providers that may train on user data
+
+
+            - deny: use only providers that do not train on user data. Providers
+            may still retain prompts; set `zdr: true` to exclude retention.
+          enum:
+            - deny
+            - allow
+            - null
+          example: allow
+          title: ImageGenerationRequestDataCollection
+          type:
+            - string
+            - 'null'
         ignore:
           description: >-
             List of provider slugs to ignore. If provided, this list is merged
@@ -734,6 +827,15 @@ components:
             The sorting strategy to use for this request, if "order" is not
             specified. When set, no load balancing is performed.
           example: price
+        zdr:
+          description: >-
+            Whether to restrict routing to only ZDR (Zero Data Retention)
+            endpoints. When true, only endpoints that do not retain prompts will
+            be used.
+          example: true
+          type:
+            - boolean
+            - 'null'
       type: object
     TraceConfig:
       additionalProperties: {}
@@ -756,6 +858,54 @@ components:
           type: string
         trace_name:
           type: string
+      type: object
+    ImageGenerationLayer:
+      description: >-
+        Layer metadata, present when the request asked the provider to split the
+        image into layers (Seedream: `provider.options.seed.layer_decomposition:
+        true` with the required `layer_decomposition_options.max_images`, 2 to
+        16). Decomposition requires `n` to be 1 or omitted; the response returns
+        up to `max_images` images (the base image plus its layers).
+      example:
+        background: transparent
+        bounding_box:
+          absolute:
+            - 238
+            - 124
+            - 786
+            - 673
+          normalized:
+            - 232
+            - 121
+            - 768
+            - 657
+        description: A solid red circle
+        name: Red circle
+        z_index: 1
+      properties:
+        background:
+          description: Whether the layer image has a transparent background
+          enum:
+            - opaque
+            - transparent
+          type: string
+        bounding_box:
+          $ref: '#/components/schemas/ImageGenerationLayerBoundingBox'
+        description:
+          description: Provider description of the layer
+          type: string
+        name:
+          description: Short provider-assigned layer name
+          type: string
+        text_recognition:
+          $ref: '#/components/schemas/ImageGenerationLayerTextRecognition'
+        z_index:
+          description: >-
+            Stacking order; 0 is the opaque base image and higher values sit on
+            top
+          type: integer
+      required:
+        - z_index
       type: object
     ImageGenerationUsage:
       description: Token and cost usage for the image generation request, when available
@@ -1276,6 +1426,7 @@ components:
         - DeepSeek
         - DekaLLM
         - DigitalOcean
+        - Doubleword
         - ElevenLabs
         - Featherless
         - Fireworks
@@ -1320,6 +1471,7 @@ components:
         - Parallel
         - Parasail
         - ParetoAlpha
+        - Pareto Inference
         - Particle AI
         - Pearl Research
         - Poolside
@@ -1333,6 +1485,7 @@ components:
         - Reka
         - Relace
         - Respan
+        - River
         - Sail Research
         - Sakana AI
         - SambaNova
@@ -1340,6 +1493,7 @@ components:
         - Seed
         - SiliconFlow
         - Sourceful
+        - Speechify
         - StepFun
         - Stealth
         - StreamLake
@@ -1502,6 +1656,9 @@ components:
           additionalProperties: {}
           type: object
         digitalocean:
+          additionalProperties: {}
+          type: object
+        doubleword:
           additionalProperties: {}
           type: object
         elevenlabs:
@@ -1684,6 +1841,9 @@ components:
         pareto-alpha:
           additionalProperties: {}
           type: object
+        pareto-inference:
+          additionalProperties: {}
+          type: object
         particle-ai:
           additionalProperties: {}
           type: object
@@ -1735,6 +1895,9 @@ components:
         respan:
           additionalProperties: {}
           type: object
+        river:
+          additionalProperties: {}
+          type: object
         runway:
           additionalProperties: {}
           type: object
@@ -1766,6 +1929,9 @@ components:
           additionalProperties: {}
           type: object
         sourceful:
+          additionalProperties: {}
+          type: object
+        speechify:
           additionalProperties: {}
           type: object
         stealth:
@@ -1876,6 +2042,80 @@ components:
             - string
             - 'null'
       type: object
+    ImageGenerationLayerBoundingBox:
+      description: Where a layer sits on the base image
+      example:
+        absolute:
+          - 238
+          - 124
+          - 786
+          - 673
+        normalized:
+          - 232
+          - 121
+          - 768
+          - 657
+      properties:
+        absolute:
+          description: >-
+            Layer box in pixels of the base image, as `[x_min, y_min, x_max,
+            y_max]`
+          items:
+            type: integer
+          maxItems: 4
+          minItems: 4
+          type: array
+        normalized:
+          description: >-
+            Layer box scaled to 0-1000 on each axis, as `[x_min, y_min, x_max,
+            y_max]`
+          items:
+            type: integer
+          maxItems: 4
+          minItems: 4
+          type: array
+      required:
+        - absolute
+        - normalized
+      type: object
+    ImageGenerationLayerTextRecognition:
+      description: Text found in the layer, present when the provider ran text recognition
+      example:
+        lines:
+          - bounding_box:
+              absolute:
+                - 238
+                - 124
+                - 786
+                - 673
+              normalized:
+                - 232
+                - 121
+                - 768
+                - 657
+            runs:
+              - text: SALE
+        text: SALE
+      properties:
+        lines:
+          items:
+            properties:
+              bounding_box:
+                $ref: '#/components/schemas/ImageGenerationLayerBoundingBox'
+              runs:
+                items:
+                  $ref: '#/components/schemas/ImageGenerationLayerTextRun'
+                type: array
+            required:
+              - runs
+            type: object
+          type: array
+        text:
+          description: Full text recognized in the layer
+          type: string
+      required:
+        - text
+      type: object
     AnthropicCacheCreation:
       example:
         ephemeral_1h_input_tokens: 0
@@ -1947,6 +2187,30 @@ components:
       type:
         - string
         - 'null'
+    ImageGenerationLayerTextRun:
+      description: A run of text that shares one style
+      example:
+        style:
+          bold: true
+          similar_font_family: Menlo
+        text: SALE
+      properties:
+        style:
+          additionalProperties:
+            anyOf:
+              - type: string
+              - type: boolean
+              - format: double
+                type: number
+          description: >-
+            Font and style the provider recognized for this run, e.g.
+            `similar_font_family`, `foreground_color`, `bold`
+          type: object
+        text:
+          type: string
+      required:
+        - text
+      type: object
     AnthropicCompactionUsageIteration:
       allOf:
         - $ref: '#/components/schemas/AnthropicBaseUsageIteration'

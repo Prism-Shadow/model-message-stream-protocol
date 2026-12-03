@@ -74,7 +74,7 @@ Thirteen compatible clients call any endpoint that serves their protocol. Name o
 | `openai-chat` | OpenAI Chat Completions. `openai` is an alias. | Most gateways, SiliconFlow, vLLM |
 | `openai-chat-vllm-adapter` | Chat Completions as vLLM serves it. Maps `thinking_level` onto the template's own switches. | vLLM |
 | `openai-embedding` | OpenAI Embeddings | Any embedding endpoint |
-| `openai-image` | OpenAI Images, `/images/generations`: one image per message | OpenAI, OpenRouter, TokenDance |
+| `openai-image` | OpenAI Images, `/images/generations`, and `/images/edits` for a message with reference images: one image per message | OpenAI, OpenRouter, TokenDance |
 | `openai-speech` | OpenAI Audio Speech, `/audio/speech`: the audio streams as it is made | OpenAI, OpenRouter |
 | `openai-transcription` | OpenAI Audio Transcriptions, `/audio/transcriptions`: one audio item per message | OpenAI, OpenRouter |
 | `ant-messages` | Anthropic Messages | Anthropic, OpenRouter, DeepSeek, Z.AI, MiniMax |

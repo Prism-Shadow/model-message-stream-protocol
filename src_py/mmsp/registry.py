@@ -590,7 +590,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "gpt-image-2.6-sunburst",
         "base_url": _OPENAI,
         "client": "openai-official",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, 30.0, cached=1.25),
     },
@@ -601,7 +601,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "gpt-image-2.6-flare",
         "base_url": _OPENAI,
         "client": "openai-official",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, 30.0, cached=1.25),
     },
@@ -612,7 +612,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "gpt-image-2.5-sunburst",
         "base_url": _OPENAI,
         "client": "openai-official",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, 30.0, cached=1.25),
     },
@@ -623,7 +623,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "gpt-image-2.5-flare",
         "base_url": _OPENAI,
         "client": "openai-official",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, 30.0, cached=1.25),
     },
@@ -1011,7 +1011,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "bytedance-seed/seedream-5-0-flash",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(0.0, 4.311377),
     },
@@ -1224,7 +1224,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "google/gemini-nano-banana-2.1",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(1.5, 30.0),
     },
@@ -1732,7 +1732,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "openai/gpt-image-2.6-sunburst",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, 30.0),
     },
@@ -1740,7 +1740,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "openai/gpt-image-2.6-flare",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, 30.0),
     },
@@ -1748,7 +1748,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "openai/gpt-image-2.5-sunburst",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, 30.0),
     },
@@ -1756,7 +1756,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "openai/gpt-image-2.5-flare",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, 30.0),
     },
@@ -2486,14 +2486,14 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "context_window": 1000000,
         "pricing": _usd(3.0, 15.0, cached=0.3),
     },
-    # --- TokenDance (67 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
+    # --- TokenDance (69 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
     # catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the row added
     # 2026-11-16 naming its read date). The `items` rate is what TokenDance bills, below the
     # `reference` price the catalog shows beside some models. Each row's client speaks a protocol
     # the catalog lists for the model, and its price is that protocol's, at the lowest tier where
     # the catalog tiers it by prompt length. The two web tool rows near the end bill ¥0.005 per
     # request (TokenDance's console, read 2026-11-02), stored as ¥5 per million prompt tokens,
-    # 1,000 per request that returned a result; the image row after them bills by the image.
+    # 1,000 per request that returned a result; the image rows after them bill by the image.
     {
         # this row and the next take the gateway's Chat Completions path; weekday peak rates
         # (09:00-12:00, 14:00-18:00 Beijing) are double on both
@@ -3133,6 +3133,28 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
         "pricing": _cny(0.0, 13.427734),
+    },
+    {
+        # ¥0.1 per image, the `openai:image-generations:images` rate of
+        # https://tokendance.space/portal/api/models/all (read 2026-11-28), stored as ¥100 per million
+        # response tokens: openai-image counts 1,000 per generated image and no input
+        "model": "qwen-image-2.1-turbo",
+        "base_url": _TOKENDANCE,
+        "client": "openai-image",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Image"],
+        "pricing": _cny(0.0, 100.0),
+    },
+    {
+        # ¥0.25 per image, the `openai:image-generations:images` rate of
+        # https://tokendance.space/portal/api/models/all (read 2026-11-28), stored as ¥250 per million
+        # response tokens: openai-image counts 1,000 per generated image and no input
+        "model": "qwen-image-2.1-pro",
+        "base_url": _TOKENDANCE,
+        "client": "openai-image",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Image"],
+        "pricing": _cny(0.0, 250.0),
     },
     # --- OpenCode Go (28 rows; key OPENCODE_API_KEY; ids and each row's protocol from the endpoints
     # table of https://opencode.ai/v2/docs/console/go/, USD per-token rates from its usage-limits

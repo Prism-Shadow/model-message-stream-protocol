@@ -17,6 +17,8 @@ import importlib
 import json
 import mimetypes
 import os
+import struct
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -40,6 +42,7 @@ class Model:
     support_text: bool = True
     support_image_understanding: bool = True
     support_image_generation: bool = False
+    support_image_reference: bool = False
     support_video_generation: bool = False
     support_tts: bool = False
     support_embedding: bool = False
@@ -905,6 +908,64 @@ async def test_image_generation(model: Model):
     assert inline_items, f"No inline data returned for generated image by {model.name}"
     assert any("image/" in item["mime_type"] for item in inline_items)
     assert all(isinstance(item["data"], bytes) and item["data"] for item in inline_items)
+
+
+def _reference_png() -> bytes:
+    """A 512x512 PNG, a red circle top left and a blue square bottom right on white, built here."""
+    rows = bytearray()
+    for y in range(512):
+        rows.append(0)
+        for x in range(512):
+            if (x - 154) ** 2 + (y - 154) ** 2 <= 102**2:
+                rows += b"\xd0\x20\x20"
+            elif 307 <= x < 461 and 307 <= y < 461:
+                rows += b"\x20\x40\xd0"
+            else:
+                rows += b"\xff\xff\xff"
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 512, 512, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes(rows)))
+        + chunk(b"IEND", b"")
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", AVAILABLE_MODELS, ids=[str(model) for model in AVAILABLE_MODELS])
+async def test_image_generation_with_reference(model: Model):
+    """Test image generation from a reference image sent with the prompt."""
+    if not model.support_image_reference:
+        pytest.skip(f"Reference images are not supported by {model.name}.")
+
+    client = await _create_client(model)
+    events = []
+    async for event in client.streaming_response(
+        messages=[
+            {
+                "role": "user",
+                "content_items": [
+                    {
+                        "type": "text.done",
+                        "text": "Redraw this image with the same two shapes in the same places, but swap their colors.",
+                    },
+                    {"type": "inline_data.done", "data": _reference_png(), "mime_type": "image/png"},
+                ],
+            }
+        ],
+        config={"image_config": {"aspect_ratio": "1:1", "resolution": "2K"}},
+    ):
+        await _check_event_integrity(event)
+        events.append(event)
+
+    assert_stream_grammar(events)
+    inline_items = [item for event in events for item in event["content_items"] if item["type"] == "inline_data.done"]
+    assert len(inline_items) == 1, f"Expected one image from the reference by {model.name}"
+    assert inline_items[0]["mime_type"].startswith("image/")
+    assert isinstance(inline_items[0]["data"], bytes) and inline_items[0]["data"]
 
 
 @pytest.mark.asyncio

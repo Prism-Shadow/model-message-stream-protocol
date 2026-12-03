@@ -20,8 +20,10 @@ import {
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
+import { enabledPlugins } from "../plugin";
 import { UniConfig, UniEvent, UniMessage } from "../types";
 import { openaiClientOptions, resolveCredentials } from "../utils";
+import { PLUGINS } from "./plugins";
 
 /** One image an answer lists, as far as the client reads it. */
 interface GeneratedImage {
@@ -39,9 +41,17 @@ interface ImageAnswer {
   usage?: {
     input_tokens?: number;
     output_tokens?: number;
+    // OpenRouter's names
     prompt_tokens?: number;
     completion_tokens?: number;
+    output_tokens_details?: { image_tokens?: number };
+    completion_tokens_details?: { image_tokens?: number };
   };
+}
+
+/** A reference image as an `images` entry of OpenAI's JSON edit request. */
+interface ReferenceImage {
+  image_url: string;
 }
 
 // Gemini's 1K and 2K sizes for each aspect ratio of ImageConfig; every one keeps OpenAI's rules:
@@ -58,11 +68,12 @@ const SIZES: Record<string, Record<string, string>> = {
 };
 
 /**
- * OpenAI Images-compatible client: image generation by `POST /images/generations`.
+ * OpenAI Images-compatible client: image generation by `POST /images/generations`, and from
+ * reference images by `POST /images/edits`.
  *
  * The endpoint answers each request with one JSON, whatever `stream` says: OpenAI sends a single
  * `image_generation.completed` event, OpenRouter ignores the flag, and TokenDance sends events of
- * its own. Each message is one request, its text the prompt.
+ * its own. Each message is one request, its text the prompt and its images the references.
  */
 export class OpenaiImageClient extends LLMClient {
   protected _model: string;
@@ -93,6 +104,12 @@ export class OpenaiImageClient extends LLMClient {
         defaultHeaders: options.defaultHeaders,
       }),
     });
+    this._plugins = enabledPlugins(
+      PLUGINS,
+      options.model,
+      this._client.baseURL,
+      this._client,
+    );
   }
 
   /**
@@ -129,33 +146,49 @@ export class OpenaiImageClient extends LLMClient {
   }
 
   /**
-   * Transform universal messages to the prompts to send, one per message.
+   * Transform universal messages to the requests to send, one per message.
+   *
+   * Each request is the message's text, the prompt, and its images, the references, each an
+   * `images` entry of OpenAI's JSON edit request: an image URL goes as it is, and inline image
+   * bytes as a data URL.
    */
-  transformUniMessageToModelInput(messages: UniMessage[]): string[] {
-    const prompts: string[] = [];
+  transformUniMessageToModelInput(
+    messages: UniMessage[],
+  ): [string, ReferenceImage[]][] {
+    const requests: [string, ReferenceImage[]][] = [];
     for (const [messageIndex, msg] of messages.entries()) {
       let msgText = "";
+      const images: ReferenceImage[] = [];
       for (const item of msg.content_items) {
-        if (item.type !== "text.done") {
+        if (item.type === "text.done") {
+          msgText += item.text;
+        } else if (item.type === "image_url.done") {
+          images.push({ image_url: item.image_url });
+        } else if (
+          item.type === "inline_data.done" &&
+          item.mime_type.toLowerCase().startsWith("image/")
+        ) {
+          const data = item.data.toString("base64");
+          images.push({ image_url: `data:${item.mime_type};base64,${data}` });
+        } else {
           throw new UnsupportedContentError({
             client: this.constructor.name,
             itemType: item.type,
             message:
-              "OpenAI image generation only supports text content items.",
+              "OpenAI image generation only supports text and image content items.",
           });
         }
-        msgText += item.text;
       }
       if (!msgText) {
         throw new InvalidMessageError({
           client: this.constructor.name,
-          message: `message ${messageIndex} has nothing ${this.constructor.name} can send`,
+          message: `message ${messageIndex} has no text ${this.constructor.name} can send as its prompt`,
           messageIndex,
         });
       }
-      prompts.push(msgText);
+      requests.push([msgText, images]);
     }
-    return prompts;
+    return requests;
   }
 
   /**
@@ -244,33 +277,54 @@ export class OpenaiImageClient extends LLMClient {
   }): AsyncGenerator<UniEvent> {
     const params = this.transformUniConfigToModelConfig(options.config);
     let promptTokens: number | null = null;
+    let thoughtsTokens: number | null = null;
     let responseTokens: number | null = null;
-    for (const prompt of this.transformUniMessageToModelInput(
+    for (const [prompt, references] of this.transformUniMessageToModelInput(
       options.messages,
     )) {
-      const answer = await this._client.post<ImageAnswer>(
-        "/images/generations",
-        {
-          body: { ...params, prompt },
-          signal: options.signal,
-        },
-      );
+      // a message with images edits them on OpenAI's JSON edit request; the generations endpoint
+      // refuses `images` ("Unknown parameter: 'images'.", verified live 2026-11-28)
+      const request: { path: string; body: Record<string, unknown> } =
+        references.length > 0
+          ? {
+              path: "/images/edits",
+              body: { ...params, prompt, images: references },
+            }
+          : { path: "/images/generations", body: { ...params, prompt } };
+      for (const plugin of this._plugins) {
+        await plugin.onRequest(options.config, request, options.signal);
+      }
+      const answer = await this._client.post<ImageAnswer>(request.path, {
+        body: request.body,
+        signal: options.signal,
+      });
+      for (const plugin of this._plugins) plugin.onWireEvent(answer);
       const images: Buffer[] = [];
       for (const image of answer.data) {
         images.push(await this._imageBytes(image, options.signal));
       }
-      yield this.transformModelOutputToUniEvent([answer, images]);
+      const event = this.transformModelOutputToUniEvent([answer, images]);
+      for (const plugin of this._plugins) plugin.onEvent(event);
+      yield event;
 
-      // OpenAI reports input and output tokens, OpenRouter prompt and completion tokens, and
-      // TokenDance the output tokens alone; each count is summed over the requests
+      // OpenAI reports input and output tokens and OpenRouter prompt and completion tokens, each
+      // summed over the requests. Where the output is split by modality, the image tokens are the
+      // response and the rest of the output, text and thinking at one price, the thoughts
+      // (MMSP-RFC-0012 §5)
       const usage = answer.usage ?? {};
       const promptCount = usage.input_tokens ?? usage.prompt_tokens;
       if (promptCount !== undefined && promptCount !== null) {
         promptTokens = (promptTokens ?? 0) + promptCount;
       }
-      const responseCount = usage.output_tokens ?? usage.completion_tokens;
-      if (responseCount !== undefined && responseCount !== null) {
-        responseTokens = (responseTokens ?? 0) + responseCount;
+      const outputCount = usage.output_tokens ?? usage.completion_tokens;
+      const details =
+        usage.output_tokens_details ?? usage.completion_tokens_details ?? {};
+      const imageCount = details.image_tokens;
+      if (outputCount !== undefined && outputCount !== null && imageCount) {
+        thoughtsTokens = (thoughtsTokens ?? 0) + outputCount - imageCount;
+        responseTokens = (responseTokens ?? 0) + imageCount;
+      } else if (outputCount !== undefined && outputCount !== null) {
+        responseTokens = (responseTokens ?? 0) + outputCount;
       }
     }
 
@@ -281,7 +335,7 @@ export class OpenaiImageClient extends LLMClient {
       usage_metadata: {
         cached_tokens: null,
         prompt_tokens: promptTokens,
-        thoughts_tokens: null,
+        thoughts_tokens: thoughtsTokens,
         response_tokens: responseTokens,
       },
       finish_reason: "stop",
