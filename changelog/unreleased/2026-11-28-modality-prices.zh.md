@@ -10,7 +10,7 @@
 
 ## 变更内容
 
-- 两个包的 `ModelPricing` 都包含 `currency` 和四个必填的每百万单价：`cached_tokens`、`prompt_tokens`、`thoughts_tokens` 与 `response_tokens`，依据 [MMSP-RFC-0013](../../design/rfcs/MMSP-RFC-0013-output-priced-by-modality.zh.md)（[#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)）。[#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360) 在发布前去掉的 `thoughts_tokens` 恢复。`SupportedModel.pricing` 改为必填，`list_supported_models` / `listSupportedModels` 在 USD 与 CNY 下都为每一行返回全部四个价格。
+- 两个包的 `ModelPricing` 都包含 `currency` 和四个必填的每百万单价：`cached_tokens`、`prompt_tokens`、`thoughts_tokens` 与 `response_tokens`，依据 [MMSP-RFC-0012](../../design/rfcs/MMSP-RFC-0012-thinking-priced-as-output.zh.md)（[#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)）。[#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360) 在发布前去掉的 `thoughts_tokens` 恢复。`SupportedModel.pricing` 改为必填，`list_supported_models` / `listSupportedModels` 在 USD 与 CNY 下都为每一行返回全部四个价格。
 - 注册表的 `_usd` / `_cny`（`usd` / `cny`）辅助函数把缓存命中价与思考价作为可选参数，缺省分别取输入价与输出价；因此没有单独缓存命中价的行，`cached_tokens` 都按输入价计。
 - 此前没有价格的 14 行补上了价格；厂商对文本输出与图像或视频输出分别定价的行，把文本单价存入 `thoughts_tokens`，媒体单价存入 `response_tokens`（见下表）。
 - 按张计费的行在 `response_tokens` 中存单张价格 × 1,000，对应客户端每张图计的 1,000 个 token，不再把单价摊到某一种尺寸的 token 数上。
