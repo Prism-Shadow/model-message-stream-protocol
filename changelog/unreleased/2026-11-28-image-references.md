@@ -3,6 +3,7 @@
 - **Date:** 2026-11-28
 - **Type:** feature
 - **Scope:** `openai_image`, `registry`, `tests`, `llmsdk_docs`, `site`
+- **PR:** [#369](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/369)
 
 [中文版](2026-11-28-image-references.zh.md)
 
