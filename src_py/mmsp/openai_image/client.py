@@ -100,7 +100,9 @@ class OpenaiImageClient(LLMClient):
             params["size"] = size
         return params
 
-    def transform_uni_message_to_model_input(self, messages: list[UniMessage]) -> list[tuple[str, list[dict[str, str]]]]:
+    def transform_uni_message_to_model_input(
+        self, messages: list[UniMessage]
+    ) -> list[tuple[str, list[dict[str, str]]]]:
         """Transform universal messages to the requests to send, one per message.
 
         Each request is the message's text, the prompt, and its images, the references, each an

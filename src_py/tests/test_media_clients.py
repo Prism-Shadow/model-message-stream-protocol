@@ -392,7 +392,10 @@ async def test_the_images_of_a_message_are_its_references_on_openais_json_edit_r
     [
         ([{"type": "image_url.done", "image_url": "https://example.com/a.png"}], InvalidMessageError),
         (
-            [{"type": "text.done", "text": "Draw it"}, {"type": "inline_data.done", "data": _MP3, "mime_type": "audio/mpeg"}],
+            [
+                {"type": "text.done", "text": "Draw it"},
+                {"type": "inline_data.done", "data": _MP3, "mime_type": "audio/mpeg"},
+            ],
             UnsupportedContentError,
         ),
     ],
@@ -414,9 +417,7 @@ async def test_an_image_request_refuses_a_message_without_a_prompt_or_with_other
     assert _MediaServer.requests == []
 
 
-async def _run_with_plugins_of(
-    endpoint: str, model: str, base_url: str, messages: list[dict[str, Any]]
-) -> list[Any]:
+async def _run_with_plugins_of(endpoint: str, model: str, base_url: str, messages: list[dict[str, Any]]) -> list[Any]:
     """Run openai-image against the local server with the plugins the given endpoint enables."""
     client = AutoLLMClient(model=model, client_type="openai-image", api_key="sk-PROBE", base_url=base_url)
     sdk = client._client._client  # noqa: SLF001
@@ -1021,7 +1022,10 @@ async def test_a_media_client_refuses_fast_mode_and_what_it_cannot_send_before_a
     model: str, client_type: str, media_server: str
 ):
     client = AutoLLMClient(model=model, client_type=client_type, api_key="sk-PROBE", base_url=media_server)
-    pdf = {"role": "user", "content_items": [{"type": "inline_data.done", "data": b"%PDF-", "mime_type": "application/pdf"}]}
+    pdf = {
+        "role": "user",
+        "content_items": [{"type": "inline_data.done", "data": b"%PDF-", "mime_type": "application/pdf"}],
+    }
 
     with pytest.raises(UnsupportedContentError):
         [event async for event in client.streaming_response(messages=[pdf], config={})]
