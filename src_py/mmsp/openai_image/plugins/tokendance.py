@@ -27,7 +27,7 @@ class TokenDancePlugin(ClientPlugin):
     or data URLs (verified live 2026-11-28 on Qwen-Image 2.1). Every model of its
     `openai:image-generations` protocol bills per generated image and nothing for the input, while
     the answer reports the image's size or its tokens, so its usage counts 1,000 response tokens per
-    image and no prompt tokens (MMSP-RFC-0013 §6).
+    image and no prompt tokens (MMSP-RFC-0012).
     """
 
     hosts = ("tokendance.space",)
