@@ -1,0 +1,425 @@
+{
+  "date": "2026-12-07",
+  "runs": [
+    {
+      "generated_at": "2026-12-07T16:01:23Z",
+      "run_id": "47860889830",
+      "samples": 3,
+      "targets": {
+        "deepseek-official+https://api.deepseek.com+deepseek-flash": {
+          "model": "deepseek-flash",
+          "client": "deepseek-official",
+          "base_url": "https://api.deepseek.com",
+          "status": "up",
+          "ok": 3,
+          "ttft_ms": 1237,
+          "tps": 135.4,
+          "usage": {
+            "cached_tokens": 0,
+            "prompt_tokens": 168,
+            "thoughts_tokens": 546,
+            "response_tokens": 1013
+          },
+          "cost_usd": 0.00091486,
+          "error": null,
+          "checked_at": "2026-12-07T16:00:30Z",
+          "samples": [
+            {
+              "ttft_ms": 2449,
+              "tps": 135.4,
+              "elapsed_ms": 5662,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 56,
+                "thoughts_tokens": 79,
+                "response_tokens": 333
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 1237,
+              "tps": 135.7,
+              "elapsed_ms": 4283,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 56,
+                "thoughts_tokens": 53,
+                "response_tokens": 351
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 1163,
+              "tps": 133.0,
+              "elapsed_ms": 6765,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 56,
+                "thoughts_tokens": 414,
+                "response_tokens": 329
+              },
+              "finish_reason": "stop",
+              "error": null
+            }
+          ]
+        },
+        "google-genai+https://aiplatform.googleapis.com+gemini-3.8-flash": {
+          "model": "gemini-3.8-flash",
+          "client": "google-genai",
+          "base_url": "https://aiplatform.googleapis.com",
+          "status": "up",
+          "ok": 3,
+          "ttft_ms": 1350,
+          "tps": 85.3,
+          "usage": {
+            "cached_tokens": 0,
+            "prompt_tokens": 84,
+            "thoughts_tokens": 0,
+            "response_tokens": 1155
+          },
+          "cost_usd": 0.0087885,
+          "error": null,
+          "checked_at": "2026-12-07T16:00:31Z",
+          "samples": [
+            {
+              "ttft_ms": 1350,
+              "tps": 85.3,
+              "elapsed_ms": 6197,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 28,
+                "thoughts_tokens": 0,
+                "response_tokens": 402
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 1733,
+              "tps": 81.9,
+              "elapsed_ms": 6328,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 28,
+                "thoughts_tokens": 0,
+                "response_tokens": 373
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 1244,
+              "tps": 98.5,
+              "elapsed_ms": 5325,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 28,
+                "thoughts_tokens": 0,
+                "response_tokens": 380
+              },
+              "finish_reason": "stop",
+              "error": null
+            }
+          ]
+        },
+        "openai-chat+https://tokendance.space/gateway/v1+deepseek-v4.1-flash": {
+          "model": "deepseek-v4.1-flash",
+          "client": "openai-chat",
+          "base_url": "https://tokendance.space/gateway/v1",
+          "status": "up",
+          "ok": 3,
+          "ttft_ms": 964,
+          "tps": 106.2,
+          "usage": {
+            "cached_tokens": 0,
+            "prompt_tokens": 168,
+            "thoughts_tokens": 1579,
+            "response_tokens": 1083
+          },
+          "cost_usd": 0.00123611,
+          "error": null,
+          "checked_at": "2026-12-07T16:00:41Z",
+          "samples": [
+            {
+              "ttft_ms": 1616,
+              "tps": 102.4,
+              "elapsed_ms": 7567,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 56,
+                "thoughts_tokens": 255,
+                "response_tokens": 353
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 964,
+              "tps": 106.2,
+              "elapsed_ms": 6370,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 56,
+                "thoughts_tokens": 218,
+                "response_tokens": 355
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 829,
+              "tps": 114.5,
+              "elapsed_ms": 13771,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 56,
+                "thoughts_tokens": 1106,
+                "response_tokens": 375
+              },
+              "finish_reason": "stop",
+              "error": null
+            }
+          ]
+        },
+        "zai-official+https://tokendance.space/gateway/v1+glm-5.3-flash": {
+          "model": "glm-5.3-flash",
+          "client": "zai-official",
+          "base_url": "https://tokendance.space/gateway/v1",
+          "status": "up",
+          "ok": 3,
+          "ttft_ms": 1697,
+          "tps": 45.9,
+          "usage": {
+            "cached_tokens": 0,
+            "prompt_tokens": 117,
+            "thoughts_tokens": 12,
+            "response_tokens": 1213
+          },
+          "cost_usd": 0.00045303,
+          "error": null,
+          "checked_at": "2026-12-07T16:00:48Z",
+          "samples": [
+            {
+              "ttft_ms": 3135,
+              "tps": 47.9,
+              "elapsed_ms": 12020,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 39,
+                "thoughts_tokens": 10,
+                "response_tokens": 411
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 1187,
+              "tps": 45.9,
+              "elapsed_ms": 9719,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 39,
+                "thoughts_tokens": 1,
+                "response_tokens": 386
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 1697,
+              "tps": 37.3,
+              "elapsed_ms": 12987,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 39,
+                "thoughts_tokens": 1,
+                "response_tokens": 416
+              },
+              "finish_reason": "stop",
+              "error": null
+            }
+          ]
+        },
+        "openai-responses+https://tokendance.space/gateway/v1+qwen3.8-flash": {
+          "model": "qwen3.8-flash",
+          "client": "openai-responses",
+          "base_url": "https://tokendance.space/gateway/v1",
+          "status": "up",
+          "ok": 3,
+          "ttft_ms": 1696,
+          "tps": 71.0,
+          "usage": {
+            "cached_tokens": 0,
+            "prompt_tokens": 234,
+            "thoughts_tokens": 293,
+            "response_tokens": 1300
+          },
+          "cost_usd": 0.00064119,
+          "error": null,
+          "checked_at": "2026-12-07T16:01:02Z",
+          "samples": [
+            {
+              "ttft_ms": 3262,
+              "tps": 71.0,
+              "elapsed_ms": 10792,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 78,
+                "thoughts_tokens": 85,
+                "response_tokens": 448
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 1696,
+              "tps": 79.1,
+              "elapsed_ms": 8943,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 78,
+                "thoughts_tokens": 97,
+                "response_tokens": 472
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 873,
+              "tps": 62.5,
+              "elapsed_ms": 8753,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 78,
+                "thoughts_tokens": 111,
+                "response_tokens": 380
+              },
+              "finish_reason": "stop",
+              "error": null
+            }
+          ]
+        },
+        "openai-responses+https://tokendance.space/gateway/v1+mimo-v2.6-flash": {
+          "model": "mimo-v2.6-flash",
+          "client": "openai-responses",
+          "base_url": "https://tokendance.space/gateway/v1",
+          "status": "up",
+          "ok": 3,
+          "ttft_ms": 1218,
+          "tps": 28.1,
+          "usage": {
+            "cached_tokens": 0,
+            "prompt_tokens": 108,
+            "thoughts_tokens": 96,
+            "response_tokens": 1148
+          },
+          "cost_usd": 0.00037086,
+          "error": null,
+          "checked_at": "2026-12-07T16:01:23Z",
+          "samples": [
+            {
+              "ttft_ms": 1218,
+              "tps": 26.8,
+              "elapsed_ms": 15321,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 36,
+                "thoughts_tokens": 34,
+                "response_tokens": 335
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 1191,
+              "tps": 28.1,
+              "elapsed_ms": 17636,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 36,
+                "thoughts_tokens": 32,
+                "response_tokens": 427
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 1863,
+              "tps": 31.5,
+              "elapsed_ms": 15229,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 36,
+                "thoughts_tokens": 30,
+                "response_tokens": 386
+              },
+              "finish_reason": "stop",
+              "error": null
+            }
+          ]
+        },
+        "anthropic-official+bedrock://us-east-1+global.anthropic.claude-sonnet-4-6": {
+          "model": "global.anthropic.claude-sonnet-4-6",
+          "client": "anthropic-official",
+          "base_url": "bedrock://us-east-1",
+          "status": "up",
+          "ok": 3,
+          "ttft_ms": 643,
+          "tps": 74.9,
+          "usage": {
+            "cached_tokens": 0,
+            "prompt_tokens": 102,
+            "thoughts_tokens": 0,
+            "response_tokens": 1237
+          },
+          "cost_usd": 0.018861,
+          "error": null,
+          "checked_at": "2026-12-07T16:01:05Z",
+          "samples": [
+            {
+              "ttft_ms": 984,
+              "tps": 74.4,
+              "elapsed_ms": 6686,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 34,
+                "thoughts_tokens": 0,
+                "response_tokens": 423
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 643,
+              "tps": 74.9,
+              "elapsed_ms": 6012,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 34,
+                "thoughts_tokens": 0,
+                "response_tokens": 400
+              },
+              "finish_reason": "stop",
+              "error": null
+            },
+            {
+              "ttft_ms": 629,
+              "tps": 76.4,
+              "elapsed_ms": 6063,
+              "usage": {
+                "cached_tokens": 0,
+                "prompt_tokens": 34,
+                "thoughts_tokens": 0,
+                "response_tokens": 414
+              },
+              "finish_reason": "stop",
+              "error": null
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
