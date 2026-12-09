@@ -76,7 +76,7 @@ models = list_supported_models(currency="CNY")  # 默认 "USD"
 | `openai-chat` | OpenAI Chat Completions。`openai` 是其别名。 | 大多数网关、SiliconFlow、vLLM |
 | `openai-chat-vllm-adapter` | vLLM 提供的 Chat Completions。将 `thinking_level` 映射到模板自有的开关。 | vLLM |
 | `openai-embedding` | OpenAI Embeddings | 任何向量端点 |
-| `openai-image` | OpenAI Images，`/images/generations`：每条消息一张图 | OpenAI、OpenRouter、TokenDance |
+| `openai-image` | OpenAI Images，`/images/generations`，消息带参考图时用 `/images/edits`：每条消息一张图 | OpenAI、OpenRouter、TokenDance |
 | `openai-speech` | OpenAI Audio Speech，`/audio/speech`：音频边生成边流出 | OpenAI、OpenRouter |
 | `openai-transcription` | OpenAI Audio Transcriptions，`/audio/transcriptions`：每条消息一个音频内容项 | OpenAI、OpenRouter |
 | `ant-messages` | Anthropic Messages | Anthropic、OpenRouter、DeepSeek、Z.AI、MiniMax |

@@ -33,15 +33,14 @@ import {
   UnsupportedContentError,
   UnsupportedOperationError,
   UnsupportedParameterError,
-} from "../src";
-import {
-  ContentItem,
+  computeCost,
   emptyModalityCounts,
+  listSupportedModels,
   textCounts,
-  UniConfig,
-  UniEvent,
-  UniMessage,
-} from "../src/types";
+} from "../src";
+import { PLUGINS as IMAGE_PLUGINS } from "../src/openai_image/plugins";
+import { enabledPlugins } from "../src/plugin";
+import { ContentItem, UniConfig, UniEvent, UniMessage } from "../src/types";
 import { assertStreamGrammar } from "./streamGrammar";
 
 const PNG = Buffer.concat([
@@ -76,6 +75,22 @@ const IMAGE_ANSWERS: Record<string, unknown> = {
       total_tokens: 214,
     },
   },
+  // the reference edit of 2026-11-28: a 512x512 reference image and a prompt that recolors it
+  "gpt-image-2.6-flare": {
+    created: 1795890000,
+    background: "opaque",
+    data: [{ b64_json: PNG.toString("base64") }],
+    output_format: "png",
+    quality: "low",
+    size: "1024x1024",
+    usage: {
+      input_tokens: 1071,
+      input_tokens_details: { image_tokens: 1024, text_tokens: 47 },
+      output_tokens: 824,
+      output_tokens_details: { image_tokens: 824, text_tokens: 0 },
+      total_tokens: 1895,
+    },
+  },
   "bytedance-seed/seedream-5-0-flash": {
     created: 1793813712,
     data: [{ b64_json: JPEG.toString("base64"), media_type: "image/jpeg" }],
@@ -84,6 +99,16 @@ const IMAGE_ANSWERS: Record<string, unknown> = {
       completion_tokens: 4096,
       total_tokens: 4111,
       cost: 0.018,
+    },
+  },
+  "bytedance-seed/seedream-5-5": {
+    created: 1795900000,
+    data: [{ b64_json: JPEG.toString("base64"), media_type: "image/jpeg" }],
+    usage: {
+      prompt_tokens: 40,
+      completion_tokens: 4096,
+      total_tokens: 4136,
+      cost: 0.036,
     },
   },
   "seedream-5.0-lite": {
@@ -100,6 +125,25 @@ const IMAGE_ANSWERS: Record<string, unknown> = {
   "expired-link": {
     data: [{ url: "{origin}/storage/expired.jpeg" }],
     usage: { generated_images: 1, output_tokens: 16384, total_tokens: 16384 },
+  },
+  // OpenRouter splits Nano Banana's completion tokens: 1,120 of them the image's, 55 its thinking
+  // and the rest its text; TokenDance reports a Qwen image's size alone
+  "google/gemini-nano-banana-2.1": {
+    created: 0,
+    data: [{ b64_json: JPEG.toString("base64"), media_type: "image/jpeg" }],
+    usage: {
+      prompt_tokens: 1152,
+      completion_tokens: 1290,
+      total_tokens: 2442,
+      cost: 0.036603,
+      prompt_tokens_details: { cached_tokens: 0 },
+      completion_tokens_details: { reasoning_tokens: 55, image_tokens: 1120 },
+    },
+  },
+  "qwen-image-2.1-turbo": {
+    created: 1795890959,
+    data: [{ url: "{origin}/storage/image.jpeg?Signature=abc" }],
+    usage: { width: 2048, height: 2048, image_count: 1 },
   },
 };
 
@@ -310,7 +354,7 @@ describe("media clients", () => {
 
         const body = JSON.parse(raw.toString("utf8"));
         record(body);
-        if (path === "/v1/images/generations") {
+        if (path === "/v1/images/generations" || path === "/v1/images/edits") {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify(IMAGE_ANSWERS[body.model])
@@ -449,7 +493,7 @@ describe("media clients", () => {
       [PNG, "image/png"],
       [PNG, "image/png"],
     ]);
-    // OpenAI's input and output tokens, summed over the requests
+    // OpenAI's input and output tokens split by modality, summed over the requests
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
       prompt_tokens: textCounts(36),
@@ -474,6 +518,7 @@ describe("media clients", () => {
         item.mime_type,
       ]),
     ).toEqual([[JPEG, "image/jpeg"]]);
+    // an input total without a split is text, an output total the images'
     const usage = events[events.length - 1].usage_metadata!;
     expect([usage.prompt_tokens, usage.response_tokens]).toEqual([
       textCounts(15),
@@ -520,6 +565,231 @@ describe("media clients", () => {
       null,
       { ...emptyModalityCounts(), image: 16384 },
     ]);
+  });
+
+  test("the images of a message are its references on OpenAI's JSON edit request", async () => {
+    const reference: UniMessage = {
+      role: "user",
+      content_items: [
+        { type: "text.done", text: "Swap " },
+        { type: "image_url.done", image_url: "https://example.com/a.png" },
+        { type: "text.done", text: "the colors" },
+        { type: "inline_data.done", data: PNG, mime_type: "image/png" },
+      ],
+    };
+    const events = await run(
+      "gpt-image-2.6-flare",
+      "openai-official",
+      [reference, text("A boat")],
+      {},
+    );
+
+    // a URL goes as it is and inline bytes as a data URL; a message without images is generated
+    const pngUrl = `data:image/png;base64,${PNG.toString("base64")}`;
+    expect(requests.map(({ path, body }) => [path, body])).toEqual([
+      [
+        "/v1/images/edits",
+        {
+          model: "gpt-image-2.6-flare",
+          prompt: "Swap the colors",
+          images: [
+            { image_url: "https://example.com/a.png" },
+            { image_url: pngUrl },
+          ],
+        },
+      ],
+      [
+        "/v1/images/generations",
+        { model: "gpt-image-2.6-flare", prompt: "A boat" },
+      ],
+    ]);
+    expect(done(events, "inline_data.done")).toHaveLength(2);
+    // the reference's tokens are the prompt's images, summed over the two requests
+    expect(events[events.length - 1].usage_metadata).toEqual({
+      cached_tokens: null,
+      prompt_tokens: { ...emptyModalityCounts(), text: 94, image: 2048 },
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), image: 1648 },
+    });
+  });
+
+  test.each<[string, ContentItem[], new (...args: never[]) => Error]>([
+    [
+      "image-without-prompt",
+      [{ type: "image_url.done", image_url: "https://example.com/a.png" }],
+      InvalidMessageError,
+    ],
+    [
+      "audio-beside-text",
+      [
+        { type: "text.done", text: "Draw it" },
+        { type: "inline_data.done", data: MP3, mime_type: "audio/mpeg" },
+      ],
+      UnsupportedContentError,
+    ],
+  ])(
+    "an image request refuses a message without a prompt or with other media (%s)",
+    async (_name, contentItems, error) => {
+      expect(
+        await refusal(
+          "gpt-image-2.5-flare",
+          "openai-image",
+          [{ role: "user", content_items: contentItems }],
+          {},
+        ),
+      ).toBeInstanceOf(error);
+      expect(requests).toEqual([]);
+    },
+  );
+
+  // openai-image against the local server with the plugins the given endpoint enables
+  async function runWithPluginsOf(
+    endpoint: string,
+    model: string,
+    messages: UniMessage[],
+  ): Promise<UniEvent[]> {
+    const client = new AutoLLMClient({
+      model,
+      clientType: "openai-image",
+      apiKey: "sk-PROBE",
+      baseUrl: `${origin}/v1`,
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const imageClient = (client as any)._client;
+    imageClient._plugins = enabledPlugins(
+      IMAGE_PLUGINS,
+      model,
+      endpoint,
+      imageClient._client,
+    );
+    expect(imageClient._plugins.length).toBeGreaterThan(0);
+    const events: UniEvent[] = [];
+    for await (const event of client.streamingResponse({
+      messages,
+      config: {},
+    })) {
+      events.push(event);
+    }
+    assertStreamGrammar(events);
+    return events;
+  }
+
+  const REFERENCE: UniMessage = {
+    role: "user",
+    content_items: [
+      { type: "text.done", text: "Swap the colors" },
+      { type: "image_url.done", image_url: "https://example.com/a.png" },
+    ],
+  };
+
+  test("OpenRouter takes the references as input_references and counts Seedream's images", async () => {
+    const events = await runWithPluginsOf(
+      "https://openrouter.ai/api/v1",
+      "bytedance-seed/seedream-5-0-flash",
+      [REFERENCE],
+    );
+
+    expect(requests.map(({ path, body }) => [path, body])).toEqual([
+      [
+        "/v1/images/generations",
+        {
+          model: "bytedance-seed/seedream-5-0-flash",
+          prompt: "Swap the colors",
+          input_references: [
+            {
+              type: "image_url",
+              image_url: { url: "https://example.com/a.png" },
+            },
+          ],
+        },
+      ],
+    ]);
+    // Seedream bills by the image, generated and referenced, whatever tokens are reported
+    expect(events[events.length - 1].usage_metadata).toEqual({
+      cached_tokens: null,
+      prompt_tokens: { ...emptyModalityCounts(), image: 1000 },
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), image: 1000 },
+    });
+  });
+
+  test("Seedream 5.5's reference images are counted and priced as OpenRouter bills them", async () => {
+    const twoReferences: UniMessage = {
+      role: "user",
+      content_items: [
+        ...REFERENCE.content_items,
+        { type: "image_url.done", image_url: "https://example.com/b.png" },
+      ],
+    };
+    const events = await runWithPluginsOf(
+      "https://openrouter.ai/api/v1",
+      "bytedance-seed/seedream-5-5",
+      [twoReferences, text("A boat")],
+    );
+
+    const usage = events[events.length - 1].usage_metadata!;
+    expect(usage).toEqual({
+      cached_tokens: null,
+      prompt_tokens: { ...emptyModalityCounts(), image: 2000 },
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), image: 2000 },
+    });
+    // $0.02 per generated image and $0.008 per reference
+    const row = listSupportedModels().find(
+      (model) =>
+        model.model === "bytedance-seed/seedream-5-5" &&
+        model.client === "openai-image",
+    )!;
+    expect(computeCost(usage, row.pricing)).toBeCloseTo(
+      2 * 0.02 + 2 * 0.008,
+      9,
+    );
+  });
+
+  test("OpenRouter's output splits into the response's image and text and the thoughts", async () => {
+    const events = await runWithPluginsOf(
+      "https://openrouter.ai/api/v1",
+      "google/gemini-nano-banana-2.1",
+      [text("A boat")],
+    );
+
+    expect(requests[0].path).toBe("/v1/images/generations");
+    expect(events[events.length - 1].usage_metadata).toEqual({
+      cached_tokens: textCounts(0),
+      prompt_tokens: textCounts(1152),
+      thoughts_tokens: textCounts(55),
+      response_tokens: { ...emptyModalityCounts(), text: 115, image: 1120 },
+    });
+  });
+
+  test("TokenDance takes the references as image and counts its images", async () => {
+    const events = await runWithPluginsOf(
+      "https://tokendance.space/gateway/v1",
+      "qwen-image-2.1-turbo",
+      [REFERENCE, text("A boat")],
+    );
+
+    const [postReference, , postText] = requests;
+    expect([postReference.path, postReference.body]).toEqual([
+      "/v1/images/generations",
+      {
+        model: "qwen-image-2.1-turbo",
+        prompt: "Swap the colors",
+        image: ["https://example.com/a.png"],
+      },
+    ]);
+    expect([postText.path, postText.body]).toEqual([
+      "/v1/images/generations",
+      { model: "qwen-image-2.1-turbo", prompt: "A boat" },
+    ]);
+    // every image of TokenDance's is billed per image and its input not at all, summed over the
+    // requests
+    expect(events[events.length - 1].usage_metadata).toEqual({
+      cached_tokens: null,
+      prompt_tokens: emptyModalityCounts(),
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), image: 2000 },
+    });
   });
 
   test("a link that cannot be downloaded raises with its status", async () => {
@@ -1219,14 +1489,18 @@ describe("media clients", () => {
   ])(
     "%s refuses fast mode and what it cannot send before any request",
     async (model, clientType) => {
-      const image: UniMessage = {
+      const pdf: UniMessage = {
         role: "user",
         content_items: [
-          { type: "image_url.done", image_url: "https://example.com/a.png" },
+          {
+            type: "inline_data.done",
+            data: Buffer.from("%PDF-", "latin1"),
+            mime_type: "application/pdf",
+          },
         ],
       };
 
-      expect(await refusal(model, clientType, [image], {})).toBeInstanceOf(
+      expect(await refusal(model, clientType, [pdf], {})).toBeInstanceOf(
         UnsupportedContentError,
       );
       expect(

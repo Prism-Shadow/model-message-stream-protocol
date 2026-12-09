@@ -80,6 +80,7 @@ Use exact model IDs, and pass the model's client type as `clientType`. If a mode
 | Seedream 5.5 | OpenRouter | `bytedance-seed/seedream-5-5` | `openai-image` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 | Seedream 5.0 | OpenRouter | `bytedance-seed/seedream-5-0-flash` | `openai-image` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 | Seedream 5.0 | TokenDance | `seedream-5.0-lite` | `openai-image` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
+| Qwen Image 2.1 | TokenDance | `qwen-image-2.1-turbo`, `qwen-image-2.1-pro` | `openai-image` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 | Fish Audio Drama 3 | OpenRouter | `fish-audio/drama-3` | `openai-speech` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 | Fish Audio Transcribe 1 | OpenRouter | `fish-audio/transcribe-1` | `openai-transcription` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 

@@ -764,7 +764,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "gpt-image-2.6-sunburst",
         "base_url": _OPENAI,
         "client": "openai-official",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, None, cached=1.25, image={"prompt": 8.0, "cached": 2.0, "response": 30.0}),
     },
@@ -775,7 +775,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "gpt-image-2.6-flare",
         "base_url": _OPENAI,
         "client": "openai-official",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, None, cached=1.25, image={"prompt": 8.0, "cached": 2.0, "response": 30.0}),
     },
@@ -786,7 +786,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "gpt-image-2.5-sunburst",
         "base_url": _OPENAI,
         "client": "openai-official",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, None, cached=1.25, image={"prompt": 8.0, "cached": 2.0, "response": 30.0}),
     },
@@ -797,7 +797,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "gpt-image-2.5-flare",
         "base_url": _OPENAI,
         "client": "openai-official",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(5.0, None, cached=1.25, image={"prompt": 8.0, "cached": 2.0, "response": 30.0}),
     },
@@ -1180,13 +1180,14 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     {
         # $0.02 per image, $0.035 for the high_resolution variant, $0.008 per reference image
         # (/api/v1/images/models/bytedance-seed/seedream-5-5/endpoints, read 2026-11-28); openai-image
-        # counts 1,000 image response tokens an image, so $20 per million
+        # counts 1,000 image response tokens an image and 1,000 image prompt tokens a reference, so $20
+        # and $8 per million. The $0.035 tier is not modelled: such an image computes at $0.02
         "model": "bytedance-seed/seedream-5-5",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(0.0, None, image={"response": 20.0}),
+        "pricing": _usd(0.0, None, image={"prompt": 8.0, "response": 20.0}),
     },
     {
         # $0.018 per image whatever its size, a reference image free
@@ -1195,7 +1196,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "bytedance-seed/seedream-5-0-flash",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(0.0, None, image={"response": 18.0}),
     },
@@ -1408,7 +1409,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "google/gemini-nano-banana-3",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
     },
@@ -1419,7 +1420,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "google/gemini-nano-banana-2.1",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
     },
@@ -1936,38 +1937,40 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _usd(0.15, 0.6, cached=0.075),
     },
     {
-        # $5 per 1M text input tokens and $30 per 1M image_output tokens on /api/v1/images
-        # (openrouter.ai/api/v1/images/models, read 2026-11-19)
+        # $5 per 1M text input tokens, $8 per 1M image input tokens and $30 per 1M image_output tokens
+        # on /api/v1/images (openrouter.ai/api/v1/images/models, read 2026-11-19, and the endpoints'
+        # input_image price, read 2026-11-28); the answer reports its prompt tokens unsplit, so they
+        # count as text
         "model": "openai/gpt-image-2.6-sunburst",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, None, image={"response": 30.0}),
+        "pricing": _usd(5.0, None, image={"prompt": 8.0, "response": 30.0}),
     },
     {
         "model": "openai/gpt-image-2.6-flare",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, None, image={"response": 30.0}),
+        "pricing": _usd(5.0, None, image={"prompt": 8.0, "response": 30.0}),
     },
     {
         "model": "openai/gpt-image-2.5-sunburst",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, None, image={"response": 30.0}),
+        "pricing": _usd(5.0, None, image={"prompt": 8.0, "response": 30.0}),
     },
     {
         "model": "openai/gpt-image-2.5-flare",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, None, image={"response": 30.0}),
+        "pricing": _usd(5.0, None, image={"prompt": 8.0, "response": 30.0}),
     },
     {
         # audio prompt tokens are the audio's seconds, rounded up: $0.000075 a second ($0.0045 a minute;
@@ -2732,15 +2735,15 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "context_window": 1000000,
         "pricing": _usd(3.0, 15.0, cached=0.3, tool=0.01),
     },
-    # --- TokenDance (71 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
+    # --- TokenDance (73 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
     # catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the rows added or
     # repriced since naming their read date). The `items` rate is what TokenDance bills, below the
     # `reference` price the catalog shows beside some models. Each row's client speaks a protocol
     # the catalog lists for the model, and its price is that protocol's, at the lowest tier where
     # the catalog tiers it by prompt length. The two web tool rows near the end bill ¥0.005 per
     # request that returned a result (TokenDance's console, read 2026-11-02), stored as the
-    # per-call tool price; the image row after them bills ¥0.22 an image, stored as ¥220 per million
-    # image response tokens, 1,000 an image.
+    # per-call tool price; the image rows after them bill by the image, stored per million image
+    # response tokens at 1,000 an image.
     {
         # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double on this row and the
@@ -3439,6 +3442,28 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
         "pricing": _cny(0.0, None, image={"response": 220.0}),
+    },
+    {
+        # ¥0.1 per image, the `openai:image-generations:images` rate of
+        # https://tokendance.space/portal/api/models/all (read 2026-11-28), stored as ¥100 per million
+        # image response tokens: openai-image counts 1,000 per generated image and no input
+        "model": "qwen-image-2.1-turbo",
+        "base_url": _TOKENDANCE,
+        "client": "openai-image",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Image"],
+        "pricing": _cny(0.0, None, image={"response": 100.0}),
+    },
+    {
+        # ¥0.25 per image, the `openai:image-generations:images` rate of
+        # https://tokendance.space/portal/api/models/all (read 2026-11-28), stored as ¥250 per million
+        # image response tokens: openai-image counts 1,000 per generated image and no input
+        "model": "qwen-image-2.1-pro",
+        "base_url": _TOKENDANCE,
+        "client": "openai-image",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Image"],
+        "pricing": _cny(0.0, None, image={"response": 250.0}),
     },
     # --- OpenCode Go (34 rows; key OPENCODE_API_KEY; ids and each row's protocol from the endpoints
     # table of https://opencode.ai/v2/docs/console/go/, USD per-token rates from its usage-limits
