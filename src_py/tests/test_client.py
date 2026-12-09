@@ -501,7 +501,7 @@ async def test_list_supported_models():
         gemini = next(entry for entry in entries if entry["model"] == model)
         assert gemini["client"] == "google-official"
         assert gemini["pricing"]["prompt_tokens"] == {"text": 1.5}
-        assert gemini["pricing"]["response_tokens"] == {"text": 7.5}
+        assert gemini["pricing"]["response_tokens"] == {"text": 7.5, "tool": 0.014}
         assert gemini["pricing"]["cached_tokens"] == {"text": 0.15}
 
     kimi_cny = next(entry for entry in list_supported_models(currency="CNY") if entry["model"] == "kimi-k3")
