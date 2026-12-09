@@ -32,7 +32,17 @@ from .errors import (
 )
 from .legacy import normalize_legacy_messages
 from .registry import Currency, Modality, ModelPricing, SupportedModel, list_supported_models
-from .types import PromptCaching, ThinkingLevel
+from .types import (
+    ModalityCounts,
+    PromptCaching,
+    ThinkingLevel,
+    UsageMetadata,
+    UsageModality,
+    add_modality_counts,
+    empty_modality_counts,
+    sum_modality_counts,
+    text_counts,
+)
 
 
 __all__ = [
@@ -45,6 +55,7 @@ __all__ = [
     "InvalidMessageError",
     "MMSPError",
     "Modality",
+    "ModalityCounts",
     "ModelPricing",
     "PromptCaching",
     "ProviderStreamError",
@@ -58,6 +69,12 @@ __all__ = [
     "UnsupportedOperationError",
     "UnsupportedParameterError",
     "UpstreamError",
+    "UsageMetadata",
+    "UsageModality",
+    "add_modality_counts",
+    "empty_modality_counts",
     "list_supported_models",
     "normalize_legacy_messages",
+    "sum_modality_counts",
+    "text_counts",
 ]
