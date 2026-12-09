@@ -45,7 +45,9 @@ Use exact model IDs, and pass the model's client type as `clientType`. If a mode
 | DeepSeek V4 | Official | `deepseek-flash`, `deepseek-v4-pro` | `deepseek-official` | `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` |
 | DeepSeek V4 | OpenRouter | `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4.1-flash-1017`, `deepseek/deepseek-v4-pro`, `deepseek/deepseek-v4-flash` | `deepseek-official` | `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` |
 | DeepSeek V4 | SiliconFlow | `deepseek-ai/DeepSeek-V4.1-Flash`, `deepseek-ai/DeepSeek-V4-Pro`, `deepseek-ai/DeepSeek-V4-Flash` | `openai-chat` | `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` |
-| DeepSeek V4 | TokenDance | `deepseek-v4.1-flash`, `deepseek-v4.1-flash-1017`, `deepseek-v4-pro` | `openai-chat` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` (`https://tokendance.space/gateway/v1`) |
+| DeepSeek V4 | TokenDance | `deepseek-v4.1-flash` | `deepseek-official` | `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` (`https://tokendance.space/gateway/v1`) |
+| DeepSeek V4 | TokenDance | `deepseek-v4.1-flash-1017` | `ant-messages` | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL` (`https://tokendance.space/gateway`) |
+| DeepSeek V4 | TokenDance | `deepseek-v4-pro` | `openai-chat` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` (`https://tokendance.space/gateway/v1`) |
 | GLM-5.1 | Official | `glm-5.1` | `zai-official` | `ZAI_API_KEY` | `ZAI_BASE_URL` |
 | GLM-5.1 | OpenRouter | `z-ai/glm-5.1` | `zai-official` | `ZAI_API_KEY` | `ZAI_BASE_URL` |
 | GLM-5.1 | SiliconFlow | `Pro/zai-org/GLM-5.1` | `zai-official` | `ZAI_API_KEY` | `ZAI_BASE_URL` |
@@ -89,7 +91,7 @@ Common gateway base URLs:
 
 - OpenRouter: `https://openrouter.ai/api/v1`
 - SiliconFlow: `https://api.siliconflow.cn/v1`
-- TokenDance: `https://tokendance.space/gateway/v1` (`https://tokendance.space/gateway` for Anthropic Messages, `https://tokendance.space/gateway/deepseek` for `deepseek-webtool` and `deepseek-transcription`); it also serves `qwen4-max`, `qwen3.8-flash`, `qwen3.8-max`, `mimo-v2.6-flash`, `step-5-preview`, `hy4` and `hy4-preview` through `openai-responses`, `ernie-5.5-flash-preview` through `openai-chat`, and `qwen3.7-text-embedding` through `openai-embedding`
+- TokenDance: `https://tokendance.space/gateway/v1` (`https://tokendance.space/gateway` for Anthropic Messages, `https://tokendance.space/gateway/deepseek` for `deepseek-webtool` and `deepseek-transcription`); it also serves `qwen4-max`, `qwen3.8-flash`, `qwen3.8-max`, `mimo-v2.6-flash`, `step-5-preview`, `hy4` and `hy4-preview` through `openai-responses`, `step-3.7-flash`, `hy3-preview`, `ling-3.1-flash`, `spark-x2.5-4b` and `spark-x2.5-1.7b` through `ant-messages` at the Anthropic base, `ernie-5.5-flash-preview` through `openai-chat`, and `qwen3.7-text-embedding` through `openai-embedding`
 - Google Vertex AI: `https://aiplatform.googleapis.com` (`google-genai`, the service-account JSON as the key)
 - Amazon Bedrock: `bedrock://<region>`, such as `bedrock://us-east-1` (`anthropic-official`, `ACCESS_KEY,SECRET_KEY` as the key)
 - ModelVerse: `https://api.modelverse.cn/v1` (`https://api.modelverse.cn/` for Claude)

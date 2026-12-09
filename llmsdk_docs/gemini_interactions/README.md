@@ -110,6 +110,16 @@ The snapshot describes the `steps` schema introduced by the May 2026 breaking ch
   `total_input_tokens` includes `total_cached_tokens`.
 - `gemini-embedding-2` is rejected by the Interactions endpoint (404 model not found).
 
+## Protocol notes verified against the live API (2026-12-09, `gemini-nano-banana-3`)
+
+Where Nano Banana 3 differs from its model card ([gemini-nano-banana-3.md](./docs/gemini-nano-banana-3.md)):
+
+- The card lists priority inference as unsupported, but `service_tier: "priority"` is accepted and the interaction answers `service_tier: "priority"`.
+- The card lists function calling as unsupported, but a request with a function declaration returns a `function_call` step and status `requires_action`.
+- Thinking levels: `minimal`, `medium` and `high` are accepted; `low` and `xhigh` answer 400 ("Thinking level THINKING_LEVEL_LOW is not supported for this model."), as on Nano Banana 2.1.
+
+MMSP changes nothing for either difference: it already sends `service_tier: "priority"` for `fast_mode` on this client, and its image cases send no tools.
+
 ## Vertex AI (verified 2026-09-17)
 
 - The Interactions endpoint is

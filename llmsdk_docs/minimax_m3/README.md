@@ -28,6 +28,16 @@ The `docs/` directory contains the official MiniMax documentation used for this 
 
 The official Responses page documents SSE support but not the exact event sequence. MMSP verifies event ordering with two-round live captures under the git-ignored `api_captures/minimax_m3/`, `api_captures/minimax_m3_1_flash/` and `api_captures/minimax_m4/` directories and records the observed protocol details in the changelog.
 
+## Protocol notes verified against the live API (2026-12-09, `MiniMax-M4`)
+
+Where M4 on the Responses API differs from the pages above:
+
+- `reasoning.effort: "minimal"` is accepted, although the docs list only `low` through `max` (and `none` answers 400, error 2013). MMSP sends `low` for `ThinkingLevel.NONE` and never sends `minimal`.
+- The reasoning item carries an `encrypted_content` field the docs do not mention. MMSP replays the thinking text alone, which M4 accepts.
+- The reasoning text arrives HTML-escaped (`&lt;`, `&gt;`) in both the `reasoning_text.delta` events and the completed item. MMSP passes the text through unchanged.
+- `temperature: 1.5` is accepted, although the docs give the range as 0 to 1. MMSP keeps refusing temperatures outside 0 to 1.
+- `service_tier: "priority"` is answered with `service_tier: null` and `tool_choice: "none"` is ignored (the model calls the tools), as on M3.1-Flash; MMSP refuses both for M4.
+
 ## Official sources
 
 - https://platform.minimax.io/docs/guides/text-generation

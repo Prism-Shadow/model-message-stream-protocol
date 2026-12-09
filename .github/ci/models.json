@@ -289,7 +289,7 @@
       },
       {
         "api_key_env": "TOKENDANCE_API_KEY",
-        "name": "deepseek-v4.1-flash",
+        "name": "qwen3.5-flash",
         "provider": "tokendance",
         "client_type": "openai-chat",
         "slow": true

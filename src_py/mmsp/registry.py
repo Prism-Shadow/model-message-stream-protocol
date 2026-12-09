@@ -856,7 +856,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Web"],
         "pricing": _usd(0.05, 0.0),
     },
-    # --- OpenRouter (145 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
+    # --- OpenRouter (146 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
     # from the live models API https://openrouter.ai/api/v1/models and each model's
     # /api/v1/models/{slug}/endpoints list, read 2026-10-24, the rows added 2026-11-16 naming their
     # read date). The API quotes one endpoint per model; where that endpoint runs a promotion (a
@@ -2021,6 +2021,16 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _usd(1.0, 2.7, cached=0.1),
     },
     {
+        # read 2026-12-09: StepFun's own endpoint and Together quote the same price
+        "model": "stepfun/step-5",
+        "base_url": _OPENROUTER,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(1.0, 2.7, cached=0.1),
+    },
+    {
         "model": "stepfun/step-3.7-flash",
         "base_url": _OPENROUTER,
         "client": "openai-responses",
@@ -2569,11 +2579,12 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     # request (TokenDance's console, read 2026-11-02), stored as ¥5 per million prompt tokens,
     # 1,000 per request that returned a result; the image row after them bills by the image.
     {
-        # this row and the next take the gateway's Chat Completions path; weekday peak rates
-        # (09:00-12:00, 14:00-18:00 Beijing) are double on both
+        # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double on this row and the
+        # next. This one takes the gateway's Messages path, the catalog pricing Responses for it
+        # not at all; the next takes Responses through deepseek-official
         "model": "deepseek-v4.1-flash-1017",
-        "base_url": _TOKENDANCE,
-        "client": "openai-chat",
+        "base_url": _TOKENDANCE_ANTHROPIC,
+        "client": "ant-messages",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
@@ -2582,14 +2593,14 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     {
         "model": "deepseek-v4.1-flash",
         "base_url": _TOKENDANCE,
-        "client": "openai-chat",
+        "client": "deepseek-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
         "pricing": _cny(0.8, 3.2, cached=0.016),
     },
     {
-        # served over Chat Completions and Messages only, so not through deepseek-official
+        # Chat Completions: the catalog also lists Messages but prices Chat Completions only
         "model": "deepseek-v4-pro",
         "base_url": _TOKENDANCE,
         "client": "openai-chat",
@@ -2599,7 +2610,8 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(8.1, 24.3, cached=0.27),
     },
     {
-        # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are 7.2/21.6/0.24 CNY
+        # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are 7.2/21.6/0.24 CNY; Chat
+        # Completions, the one protocol the catalog prices for it of the three it lists
         "model": "deepseek-v4-pro-0813",
         "base_url": _TOKENDANCE,
         "client": "openai-chat",
@@ -2612,7 +2624,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are 2.4/7.2/0.08 CNY
         "model": "deepseek-v4-flash-0731",
         "base_url": _TOKENDANCE,
-        "client": "openai-chat",
+        "client": "deepseek-official",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
@@ -2921,6 +2933,8 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     },
     {
         # prompts up to 32K tokens; 1.5/15/0.3 CNY to 128K and 3/30/0.6 above
+        # Chat Completions: the gateway's Messages path caps max_tokens at 32,768, below the
+        # 64,000 ant-messages sends when none is set (2026-12-09)
         "model": "qwen3-vl-plus",
         "base_url": _TOKENDANCE,
         "client": "openai-chat",
@@ -2986,15 +3000,16 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(7.0, 20.0, cached=0.35),
     },
     {
-        # openai-chat: the catalog prices Chat Completions only, though it also lists Responses
-        # and Messages
+        # the catalog's Messages rate (read 2026-12-09); cache writes (1.6875 CNY) are not stored.
+        # Messages rather than Responses: a tool result carrying an image never finished on the
+        # gateway's Responses path
         "model": "step-3.7-flash",
-        "base_url": _TOKENDANCE,
-        "client": "openai-chat",
+        "base_url": _TOKENDANCE_ANTHROPIC,
+        "client": "ant-messages",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 256000,
-        "pricing": _cny(1.08, 6.48, cached=0.216),
+        "pricing": _cny(1.35, 8.1, cached=0.135),
     },
     {
         "model": "step-3.5-flash",
@@ -3033,14 +3048,15 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(1.0, 4.0, cached=0.25),
     },
     {
-        # prompts up to 16K tokens; 1.6/6.4/0.6 CNY to 32K and 2/8/0.8 above
+        # the catalog's Messages rate for prompts up to 16K tokens; 1.6/6.4/0.16 CNY to 32K and
+        # 2/8/0.2 above. Cache writes (1.5 CNY at this tier) are not stored
         "model": "hy3-preview",
-        "base_url": _TOKENDANCE,
-        "client": "openai-chat",
+        "base_url": _TOKENDANCE_ANTHROPIC,
+        "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 256000,
-        "pricing": _cny(1.2, 4.0, cached=0.4),
+        "pricing": _cny(1.2, 4.0, cached=0.12),
     },
     {
         # the catalog serves it on Chat Completions only; its 08:00-22:00 (Beijing) rates are 1/4/0.1 CNY
@@ -3130,14 +3146,15 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     },
     {
         "model": "ling-3.1-flash",
-        "base_url": _TOKENDANCE,
-        "client": "openai-chat",
+        "base_url": _TOKENDANCE_ANTHROPIC,
+        "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
         "pricing": _cny(0.5, 1.5, cached=0.1),
     },
     {
+        # Chat Completions: the catalog also lists Messages but prices Chat Completions only
         "model": "ling-3.0-flash",
         "base_url": _TOKENDANCE,
         "client": "openai-chat",
@@ -3148,8 +3165,8 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     },
     {
         "model": "spark-x2.5-4b",
-        "base_url": _TOKENDANCE,
-        "client": "openai-chat",
+        "base_url": _TOKENDANCE_ANTHROPIC,
+        "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
@@ -3157,14 +3174,15 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     },
     {
         "model": "spark-x2.5-1.7b",
-        "base_url": _TOKENDANCE,
-        "client": "openai-chat",
+        "base_url": _TOKENDANCE_ANTHROPIC,
+        "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
         "pricing": _cny(0.0, 0.0, cached=0.0),
     },
     {
+        # Chat Completions: the gateway's Messages path rejected every request (2026-12-09)
         "model": "dots-3-note-preview",
         "base_url": _TOKENDANCE,
         "client": "openai-chat",
@@ -3639,7 +3657,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "context_window": 1000000,
         "pricing": _usd(2.0, 6.0, cached=0.25),
     },
-    # --- DashScope (8 rows; key DASHSCOPE_API_KEY; ids, client and base URL from the
+    # --- DashScope (11 rows; key DASHSCOPE_API_KEY; ids, client and base URL from the
     # penguin-harness catalog, and CNY list prices and input modalities from each model's page at
     # https://www.qianwenai.com/models/<id>, read 2026-10-24, the row added 2026-11-16 naming its
     # sources and read date; unverified: no live call was made, for want of a key). Alibaba Cloud
@@ -3722,6 +3740,38 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 1000000,
         "pricing": _cny(0.8, 2.8, cached=0.23),
+    },
+    {
+        # this row and the next two: ids exactly as Qianwen lists them, and CNY list prices, windows and
+        # input modalities from https://www.qianwenai.com/models/<id> (read 2026-12-09; unverified: no
+        # live call was made, for want of a key). Each page shows only Chat Completions examples, and
+        # Qianwen turns thinking on with its own `enable_thinking` body field, which no MMSP client
+        # sends, so these rows take openai-chat like the rest of the group
+        "model": "glm-5.4",
+        "base_url": _DASHSCOPE,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _cny(8.0, 28.0, cached=2.0),
+    },
+    {
+        "model": "MiniMax/MiniMax-M4",
+        "base_url": _DASHSCOPE,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _cny(5.0, 20.0, cached=0.3),
+    },
+    {
+        "model": "stepfun/step-5",
+        "base_url": _DASHSCOPE,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _cny(7.0, 20.0, cached=0.7),
     },
     # --- Qwen Token Plan (7 rows; key QWEN_TOKEN_PLAN_API_KEY; ids, client and base URL from the
     # penguin-harness catalog, all seven on the plan's model list at
