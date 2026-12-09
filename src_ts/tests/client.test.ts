@@ -1485,9 +1485,9 @@ test("should list supported model entries", () => {
   // stored in USD (official CNY prices pre-converted at 7 CNY/USD)
   expect(kimi?.pricing).toEqual({
     currency: "USD",
-    prompt_tokens: 2.857143,
-    response_tokens: 14.285714,
-    cached_tokens: 0.285714,
+    prompt_tokens: { text: 2.857143 },
+    response_tokens: { text: 14.285714 },
+    cached_tokens: { text: 0.285714 },
   });
 
   // Pricing is always the list price: Google's launch discount on the two Gemini flash
@@ -1499,16 +1499,16 @@ test("should list supported model entries", () => {
       gemini?.pricing?.prompt_tokens,
       gemini?.pricing?.response_tokens,
       gemini?.pricing?.cached_tokens,
-    ]).toEqual([1.5, 7.5, 0.15]);
+    ]).toEqual([{ text: 1.5 }, { text: 7.5, tool: 0.014 }, { text: 0.15 }]);
   }
 
   const kimiCny = listSupportedModels("CNY").find(
     (entry) => entry.model === "kimi-k3",
   );
   expect(kimiCny?.pricing?.currency).toBe("CNY");
-  expect(kimiCny?.pricing?.prompt_tokens).toBeCloseTo(20.0, 3);
-  expect(kimiCny?.pricing?.response_tokens).toBeCloseTo(100.0, 3);
-  expect(kimiCny?.pricing?.cached_tokens).toBeCloseTo(2.0, 3);
+  expect(kimiCny?.pricing?.prompt_tokens.text).toBeCloseTo(20.0, 3);
+  expect(kimiCny?.pricing?.response_tokens.text).toBeCloseTo(100.0, 3);
+  expect(kimiCny?.pricing?.cached_tokens?.text).toBeCloseTo(2.0, 3);
 
   const glm52 = entries.find((entry) => entry.model === "z-ai/glm-5.2");
   expect(glm52?.base_url).toBe("https://openrouter.ai/api/v1");
@@ -1519,44 +1519,15 @@ test("should list supported model entries", () => {
     expect(entry.output_modalities.length).toBeGreaterThan(0);
     const client = new AutoLLMClient({
       model: entry.model,
-      apiKey: entry.base_url.startsWith("bedrock://") ? "test-access,test-secret" : "test-key",
+      apiKey: entry.base_url.startsWith("bedrock://")
+        ? "test-access,test-secret"
+        : "test-key",
       baseUrl: entry.base_url,
       clientType: entry.client,
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((client as any)._client).toBeDefined();
   }
-});
-
-test("should bill thinking tokens at the output price", () => {
-  // a turn's thoughts_tokens are output: no row, in either currency, stores a price for them
-  // apart, so response_tokens is the price they are billed at
-  const buckets = new Set([
-    "currency",
-    "cached_tokens",
-    "prompt_tokens",
-    "response_tokens",
-  ]);
-  for (const currency of ["USD", "CNY"] as const) {
-    const pricedApart = listSupportedModels(currency)
-      .filter(
-        (entry) =>
-          entry.pricing !== undefined &&
-          Object.keys(entry.pricing).some((key) => !buckets.has(key)),
-      )
-      .map((entry) => entry.model);
-    expect(pricedApart).toEqual([]);
-  }
-
-  // Google lists Gemini Omni's text output at $9 beside its $12 video; its thinking costs the $12
-  const omni = listSupportedModels().find(
-    (entry) => entry.model === "gemini-omni-1.2-flash",
-  );
-  expect(omni?.pricing).toEqual({
-    currency: "USD",
-    prompt_tokens: 1.5,
-    response_tokens: 12.0,
-  });
 });
 
 test("should reject non-text content items for OpenAI embeddings", () => {

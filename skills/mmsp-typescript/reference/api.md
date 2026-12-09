@@ -58,10 +58,29 @@ clearHistory(): void;
  * SiliconFlow. Each entry carries (model, base_url, client) - mapping onto the
  * AutoLLMClient constructor (model, baseUrl, clientType) - plus input/output
  * modalities (Text/Image/Video/Audio/Embed/Web), context_window, and
- * per-million-token pricing in the requested currency (official list prices,
- * converted at 7 CNY/USD).
+ * pricing in the requested currency (list prices, converted at 7 CNY/USD): a
+ * ModelPricing of three ModalityPrices sets, prompt_tokens, response_tokens (it
+ * prices thoughts_tokens too) and optional cached_tokens, each
+ * {text?, image?, video?, audio?} per million tokens and {tool?} per billed
+ * call. Every modality an entry inputs or outputs is priced, directly or
+ * through text.
  */
 function listSupportedModels(currency?: "USD" | "CNY"): SupportedModel[];
+
+/**
+ * One modality's price in one set: set[m], else the set's text price; a cache
+ * hit cached[m], else cached text, else the prompt price; `tool` never falls
+ * back. undefined where the row prices it nowhere.
+ */
+function priceOf(pricing: ModelPricing, set: PriceSet, modality: UsageModality): number | undefined;
+
+/**
+ * A turn's cost in pricing.currency: for text, image, video and audio,
+ * cached*P(cached) + prompt*P(prompt) + (thoughts + response)*P(response), over
+ * 1e6, plus response_tokens.tool * the per-call tool price. A null bucket or
+ * missing price is 0.
+ */
+function computeCost(usage: UsageMetadata, pricing: ModelPricing): number;
 
 /**
  * Convert messages saved before 0.5.0 to the `.done` item types; messages already

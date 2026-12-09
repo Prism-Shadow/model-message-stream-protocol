@@ -21,7 +21,16 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-from mmsp import AutoLLMClient, EmptyResponseError, ThinkingLevel, list_supported_models
+from mmsp import (
+    AutoLLMClient,
+    EmptyResponseError,
+    ThinkingLevel,
+    add_modality_counts,
+    compute_cost,
+    empty_modality_counts,
+    list_supported_models,
+    sum_modality_counts,
+)
 
 
 HISTORY_DAYS = 365
@@ -128,24 +137,20 @@ def describe_error(exc: Exception, secrets: list[str]) -> str:
     return text[:ERROR_CHARS]
 
 
-def zero_usage() -> dict[str, int]:
-    return dict.fromkeys(USAGE_FIELDS, 0)
+def zero_usage() -> dict[str, dict[str, int]]:
+    return {field: empty_modality_counts() for field in USAGE_FIELDS}
 
 
-def cost_usd(usage: dict[str, int], pricing: dict[str, Any] | None) -> float | None:
-    """The cost of the usage at the registry's USD list price per million tokens."""
+def add_usage(a: dict[str, Any], b: dict[str, Any]) -> dict[str, dict[str, int]]:
+    """Two usages summed bucket by bucket and modality by modality."""
+    return {field: add_modality_counts(a.get(field), b.get(field)) for field in USAGE_FIELDS}
+
+
+def cost_usd(usage: dict[str, Any], pricing: dict[str, Any] | None) -> float | None:
+    """The cost of the usage at the registry's USD list price, by mmsp's compute_cost."""
     if pricing is None:
         return None
-    total = 0.0
-    for field in USAGE_FIELDS:
-        if field == "thoughts_tokens":
-            # thinking is output, billed at the output price
-            rate = pricing["response_tokens"]
-        else:
-            # a platform that publishes no cache-hit price bills cached input as ordinary input
-            rate = pricing.get(field, pricing["prompt_tokens"])
-        total += usage[field] * rate
-    return round(total / 1e6, 8)
+    return round(compute_cost(usage, pricing), 8)
 
 
 def utc_stamp(moment: datetime) -> str:
@@ -196,8 +201,10 @@ async def probe_answer(
     if first is not None:
         sample["ttft_ms"] = round((first - start) * 1000)
     if usage is not None:
-        sample["usage"] = {field: int(usage.get(field) or 0) for field in USAGE_FIELDS}
-        tokens = sample["usage"]["thoughts_tokens"] + sample["usage"]["response_tokens"]
+        sample["usage"] = add_usage(zero_usage(), usage)
+        tokens = sum_modality_counts(sample["usage"]["thoughts_tokens"]) + sum_modality_counts(
+            sample["usage"]["response_tokens"]
+        )
         if first is not None and last > first and tokens:
             sample["tps"] = round(tokens / (last - first), 1)
     return sample, failure
@@ -223,7 +230,7 @@ async def probe_sample(
     retry, _ = await probe_answer(client, prompt, roomier, secrets)
     if sample["usage"] is not None:
         spent = retry["usage"] or zero_usage()
-        retry["usage"] = {field: sample["usage"][field] + spent[field] for field in USAGE_FIELDS}
+        retry["usage"] = add_usage(sample["usage"], spent)
     retry["retried"] = sample["error"]
     return retry
 
@@ -276,8 +283,7 @@ async def probe_target(
 
     for sample in entry["samples"]:
         if sample["usage"] is not None:
-            for field in USAGE_FIELDS:
-                entry["usage"][field] += sample["usage"][field]
+            entry["usage"] = add_usage(entry["usage"], sample["usage"])
         if sample["error"] is not None:
             errors.append(sample["error"])
     succeeded = [sample for sample in entry["samples"] if sample["error"] is None]

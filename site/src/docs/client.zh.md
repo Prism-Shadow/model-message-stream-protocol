@@ -133,5 +133,5 @@ messages = normalize_legacy_messages(stored_messages)
 
 </div>
 
-- `list_supported_models` 为每个模型和端点返回一条记录，包含模型 id、base URL、客户端类型、输入输出模态、上下文窗口以及每百万 token 的标价。
+- `list_supported_models` 为每个模型和端点返回一条记录，包含模型 id、base URL、客户端类型、输入输出模态、上下文窗口，以及按模态给出的输入、输出（推理也按输出计价）、缓存三组价格；`compute_cost`（TypeScript 中为 `computeCost`）据此计算一次响应 `usage_metadata` 的成本（见 [Token 用量](/zh/docs/usage/#多模态与非-token-计费)）。
 - `normalize_legacy_messages` 用于转换 [0.5.0 之前保存的消息](/zh/docs/messages/#050-之前保存的消息)。该函数将在 0.6.0 版本中移除。
