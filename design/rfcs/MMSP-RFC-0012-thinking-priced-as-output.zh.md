@@ -19,7 +19,7 @@
 - **负责人决定（2026-11-28），关于模态**：文本与思考同价，因而同桶，媒体输出单列另一桶（「对于输出价格不同模态不一样的模型，把推理和输出的文本都可以归并到推理 token，图片或者视频单列输出 token。MMSP 先读取上游的模态明细，再把同价的正文文本和推理合到 thoughts_tokens，把图片或视频单独放进 response_tokens。这样就可以表示模态的价格了。」）。已于 2026-12-09 被取代。
 - **没有价格的行**：在 dev [fe517a8](https://github.com/Prism-Shadow/model-message-stream-protocol/commit/fe517a8)（2026-11-28）上，有十四行没有 `pricing`：Google 的 `gemini-3.1-flash-lite-image`、`gemini-3.1-flash-image`、`gemini-3.8-flash-tts`、`gemini-3.8-flash-lite-tts` 与 `gemini-embedding-2`；OpenRouter 的 `google/gemini-3.8-flash-tts` 与 `google/gemini-3.8-flash-lite-tts`，按 `/audio/speech` 不报告的音频输出 token 计费；SiliconFlow 的 `Qwen/Qwen3-Embedding-8B`；Vertex AI 的 `gemini-3.1-flash-image` 与 `gemini-3.8-flash-tts`；TokenDance 的 `minimax-m3`；以及 ModelScope 的 `deepseek-ai/DeepSeek-V4.1-Flash`、`Qwen/Qwen3.8-27B` 与 `Qwen/Qwen3.8-Flash-Next`。使用方无法为其中任何一行的调用计价。
 - **负责人决定（2026-11-28），关于价格**：价格不得省略，embedding 按输入计价，模型索引列出四档价格（「而且 MMSP 的索引必须表示清楚模型价格，不能省略。比如 TTS、image、embedding 也要有价格，embedding 的放 input 里面。」「模型索引的价格列也应该写缓存、输入、推理、输出四档价格。」「MMSP 的义务目前也包括必须让下游知道模型的token量,以及快速获取费用,所以费用不能空.」）。四档价格已于 2026-12-09 被取代。
-- **按张计费的价格曾按 token 存放**：TokenDance 的图像模型按张计费（`qwen-image-2.1-turbo` ¥0.1、`qwen-image-2.1-pro` ¥0.25，读取于 2026-11-28；`seedream-5.0-lite` ¥0.22，读取于 2026-11-04），OpenRouter 的 `bytedance-seed/seedream-5-5`（$0.02，读取于 2026-11-16）与 `bytedance-seed/seedream-5-0-flash`（$0.018，读取于 2026-11-04）也是如此。注册表把每张的价格摊到某一尺寸的 token 数上存放（TokenDance 的 2048x2048 为 16,384，OpenRouter 的 1K 约 4,096），于是更大的图像算出的费用是其固定单张价格的数倍。
+- **按张计费的价格曾按 token 存放**：TokenDance 的图像模型按张计费（`qwen-image-2.1-turbo` ¥0.1、`qwen-image-2.1-pro` ¥0.25，读取于 2026-11-28；`seedream-5.0-lite` ¥0.22，读取于 2026-11-04），OpenRouter 的 `bytedance-seed/seedream-5-5`（$0.02，读取于 2026-11-16）与 `bytedance-seed/seedream-5-0-flash`（$0.018，读取于 2026-11-04）也是如此。注册表把每张的价格摊到某一尺寸的 token 数上存放（TokenDance 的 2048x2048 为 16,384，OpenRouter 的 1K 约 4,096），于是更大的图像算出的费用是其固定单张价格的数倍。OpenRouter 还对发给 `bytedance-seed/seedream-5-5` 的每张参考图收费 $0.008（其 endpoints API，读取于 2026-11-28），用量未计入。
 - **输入按模态计价**：OpenAI 为 `gpt-image-2.6-sunburst` 标价每百万 token 文本输入 $5、图像输入 $8，缓存 $1.25 与 $2，图像输出 $30（`llmsdk_docs/openai_images/`）。若输入只有一个单价，其参考图会按文本单价计费。
 - **按次计费**：Anthropic 的网页搜索每 1,000 次收费 $10（`llmsdk_docs/claude5_5/docs/pricing.md`），OpenRouter 在 `perplexity/sonar` 的 token 之外按每 1,000 次请求 $5 收取网页搜索费用，DeepSeek 的 Search 与 Fetch 每 1,000 次成功请求收费 ¥5。用量里没有调用次数的计数：DeepSeek 的每次请求记作 1,000 个提示 token（[#336](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/336)），其他调用则完全未计入。
 
@@ -27,7 +27,7 @@
 | --- | --- |
 | 2026-11-20（[#359](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/359)，由 [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360) 实现） | **思考按输出计价**：负责人决定模型没有单独的思考价格，PenguinHarness 的计量也把思考算作输出。`ModelPricing` 去掉了 `thoughts_tokens`，一轮调用的思考按 `response_tokens` 计费，厂商为思考列出更低单价的两行（`gemini-omni-1.2-flash`，[#318](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/318)；`gemini-nano-banana-2.1`，[#349](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/349)）也不例外。 |
 | 2026-11-28（[#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)） | **输出按模态计价**：上述负责人决定推翻了 2026-11-20 的规则。`thoughts_tokens` 重新成为单价，每一行必填；在按模态拆分的响应上，它也涵盖文本。此前的规则并未发布：0.5.12 仍带有该键。各节均已重写；本 RFC 原题为“思考按输出计价”，随之改名。 |
-| 2026-12-09（[#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)） | **按模态计量与计价**：负责人在 2026-11-28 的方案发布前将其取代（「现在我觉得不可避免我们要引入模态 token 和模态价格了。token usage 现在重构一下：cached tokens、prompt tokens、thoughts tokens、responses tokens 都要用同一种数据结构表示，都要有模态结构在里面，比如 text、image、video、audio、tool，tool 表示按次计算的价格。价格还是按照三套计算：输入、输出、缓存，但是模型索引外面显示的是文本的价格，实际存档时候也要用类似的模态结构来存，和 token 的模态结构一一对应。」；对几个待定点，「都按照你推荐的方案做吧」）。每个用量分桶都成为 `ModalityCounts`，`thoughts_tokens` 只含思考，`tool` 计计费调用次数，`ModelPricing` 含三套 `ModalityPrices`，不设思考单价；模型索引显示每套价格的文本单价。0.5.13 发布的是 2026-11-20 的规则，即三个标量单价，因此四档价格的键无需兼容。各节均已重写；本 RFC 原题为“输出按模态计价”，随之改名。 |
+| 2026-12-09（[#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)） | **按模态计量与计价**：负责人在 2026-11-28 的方案发布前将其取代（「现在我觉得不可避免我们要引入模态 token 和模态价格了。token usage 现在重构一下：cached tokens、prompt tokens、thoughts tokens、responses tokens 都要用同一种数据结构表示，都要有模态结构在里面，比如 text、image、video、audio、tool，tool 表示按次计算的价格。价格还是按照三套计算：输入、输出、缓存，但是模型索引外面显示的是文本的价格，实际存档时候也要用类似的模态结构来存，和 token 的模态结构一一对应。」；对几个待定点，「都按照你推荐的方案做吧」）。每个用量分桶都成为 `ModalityCounts`，`thoughts_tokens` 只含思考，`tool` 计计费调用次数，`ModelPricing` 含三套 `ModalityPrices`，不设思考单价；模型索引显示每套价格的文本单价。按张计费的参考图每张记 1,000 个 `prompt_tokens.image`（负责人当天交由协调者决定）。0.5.13 发布的是 2026-11-20 的规则，即三个标量单价，因此四档价格的键无需兼容。各节均已重写；本 RFC 原题为“输出按模态计价”，随之改名。 |
 
 ## 2. Conventions and Terminology
 
@@ -110,6 +110,7 @@ export interface ModelPricing {
 | `gemini-omni-1.2-flash` | `google-official` | 按其标价 | — | `{ text: 9, video: 12 }` |
 | `gpt-image-2.6-sunburst` | `openai-official` | `{ text: 5, image: 8 }` | `{ text: 1.25, image: 2 }` | `{ image: 30 }` |
 | `seedream-5.0-lite` | `openai-image`（TokenDance） | `{ text: 0 }` | — | `{ image: 220 }`（每张 ¥0.22，§6） |
+| `bytedance-seed/seedream-5-5` | `openai-image`（OpenRouter） | `{ text: 0, image: 8 }`（每张参考图 $0.008，§6） | — | `{ image: 20 }`（每张 $0.02） |
 | `deepseek-search` | `deepseek-official` | `{ text: 0 }` | — | `{ tool: 0.005 }`（每 1,000 次请求 ¥5） |
 
 ## 5. 一轮调用的费用
@@ -130,13 +131,14 @@ cost = Σ over m in text, image, video, audio of
 
 ## 6. 计入每一项计费数量
 
-- **计费的数量不为空**：客户端必须计入其所在行的平台计费的每一项数量，承载它的分桶不得为 `None` / `null`，唯有两项数量未计入（§9）：`google-official` 上 `gemini-embedding-2` 的输入，以及 OpenRouter 上 `bytedance-seed/seedream-5-5` 的参考图。
+- **计费的数量不为空**：客户端必须计入其所在行的平台计费的每一项数量，承载它的分桶不得为 `None` / `null`，唯有一项数量未计入（§9）：`google-official` 上 `gemini-embedding-2` 的输入。
 - **每个键一个单位**：计数的单位必须与其单价的单位一致，使 §5 算出账单：`text`、`image`、`video` 与 `audio` 计 token，平台按其他单位计费时计下表推算的 token；`tool` 计调用次数。
 - **推算的计数**：端点不报告某项计费数量的计数、或按 token 以外的单位计费时，客户端必须按下表的规则计数，计入其所度量的模态的键（[MMSP-RFC-0003](MMSP-RFC-0003-message-requests.zh.md#32-全部走流式) §3.2）：
 
 | 计费方式 | 适用范围 | 计数 | 存放的单价 |
 | --- | --- | --- | --- |
 | **按张** | TokenDance 上的 `openai-image`（其 `openai:image-generations` 协议上的每个模型），以及 OpenRouter 的 `bytedance-seed/seedream-*` | `response_tokens.image` = 每生成一张图像记 1,000，无论网关报告多少 token；端点不对输入计费时 `prompt_tokens` 全为 `0`。 | `response_tokens.image` 存单张价格 × 1,000（¥0.1 → 每百万 ¥100，¥0.25 → ¥250，¥0.22 → ¥220，$0.02 → $20）。 |
+| **按张计费的参考图** | 端点对每张参考图按张计费的 `openai-image`（OpenRouter 的 `bytedance-seed/seedream-5-5`） | `prompt_tokens.image` = 客户端发送的每张参考图记 1,000，因端点不报告按张的用量。 | `prompt_tokens.image` 存每张参考图的价格 × 1,000（$0.008 → 每百万 $8）。 |
 | **Gemini TTS 的音频 token** | `openai-speech` 经其 `gemini` 插件（`gemini-.*tts`） | `response_tokens.audio` = 对每次请求记 ⌈音频秒数 × 25⌉，再按消息求和，即 Google 公布的每秒 25 个音频 token（`llmsdk_docs/gemini4/docs/pricing.md`），秒数由 PCM 字节长度与其 MIME 类型的 `rate`、`channels` 算出（16 位采样）；`prompt_tokens.text` 仍为输入的 UTF-8 字节数。 | `response_tokens.audio` 存每 token 的音频输出单价；`prompt_tokens.text` 存每 token 的文本输入单价。 |
 | **UTF-8 字节** | `openai-speech` | `prompt_tokens.text` = 输入的 UTF-8 字节数。 | `prompt_tokens.text` 存每百万字节的价格。 |
 | **计费字符** | `deepseek-speech` | `prompt_tokens.text` = DeepSeek 计费的字符数（汉字记 2，其他记 1）。 | `prompt_tokens.text` 存每百万字符的价格。 |
@@ -156,10 +158,10 @@ cost = Σ over m in text, image, video, audio of
 
 ## 9. Drawbacks
 
-- **按张计数不是 token**：按张计费的响应无论尺寸都记 1,000，由它算出的 token 吞吐（状态探测的每秒 token 数）衡量的是图像张数，而非网关的 token。
+- **按张计数不是 token**：按张计费的响应无论尺寸都记 1,000，由它算出的 token 吞吐（状态探测的每秒 token 数）衡量的是图像张数，而非网关的 token。一个单张价格也代表了所有尺寸档位：`bytedance-seed/seedream-5-5` 存其 $0.02 的输出单价，而非更高的 $0.035 档。
 - **语音是估算的**：`openai-speech` 上 Gemini TTS 的计数由音频时长算出，而非读自账单；其输入按 UTF-8 字节计数、按 token 计价，算出的输入费用高于账单。
 - **只有总数时全算文本**：上游报告某个分桶却不给模态明细时，其中的媒体 token 按 `text` 计数与计价；在为该模态另行定价的行上，算出的费用与账单不符。
-- **两项数量未计入**：`google-official` 上的 `gemini-embedding-2` 不报告 `prompt_tokens`，算出的费用因而为 0：端点报告 `usageMetadata.promptTokenCount`，而 Google 的 SDK 从 3.1.0 起才传出它，Vertex AI 上的 `google-genai` 会计入。OpenRouter 的 `bytedance-seed/seedream-5-5` 每张参考图收费 $0.008，未计入用量，算出的费用低于账单。
+- **一项数量未计入**：`google-official` 上的 `gemini-embedding-2` 不报告 `prompt_tokens`，算出的费用因而为 0：端点报告 `usageMetadata.promptTokenCount`，而 Google 的 SDK 从 3.1.0 起才传出它，Vertex AI 上的 `google-genai` 会计入。
 - **一个数字要多调用一次**：想把分桶读成一个数字的使用方都要调用 `sumModalityCounts`，它不含 `tool`，因此 token 总数从不包含调用次数。
 - **跨版本形状不一**：0.6.0 的 `mmsp` 客户端读取 0.5 的 MMSP 服务端（或反之）时，收到的是另一种形状的用量，MMSP 不做转换。
 
@@ -172,7 +174,7 @@ cost = Σ over m in text, image, video, audio of
 - **余数计入 `text`，而非依赖上报的文本计数**：模态明细往往只列媒体，文本就是总数剩下的部分；只读取列出的模态会把它丢掉。
 - **`tool` 计调用次数，而非每次请求 1,000 个 token**：[#336](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/336) 的按次规则把请求计入 `prompt_tokens`，与真实的输入 token 相加。如今调用有了自己的键，单价按厂商所列的每次价格存放，每 token 的单价无法代替它，因此 `tool` 不回退到 `text`。
 - **有意保留图像、语音与秒数的推算 token**：按张、按秒、按字节与按字符计费仍计推算的 token，使每个模态键在所有模型上只有一种单位：按 token 计费的 `gemini-nano-banana-2.1` 与按张计费的 Seedream，其 `response_tokens.image` 都是按每百万计价的 token，可以相加。为图像或秒数另设单位，就需要再加一个键，或在每一行加一个单位标记，每个使用方求和前都得先读它。
-- **每张记 1,000，而非采用网关的 token**：网关的 token 随图像尺寸增长，按张计费的账单却不变。每张记 1,000 使每百万的价格读作 1,000 张图像的价格。
+- **每张记 1,000，而非采用网关的 token**：网关的 token 随图像尺寸增长，按张计费的账单却不变。每张记 1,000 使每百万的价格读作 1,000 张图像的价格；输入侧沿用同一规则，按张计费的参考图每张记 1,000 个 `prompt_tokens.image`。
 - **逐个响应拆分，而非按模型拆分**：按模型触发要求每个客户端的用量代码都有一份媒体模型列表，并读取模型 id（[MMSP-RFC-0003](MMSP-RFC-0003-message-requests.zh.md#61-明确匹配) §6.1），列表漏掉的模型就会算错。模态明细随响应到达，只要上游报告它，拆分就对每个模型都有效，新模型也不例外。
 - **估算 Gemini TTS，而非省略其价格**：省略价格会留下一行无法计价的计费模型，这是 §4 所禁止的。Google 用同一换算率表述其 TTS 价格（每秒 25 个 token 使每百万 $9 等于每 10 秒音频 $0.00225）。
 - **模型索引显示文本单价**：负责人选定在页面上显示每套价格的文本单价，它是每个对话模型行都有、也最便于跨行比较的单价；没有文本单价的行显示带模态标注的媒体单价，`/models.json` 带有全部单价。
