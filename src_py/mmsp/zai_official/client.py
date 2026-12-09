@@ -31,6 +31,7 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
 from ..utils import fix_openrouter_usage_metadata, openai_client_options, resolve_credentials
 
@@ -395,11 +396,12 @@ class ZAIOfficialClient(LLMClient):
             else:
                 response_tokens = model_output.usage.completion_tokens
 
+            # the endpoint reports totals only, so every bucket is text
             usage_metadata = {
-                "cached_tokens": cached_tokens,
-                "prompt_tokens": prompt_tokens,
-                "thoughts_tokens": reasoning_tokens,
-                "response_tokens": response_tokens,
+                "cached_tokens": text_counts(cached_tokens) if cached_tokens is not None else None,
+                "prompt_tokens": text_counts(prompt_tokens),
+                "thoughts_tokens": text_counts(reasoning_tokens) if reasoning_tokens is not None else None,
+                "response_tokens": text_counts(response_tokens),
             }
             usage_metadata = fix_openrouter_usage_metadata(usage_metadata, str(self._client.base_url))
 

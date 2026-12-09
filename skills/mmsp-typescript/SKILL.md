@@ -92,7 +92,7 @@ async function main(): Promise<void> {
       // { role: 'assistant', event_type: 'delta', content_items: [ { type: 'text.delta', text: ' weather' } ], usage_metadata: null, finish_reason: null }
       // { role: 'assistant', event_type: 'delta', content_items: [ { type: 'text.delta', text: ' is 22 C.' } ], usage_metadata: null, finish_reason: null }
       // { role: 'assistant', event_type: 'delta', content_items: [ { type: 'text.done', text: 'The weather is 22 C.' } ], usage_metadata: null, finish_reason: null }
-      // { role: 'assistant', event_type: 'stop', content_items: [], usage_metadata: { cached_tokens: 0, prompt_tokens: 12, thoughts_tokens: 0, response_tokens: 8 }, finish_reason: 'stop' }
+      // { role: 'assistant', event_type: 'stop', content_items: [], usage_metadata: { cached_tokens: { text: 0, ... }, prompt_tokens: { text: 12, ... }, thoughts_tokens: { text: 0, ... }, response_tokens: { text: 8, ... } }, finish_reason: 'stop' }
     }
   }
 }

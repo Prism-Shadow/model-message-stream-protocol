@@ -22,7 +22,7 @@ from openai import AsyncOpenAI
 
 from ..base_client import LLMClient
 from ..errors import InvalidMessageError, UnsupportedContentError, UnsupportedParameterError
-from ..types import UniConfig, UniEvent, UniMessage
+from ..types import UniConfig, UniEvent, UniMessage, empty_modality_counts
 from ..utils import openai_client_options, resolve_credentials
 
 
@@ -185,9 +185,11 @@ class OpenaiTranscriptionClient(LLMClient):
             "content_items": [],
             "usage_metadata": {
                 "cached_tokens": None,
-                "prompt_tokens": prompt_tokens,
+                "prompt_tokens": None
+                if prompt_tokens is None
+                else {**empty_modality_counts(), "audio": prompt_tokens},
                 "thoughts_tokens": None,
-                "response_tokens": 0,
+                "response_tokens": empty_modality_counts(),
             },
             "finish_reason": "stop",
         }

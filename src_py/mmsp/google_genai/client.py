@@ -38,8 +38,9 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import is_debug_enabled, resolve_credentials, speaker_turns
+from ..utils import is_debug_enabled, resolve_credentials, speaker_turns, split_modality_counts
 
 
 # generate_content_stream reads its HTTP response under nested async generators, the innermost in a
@@ -581,11 +582,37 @@ class GoogleGenaiClient(LLMClient):
         usage = model_output.usage_metadata
         if usage is not None and usage.prompt_token_count is not None:
             event_type = "stop"
+
+            # Each count is split by the modality details beside it (MMSP-RFC-0012 §3): the image, video and
+            # audio tokens in their own keys and the rest, text and documents, in text. prompt_token_count and
+            # prompt_tokens_details include the cached tokens.
+            def media(details: list[types.ModalityTokenCount] | None) -> dict[str, int]:
+                def tokens(modality: types.MediaModality) -> int:
+                    return sum(detail.token_count or 0 for detail in details or [] if detail.modality == modality)
+
+                return {
+                    "image": tokens(types.MediaModality.IMAGE),
+                    "video": tokens(types.MediaModality.VIDEO),
+                    "audio": tokens(types.MediaModality.AUDIO),
+                }
+
+            cached_media = media(usage.cache_tokens_details)
+            prompt_media = media(usage.prompt_tokens_details)
+            response_media = media(usage.candidates_tokens_details)
             usage_metadata = {
-                "cached_tokens": usage.cached_content_token_count,
-                "prompt_tokens": (usage.prompt_token_count or 0) - (usage.cached_content_token_count or 0),
-                "thoughts_tokens": usage.thoughts_token_count,
-                "response_tokens": usage.candidates_token_count,
+                "cached_tokens": split_modality_counts(usage.cached_content_token_count, **cached_media)
+                if usage.cached_content_token_count is not None
+                else None,
+                "prompt_tokens": split_modality_counts(
+                    (usage.prompt_token_count or 0) - (usage.cached_content_token_count or 0),
+                    **{key: max(prompt_media[key] - cached_media[key], 0) for key in prompt_media},
+                ),
+                "thoughts_tokens": text_counts(usage.thoughts_token_count)
+                if usage.thoughts_token_count is not None
+                else None,
+                "response_tokens": split_modality_counts(usage.candidates_token_count or 0, **response_media)
+                if usage.candidates_token_count is not None or any(response_media.values())
+                else None,
             }
 
         return {
@@ -652,7 +679,7 @@ class GoogleGenaiClient(LLMClient):
             "content_items": [],
             "usage_metadata": {
                 "cached_tokens": None,
-                "prompt_tokens": prompt_tokens,
+                "prompt_tokens": text_counts(prompt_tokens) if prompt_tokens is not None else None,
                 "thoughts_tokens": None,
                 "response_tokens": None,
             },

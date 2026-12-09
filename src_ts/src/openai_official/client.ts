@@ -29,6 +29,7 @@ import {
   EventType,
   Fidelity,
   FinishReason,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -528,11 +529,12 @@ export class OpenAIOfficialClient extends LLMClient {
         const reasoningTokens =
           response.usage.output_tokens_details.reasoning_tokens;
 
+        // the details split the input by cache and the output by reasoning, never by modality
         usageMetadata = {
-          cached_tokens: cachedTokens,
-          prompt_tokens: inputTokens - cachedTokens,
-          thoughts_tokens: reasoningTokens,
-          response_tokens: outputTokens - reasoningTokens,
+          cached_tokens: textCounts(cachedTokens),
+          prompt_tokens: textCounts(inputTokens - cachedTokens),
+          thoughts_tokens: textCounts(reasoningTokens),
+          response_tokens: textCounts(outputTokens - reasoningTokens),
         };
       }
     } else if (

@@ -21,7 +21,13 @@ import {
   UnsupportedParameterError,
 } from "../errors";
 import { enabledPlugins } from "../plugin";
-import { UniConfig, UniEvent, UniMessage } from "../types";
+import {
+  emptyModalityCounts,
+  textCounts,
+  UniConfig,
+  UniEvent,
+  UniMessage,
+} from "../types";
 import { openaiClientOptions, resolveCredentials } from "../utils";
 import { PLUGINS } from "./plugins";
 
@@ -191,6 +197,7 @@ export class OpenaiSpeechClient extends LLMClient {
   }): AsyncGenerator<UniEvent> {
     const params = this.transformUniConfigToModelConfig(options.config);
     let promptTokens = 0;
+    let responseTokens = 0;
     for (const [messageIndex, text] of this.transformUniMessageToModelInput(
       options.messages,
     ).entries()) {
@@ -211,6 +218,7 @@ export class OpenaiSpeechClient extends LLMClient {
       const isPcm =
         contentType.split(";")[0].trim().toLowerCase() === "audio/pcm";
       let pending = Buffer.alloc(0);
+      let audioBytes = 0;
       const reader = response.body!.getReader();
       try {
         for (;;) {
@@ -218,6 +226,7 @@ export class OpenaiSpeechClient extends LLMClient {
           if (done) {
             break;
           }
+          audioBytes += value.length;
           pending = Buffer.concat([pending, value]);
           const whole = isPcm
             ? pending.length - (pending.length % frameSize)
@@ -240,8 +249,21 @@ export class OpenaiSpeechClient extends LLMClient {
         // closes the body when this generator is closed before the audio ends
         await reader.cancel().catch(() => {});
       }
-      // the endpoint reports no usage; Fish Audio bills the input's UTF-8 bytes
-      promptTokens += Buffer.byteLength(text, "utf8");
+      // The endpoint reports no usage, so each response is counted here: the input's UTF-8 bytes, as
+      // Fish Audio bills them, and no output, which a plugin counts for a model billed by its audio
+      // from the audio the response returned (MMSP-RFC-0012 §6); the bytes are text input and the
+      // counted output is audio
+      const usage = {
+        content_type: contentType,
+        audio_bytes: audioBytes,
+        prompt_tokens: Buffer.byteLength(text, "utf8"),
+        response_tokens: 0,
+      };
+      for (const plugin of this._plugins) {
+        plugin.onWireEvent(usage);
+      }
+      promptTokens += usage.prompt_tokens;
+      responseTokens += usage.response_tokens;
     }
 
     yield {
@@ -250,9 +272,9 @@ export class OpenaiSpeechClient extends LLMClient {
       content_items: [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: promptTokens,
+        prompt_tokens: textCounts(promptTokens),
         thoughts_tokens: null,
-        response_tokens: 0,
+        response_tokens: { ...emptyModalityCounts(), audio: responseTokens },
       },
       finish_reason: "stop",
     };

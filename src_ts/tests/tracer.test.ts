@@ -17,8 +17,16 @@ import * as os from "os";
 import * as path from "path";
 import { LLMClient } from "../src/baseClient";
 import { UnsupportedParameterError } from "../src/errors";
+import { normalizeLegacyHistoryUsage } from "../src/integration/legacyUsage";
 import { Tracer } from "../src/integration/tracer";
-import { EventContentItem, UniEvent, UniMessage } from "../src/types";
+import {
+  emptyModalityCounts,
+  EventContentItem,
+  textCounts,
+  UniEvent,
+  UniMessage,
+  UsageMetadata,
+} from "../src/types";
 import {
   expect,
   describe,
@@ -77,10 +85,10 @@ const STOP: UniEvent = {
   event_type: "stop",
   content_items: [],
   usage_metadata: {
-    cached_tokens: 0,
-    prompt_tokens: 1,
+    cached_tokens: textCounts(0),
+    prompt_tokens: textCounts(1),
     thoughts_tokens: null,
-    response_tokens: 2,
+    response_tokens: textCounts(2),
   },
   finish_reason: "stop",
 };
@@ -440,10 +448,10 @@ describe("Tracer", () => {
         role: "assistant",
         content_items: [{ type: "text.done", text: "Hi!" }],
         usage_metadata: {
-          prompt_tokens: 10,
-          thoughts_tokens: 5,
-          response_tokens: 15,
-          cached_tokens: 2,
+          prompt_tokens: textCounts(10),
+          thoughts_tokens: textCounts(5),
+          response_tokens: textCounts(15),
+          cached_tokens: textCounts(2),
         },
         finish_reason: "stop",
       },
@@ -462,6 +470,56 @@ describe("Tracer", () => {
     expect(txtContent).toContain("Response Tokens: 15");
     expect(txtContent).toContain("Cached Tokens: 2");
     expect(txtContent).toContain("Finish Reason: stop");
+  });
+
+  test("lists the modalities of a count that holds media and the tool calls apart", async () => {
+    const tracer = new Tracer(tempCacheDir);
+    const history: UniMessage[] = [
+      {
+        role: "assistant",
+        content_items: [{ type: "text.done", text: "Here it is." }],
+        usage_metadata: {
+          cached_tokens: null,
+          prompt_tokens: { ...textCounts(20), image: 1120 },
+          thoughts_tokens: textCounts(40),
+          response_tokens: {
+            ...emptyModalityCounts(),
+            text: 130,
+            image: 1120,
+            tool: 2,
+          },
+        },
+        finish_reason: "stop",
+      },
+    ];
+
+    tracer.saveHistory("fake-model", history, "test/modality_test", {});
+
+    const txtContent = fs.readFileSync(
+      path.join(tempCacheDir, "test/modality_test.txt"),
+      "utf-8",
+    );
+    expect(txtContent).toContain("Prompt Tokens: 1140 (text 20, image 1120)");
+    expect(txtContent).toContain("Thoughts Tokens: 40\n");
+    expect(txtContent).toContain(
+      "Response Tokens: 1250 (text 130, image 1120)",
+    );
+    expect(txtContent).toContain("Tool Calls: 2");
+    // tool calls are not tokens
+    expect(txtContent).toContain("Total Tokens: 2430");
+
+    const supertest = await import("supertest");
+    const page = (
+      await supertest
+        .default(tracer.createWebApp())
+        .get("/test/modality_test.json")
+    ).text;
+    expect(page).toContain(
+      '<span title="text 130, image 1,120">Response <b>1,250</b></span>',
+    );
+    expect(page).toContain("<span>Thoughts <b>40</b></span>");
+    expect(page).toContain("<span>Tool calls <b>2</b></span>");
+    expect(page).toContain("<span>Total <b>2,430</b></span>");
   });
 
   test("should pre-render system and tools in config", () => {
@@ -606,6 +664,78 @@ describe("Tracer", () => {
     expect(response.status).toBe(200);
     expect(response.text).toContain("Embedding: [0.1, 0.2, 0.3, 0.4, 0.5]");
     expect(response.text).not.toContain("0.6");
+  });
+
+  test("shows the usage of a trace saved by 0.5 with each count read as text tokens", async () => {
+    const tracer = new Tracer(tempCacheDir);
+    fs.mkdirSync(path.join(tempCacheDir, "v05"));
+    fs.writeFileSync(
+      path.join(tempCacheDir, "v05", "conversation.json"),
+      JSON.stringify({
+        history: [
+          {
+            role: "user",
+            content_items: [{ type: "text.done", text: "Hello" }],
+          },
+          {
+            role: "assistant",
+            content_items: [{ type: "text.done", text: "Hi there." }],
+            usage_metadata: {
+              cached_tokens: 100,
+              prompt_tokens: 12,
+              thoughts_tokens: null,
+              response_tokens: 8,
+            },
+            finish_reason: "stop",
+          },
+        ],
+        config: { model: "fake-model" },
+        timestamp: "2026-11-01T00:00:00Z",
+      }),
+    );
+
+    const supertest = await import("supertest");
+    const response = await supertest
+      .default(tracer.createWebApp())
+      .get("/v05/conversation.json");
+
+    expect(response.status).toBe(200);
+    expect(response.text).toContain("<span>Cached <b>100</b></span>");
+    expect(response.text).toContain("<span>Prompt <b>12</b></span>");
+    expect(response.text).toContain("<span>Response <b>8</b></span>");
+    expect(response.text).not.toContain("Thoughts <b>");
+    expect(response.text).toContain("<span>Total <b>120</b></span>");
+  });
+
+  test("reads each numeric usage count of a saved message as text tokens and leaves the rest", () => {
+    const counts = { ...textCounts(30), image: 1120 };
+    expect(
+      normalizeLegacyHistoryUsage([
+        { role: "user", content_items: [] },
+        {
+          role: "assistant",
+          content_items: [],
+          usage_metadata: {
+            cached_tokens: null,
+            prompt_tokens: 12,
+            thoughts_tokens: counts,
+            response_tokens: 8,
+          } as unknown as UsageMetadata,
+        },
+      ]),
+    ).toEqual([
+      { role: "user", content_items: [] },
+      {
+        role: "assistant",
+        content_items: [],
+        usage_metadata: {
+          cached_tokens: null,
+          prompt_tokens: textCounts(12),
+          thoughts_tokens: counts,
+          response_tokens: textCounts(8),
+        },
+      },
+    ]);
   });
 
   test("should show trace files saved before 0.5.0 with the current item types", async () => {

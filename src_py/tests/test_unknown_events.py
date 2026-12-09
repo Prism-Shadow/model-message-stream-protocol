@@ -18,9 +18,12 @@ from dataclasses import dataclass
 from types import SimpleNamespace
 
 import pytest
+from google.genai import interactions
+from google.genai import types as genai_types
 from stream_grammar import assert_stream_grammar
 
 from mmsp import AutoLLMClient, IncompleteStreamError, ProviderStreamError, UnknownEventError
+from mmsp.types import text_counts
 
 
 @dataclass
@@ -179,7 +182,12 @@ def _responses_completed_event() -> object:
 
 
 # the usage every Responses client reads from _responses_completed_event
-COMPLETED_USAGE = {"cached_tokens": 0, "prompt_tokens": 2, "thoughts_tokens": 1, "response_tokens": 2}
+COMPLETED_USAGE = {
+    "cached_tokens": text_counts(0),
+    "prompt_tokens": text_counts(2),
+    "thoughts_tokens": text_counts(1),
+    "response_tokens": text_counts(2),
+}
 
 
 def _chat_keepalive_chunk(sequence_number: int) -> object:
@@ -286,8 +294,12 @@ def _gemini_completed_event(status: str = "completed") -> object:
         event_type="interaction.completed",
         interaction=SimpleNamespace(
             status=status,
-            usage=SimpleNamespace(
-                total_input_tokens=2, total_cached_tokens=0, total_thought_tokens=1, total_output_tokens=3
+            usage=interactions.Usage(
+                total_input_tokens=2,
+                total_cached_tokens=0,
+                total_thought_tokens=1,
+                total_output_tokens=3,
+                output_tokens_by_modality=None,
             ),
         ),
     )
@@ -319,11 +331,12 @@ def _generate_content_stop_chunk() -> object:
     return SimpleNamespace(
         # FinishReason is a string enum, so the raw value keys the client's mapping
         candidates=[SimpleNamespace(content=SimpleNamespace(parts=[]), finish_reason="STOP")],
-        usage_metadata=SimpleNamespace(
+        usage_metadata=genai_types.GenerateContentResponseUsageMetadata(
             prompt_token_count=2,
             cached_content_token_count=0,
             thoughts_token_count=1,
             candidates_token_count=3,
+            candidates_tokens_details=None,
         ),
     )
 
@@ -975,7 +988,12 @@ def _generate_content_stream_reporting(usage: object) -> list[object]:
     return [_generate_content_text_chunk("Here is"), stop]
 
 
-ZERO_USAGE = {"cached_tokens": 0, "prompt_tokens": 0, "thoughts_tokens": 0, "response_tokens": 0}
+ZERO_USAGE = {
+    "cached_tokens": text_counts(0),
+    "prompt_tokens": text_counts(0),
+    "thoughts_tokens": text_counts(0),
+    "response_tokens": text_counts(0),
+}
 
 # Every client over a stream whose usage sends each count as 0, then over one leaving out each count the
 # provider may leave out: a count is reported as sent, 0 included, and a count not sent is None.
@@ -1004,7 +1022,12 @@ USAGE_CASES = [
             _responses_stream_reporting(
                 SimpleNamespace(input_tokens=2, output_tokens=3, input_tokens_details=None, output_tokens_details=None)
             ),
-            {"cached_tokens": None, "prompt_tokens": 2, "thoughts_tokens": None, "response_tokens": 3},
+            {
+                "cached_tokens": None,
+                "prompt_tokens": text_counts(2),
+                "thoughts_tokens": None,
+                "response_tokens": text_counts(3),
+            },
             id=f"{case.client_type}-absent",
         )
         # OpenAI always sends the detail blocks, and OpenAIOfficialClient reads them as sent
@@ -1037,7 +1060,12 @@ USAGE_CASES = [
                     prompt_tokens=2, completion_tokens=3, prompt_tokens_details=None, completion_tokens_details=None
                 )
             ),
-            {"cached_tokens": None, "prompt_tokens": 2, "thoughts_tokens": None, "response_tokens": 3},
+            {
+                "cached_tokens": None,
+                "prompt_tokens": text_counts(2),
+                "thoughts_tokens": None,
+                "response_tokens": text_counts(3),
+            },
             id=f"{case.client_type}-absent",
         )
         for case in CHAT_STREAM_CASES
@@ -1057,7 +1085,12 @@ USAGE_CASES = [
                 ),
             ),
             # the Messages usage carries no thinking count
-            {"cached_tokens": 0, "prompt_tokens": 0, "thoughts_tokens": None, "response_tokens": 0},
+            {
+                "cached_tokens": text_counts(0),
+                "prompt_tokens": text_counts(0),
+                "thoughts_tokens": None,
+                "response_tokens": text_counts(0),
+            },
             id=f"{case.client_type}-zero",
         )
         for case in MESSAGES_STREAM_CASES
@@ -1076,7 +1109,12 @@ USAGE_CASES = [
                     output_tokens_details=None,
                 ),
             ),
-            {"cached_tokens": None, "prompt_tokens": 2, "thoughts_tokens": None, "response_tokens": 3},
+            {
+                "cached_tokens": None,
+                "prompt_tokens": text_counts(2),
+                "thoughts_tokens": None,
+                "response_tokens": text_counts(3),
+            },
             id=f"{case.client_type}-absent",
         )
         for case in MESSAGES_STREAM_CASES
@@ -1086,8 +1124,12 @@ USAGE_CASES = [
             case,
             _install_fake_gemini_stream,
             _gemini_stream_reporting(
-                SimpleNamespace(
-                    total_input_tokens=0, total_cached_tokens=0, total_thought_tokens=0, total_output_tokens=0
+                interactions.Usage(
+                    total_input_tokens=0,
+                    total_cached_tokens=0,
+                    total_thought_tokens=0,
+                    total_output_tokens=0,
+                    output_tokens_by_modality=None,
                 )
             ),
             ZERO_USAGE,
@@ -1100,11 +1142,12 @@ USAGE_CASES = [
             case,
             _install_fake_gemini_stream,
             _gemini_stream_reporting(
-                SimpleNamespace(
+                interactions.Usage(
                     total_input_tokens=None,
                     total_cached_tokens=None,
                     total_thought_tokens=None,
                     total_output_tokens=None,
+                    output_tokens_by_modality=None,
                 )
             ),
             {"cached_tokens": None, "prompt_tokens": None, "thoughts_tokens": None, "response_tokens": None},
@@ -1117,11 +1160,12 @@ USAGE_CASES = [
             case,
             _install_fake_generate_content_stream,
             _generate_content_stream_reporting(
-                SimpleNamespace(
+                genai_types.GenerateContentResponseUsageMetadata(
                     prompt_token_count=0,
                     cached_content_token_count=0,
                     thoughts_token_count=0,
                     candidates_token_count=0,
+                    candidates_tokens_details=None,
                 )
             ),
             ZERO_USAGE,
@@ -1134,14 +1178,15 @@ USAGE_CASES = [
             case,
             _install_fake_generate_content_stream,
             _generate_content_stream_reporting(
-                SimpleNamespace(
+                genai_types.GenerateContentResponseUsageMetadata(
                     prompt_token_count=2,
                     cached_content_token_count=None,
                     thoughts_token_count=None,
                     candidates_token_count=None,
+                    candidates_tokens_details=None,
                 )
             ),
-            {"cached_tokens": None, "prompt_tokens": 2, "thoughts_tokens": None, "response_tokens": None},
+            {"cached_tokens": None, "prompt_tokens": text_counts(2), "thoughts_tokens": None, "response_tokens": None},
             id=f"{case.client_type}-absent",
         )
         for case in GENERATE_CONTENT_STREAM_CASES
@@ -1163,3 +1208,394 @@ async def test_clients_report_each_count_as_sent_and_a_count_not_sent_as_none(
     events = [event async for event in client.streaming_response(MESSAGES, {})]
     assert_stream_grammar(events)
     assert events[-1]["usage_metadata"] == usage_metadata
+
+
+def _counts(text: int, **others: int) -> dict[str, int]:
+    """One usage bucket: text plus the named modalities, every other key 0."""
+    return {**text_counts(text), **others}
+
+
+def _modality_tokens(entries: list[tuple[str, int]]) -> list[interactions.ModalityTokens]:
+    return [interactions.ModalityTokens(modality=modality, tokens=tokens) for modality, tokens in entries]
+
+
+def _modality_token_counts(entries: list[tuple[str, int]]) -> list[genai_types.ModalityTokenCount]:
+    return [genai_types.ModalityTokenCount(modality=modality, token_count=tokens) for modality, tokens in entries]
+
+
+# The usage of media answers as the live APIs reported it (api_captures/, 2026-11-06 and 2026-11-28), and of input
+# served partly from cache, with each count split by the modality details beside it (MMSP-RFC-0012 §3): the image,
+# video or audio tokens in their own keys, the rest in text, the thoughts as text, and each grounding query a tool
+# call.
+_INTERACTIONS_MODALITY_CASES = [
+    # Nano Banana streamed with thought summaries: total_output_tokens leaves the image out
+    (
+        "image-left-out",
+        interactions.Usage(
+            total_input_tokens=25,
+            total_cached_tokens=0,
+            total_thought_tokens=898,
+            total_output_tokens=193,
+            output_tokens_by_modality=_modality_tokens([("image", 1120)]),
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(25),
+            "thoughts_tokens": _counts(898),
+            "response_tokens": _counts(193, image=1120),
+        },
+    ),
+    (
+        "image",
+        interactions.Usage(
+            total_input_tokens=25,
+            total_cached_tokens=0,
+            total_thought_tokens=0,
+            total_output_tokens=1253,
+            output_tokens_by_modality=_modality_tokens([("image", 1120)]),
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(25),
+            "thoughts_tokens": _counts(0),
+            "response_tokens": _counts(133, image=1120),
+        },
+    ),
+    (
+        "video",
+        interactions.Usage(
+            total_input_tokens=25,
+            total_cached_tokens=0,
+            total_thought_tokens=586,
+            total_output_tokens=57920,
+            output_tokens_by_modality=_modality_tokens([("video", 57920)]),
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(25),
+            "thoughts_tokens": _counts(586),
+            "response_tokens": _counts(0, video=57920),
+        },
+    ),
+    (
+        "audio",
+        interactions.Usage(
+            total_input_tokens=25,
+            total_cached_tokens=0,
+            total_thought_tokens=0,
+            total_output_tokens=68,
+            output_tokens_by_modality=_modality_tokens([("audio", 68)]),
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(25),
+            "thoughts_tokens": _counts(0),
+            "response_tokens": _counts(0, audio=68),
+        },
+    ),
+    (
+        "text",
+        interactions.Usage(
+            total_input_tokens=25,
+            total_cached_tokens=0,
+            total_thought_tokens=230,
+            total_output_tokens=27,
+            output_tokens_by_modality=_modality_tokens([("text", 27)]),
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(25),
+            "thoughts_tokens": _counts(230),
+            "response_tokens": _counts(27),
+        },
+    ),
+    # an image read partly from cache: the input and cached lists both count the cached image
+    (
+        "cached-image-input",
+        interactions.Usage(
+            total_input_tokens=1300,
+            total_cached_tokens=1150,
+            total_thought_tokens=40,
+            total_output_tokens=12,
+            input_tokens_by_modality=_modality_tokens([("text", 180), ("image", 1120)]),
+            cached_tokens_by_modality=_modality_tokens([("text", 30), ("image", 1120)]),
+        ),
+        {
+            "cached_tokens": _counts(30, image=1120),
+            "prompt_tokens": _counts(150),
+            "thoughts_tokens": _counts(40),
+            "response_tokens": _counts(12),
+        },
+    ),
+    (
+        "audio-and-video-input",
+        interactions.Usage(
+            total_input_tokens=900,
+            total_cached_tokens=0,
+            total_thought_tokens=0,
+            total_output_tokens=20,
+            input_tokens_by_modality=_modality_tokens([("text", 10), ("audio", 290), ("video", 600)]),
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(10, audio=290, video=600),
+            "thoughts_tokens": _counts(0),
+            "response_tokens": _counts(20),
+        },
+    ),
+    (
+        "grounding",
+        interactions.Usage(
+            total_input_tokens=25,
+            total_cached_tokens=0,
+            total_thought_tokens=0,
+            total_output_tokens=27,
+            grounding_tool_count=[
+                interactions.GroundingToolCount(type="google_search", count=2),
+                interactions.GroundingToolCount(type="google_maps", count=1),
+            ],
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(25),
+            "thoughts_tokens": _counts(0),
+            "response_tokens": _counts(27, tool=3),
+        },
+    ),
+]
+
+_GENERATE_CONTENT_MODALITY_CASES = [
+    (
+        "image",
+        genai_types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=25,
+            cached_content_token_count=0,
+            thoughts_token_count=633,
+            candidates_token_count=1154,
+            candidates_tokens_details=_modality_token_counts([("TEXT", 34), ("IMAGE", 1120)]),
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(25),
+            "thoughts_tokens": _counts(633),
+            "response_tokens": _counts(34, image=1120),
+        },
+    ),
+    (
+        "audio",
+        genai_types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=25,
+            cached_content_token_count=0,
+            candidates_token_count=76,
+            candidates_tokens_details=_modality_token_counts([("AUDIO", 76)]),
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(25),
+            "thoughts_tokens": None,
+            "response_tokens": _counts(0, audio=76),
+        },
+    ),
+    (
+        "text",
+        genai_types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=25,
+            cached_content_token_count=0,
+            thoughts_token_count=230,
+            candidates_token_count=27,
+            candidates_tokens_details=_modality_token_counts([("TEXT", 27)]),
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(25),
+            "thoughts_tokens": _counts(230),
+            "response_tokens": _counts(27),
+        },
+    ),
+    (
+        "cached-image-input",
+        genai_types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=1300,
+            cached_content_token_count=1150,
+            thoughts_token_count=40,
+            candidates_token_count=12,
+            prompt_tokens_details=_modality_token_counts([("TEXT", 180), ("IMAGE", 1120)]),
+            cache_tokens_details=_modality_token_counts([("TEXT", 30), ("IMAGE", 1120)]),
+        ),
+        {
+            "cached_tokens": _counts(30, image=1120),
+            "prompt_tokens": _counts(150),
+            "thoughts_tokens": _counts(40),
+            "response_tokens": _counts(12),
+        },
+    ),
+    (
+        "audio-and-video-input",
+        genai_types.GenerateContentResponseUsageMetadata(
+            prompt_token_count=900,
+            cached_content_token_count=0,
+            candidates_token_count=20,
+            prompt_tokens_details=_modality_token_counts([("TEXT", 10), ("AUDIO", 290), ("VIDEO", 600)]),
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(10, audio=290, video=600),
+            "thoughts_tokens": None,
+            "response_tokens": _counts(20),
+        },
+    ),
+]
+
+# OpenAI details the audio of either side; OpenRouter the video of the prompt and the images of the completion. The
+# cached tokens come with no modality, so they are text.
+_OPENAI_CHAT_MODALITY_CASES = [
+    (
+        "cached-and-audio",
+        SimpleNamespace(
+            prompt_tokens=400,
+            completion_tokens=120,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=100, audio_tokens=50),
+            completion_tokens_details=SimpleNamespace(reasoning_tokens=10, audio_tokens=80),
+        ),
+        {
+            "cached_tokens": _counts(100),
+            "prompt_tokens": _counts(250, audio=50),
+            "thoughts_tokens": _counts(10),
+            "response_tokens": _counts(30, audio=80),
+        },
+    ),
+    (
+        "image-output-and-video-input",
+        SimpleNamespace(
+            prompt_tokens=3010,
+            completion_tokens=1400,
+            prompt_tokens_details=SimpleNamespace(cached_tokens=0, video_tokens=3000),
+            completion_tokens_details=SimpleNamespace(reasoning_tokens=100, image_tokens=1290),
+        ),
+        {
+            "cached_tokens": _counts(0),
+            "prompt_tokens": _counts(10, video=3000),
+            "thoughts_tokens": _counts(100),
+            "response_tokens": _counts(10, image=1290),
+        },
+    ),
+]
+
+# the counts of a turn the endpoint reports as totals only: every count is text
+_TOTALS_ONLY_USAGE = {
+    "cached_tokens": _counts(100),
+    "prompt_tokens": _counts(300),
+    "thoughts_tokens": _counts(70),
+    "response_tokens": _counts(50),
+}
+
+MODALITY_USAGE_CASES = [
+    *[
+        pytest.param(
+            case,
+            _install_fake_gemini_stream,
+            _gemini_stream_reporting(usage),
+            expected,
+            id=f"{case.client_type}-{name}",
+        )
+        for case in GEMINI_STREAM_CASES
+        for name, usage, expected in _INTERACTIONS_MODALITY_CASES
+    ],
+    *[
+        pytest.param(
+            case,
+            _install_fake_generate_content_stream,
+            _generate_content_stream_reporting(usage),
+            expected,
+            id=f"{case.client_type}-{name}",
+        )
+        for case in GENERATE_CONTENT_STREAM_CASES
+        for name, usage, expected in _GENERATE_CONTENT_MODALITY_CASES
+    ],
+    *[
+        pytest.param(
+            case, _install_fake_chat_stream, _chat_stream_reporting(usage), expected, id=f"{case.client_type}-{name}"
+        )
+        for case in CHAT_STREAM_CASES
+        if case.client_type == "openai-chat"
+        for name, usage, expected in _OPENAI_CHAT_MODALITY_CASES
+    ],
+    # Z.AI and Moonshot report totals only
+    *[
+        pytest.param(
+            case,
+            _install_fake_chat_stream,
+            _chat_stream_reporting(
+                SimpleNamespace(
+                    prompt_tokens=400,
+                    completion_tokens=120,
+                    prompt_tokens_details=SimpleNamespace(cached_tokens=100),
+                    completion_tokens_details=SimpleNamespace(reasoning_tokens=70),
+                )
+            ),
+            _TOTALS_ONLY_USAGE,
+            id=f"{case.client_type}-totals-only",
+        )
+        for case in CHAT_STREAM_CASES
+        if case.client_type != "openai-chat"
+    ],
+    # the Responses details split the input by cache and the output by reasoning only
+    *[
+        pytest.param(
+            case,
+            _install_fake_responses_stream,
+            _responses_stream_reporting(
+                SimpleNamespace(
+                    input_tokens=400,
+                    output_tokens=120,
+                    input_tokens_details=SimpleNamespace(cached_tokens=100),
+                    output_tokens_details=SimpleNamespace(reasoning_tokens=70),
+                )
+            ),
+            _TOTALS_ONLY_USAGE,
+            id=f"{case.client_type}-totals-only",
+        )
+        for case in RESPONSES_STREAM_CASES
+    ],
+    # a web search is billed per call, a web fetch only by its tokens
+    *[
+        pytest.param(
+            case,
+            _install_fake_messages_stream,
+            _messages_stream_reporting(
+                SimpleNamespace(input_tokens=40, cache_creation_input_tokens=0, cache_read_input_tokens=0),
+                SimpleNamespace(
+                    input_tokens=40,
+                    cache_creation_input_tokens=0,
+                    cache_read_input_tokens=0,
+                    output_tokens=90,
+                    server_tool_use=SimpleNamespace(web_search_requests=2, web_fetch_requests=1),
+                ),
+            ),
+            {
+                "cached_tokens": _counts(0),
+                "prompt_tokens": _counts(40),
+                "thoughts_tokens": None,
+                "response_tokens": _counts(90, tool=2),
+            },
+            id=f"{case.client_type}-server-tools",
+        )
+        for case in MESSAGES_STREAM_CASES
+    ],
+]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("case", "installer", "stream", "expected"), MODALITY_USAGE_CASES)
+async def test_clients_split_each_count_by_the_modality_details_beside_it(
+    case: StreamCase,
+    installer: Callable[[AutoLLMClient, list[object]], None],
+    stream: list[object],
+    expected: dict[str, dict[str, int] | None],
+):
+    client = _create_auto_client(case)
+    installer(client, stream)
+
+    events = [event async for event in client.streaming_response(MESSAGES, {})]
+    assert_stream_grammar(events)
+    assert events[-1]["usage_metadata"] == expected

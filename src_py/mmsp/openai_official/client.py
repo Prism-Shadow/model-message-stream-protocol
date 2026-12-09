@@ -30,6 +30,7 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
 from ..utils import (
     is_debug_enabled,
@@ -412,11 +413,12 @@ class OpenAIOfficialClient(LLMClient):
                 cached_tokens = model_output.response.usage.input_tokens_details.cached_tokens
                 reasoning_tokens = model_output.response.usage.output_tokens_details.reasoning_tokens
 
+                # the details split the input by cache and the output by reasoning, never by modality
                 usage_metadata = {
-                    "cached_tokens": cached_tokens,
-                    "prompt_tokens": input_tokens - cached_tokens,
-                    "thoughts_tokens": reasoning_tokens,
-                    "response_tokens": output_tokens - reasoning_tokens,
+                    "cached_tokens": text_counts(cached_tokens),
+                    "prompt_tokens": text_counts(input_tokens - cached_tokens),
+                    "thoughts_tokens": text_counts(reasoning_tokens),
+                    "response_tokens": text_counts(output_tokens - reasoning_tokens),
                 }
 
         elif openai_event_type in [

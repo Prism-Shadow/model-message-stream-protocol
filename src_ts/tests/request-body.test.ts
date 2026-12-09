@@ -29,6 +29,7 @@ import OpenAI from "openai";
 import {
   AutoLLMClient,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   UniConfig,
   UniEvent,
@@ -702,10 +703,11 @@ describe("Gemini Omni", () => {
     ]);
     const stop = events[events.length - 1];
     expect(stop.usage_metadata).toEqual({
-      cached_tokens: 0,
-      prompt_tokens: 33,
-      thoughts_tokens: 586,
-      response_tokens: 57920,
+      cached_tokens: textCounts(0),
+      prompt_tokens: textCounts(33),
+      thoughts_tokens: textCounts(586),
+      // the video is the response; the output holds no text
+      response_tokens: { ...textCounts(0), video: 57920 },
     });
     expect(stop.finish_reason).toBe("stop");
   });

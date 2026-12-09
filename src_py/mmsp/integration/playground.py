@@ -50,6 +50,7 @@ from ..credentials import (
     routed_client_type,
 )
 from ..registry import list_supported_models
+from ..types import sum_modality_counts
 from ..wire import DEFAULT_HOST, DEFAULT_PORT, decode_wire, server_base_url
 from .server import (
     _COLUMNS,
@@ -427,7 +428,9 @@ async def _probe_upstream(client: AutoLLMClient, timeout_s: float) -> dict[str, 
     first_token_ms = None if first is None else int((first - started) * 1000 + 0.5)
     tokens_out = None
     if usage and (usage.get("thoughts_tokens") is not None or usage.get("response_tokens") is not None):
-        tokens_out = (usage.get("thoughts_tokens") or 0) + (usage.get("response_tokens") or 0)
+        tokens_out = sum_modality_counts(usage.get("thoughts_tokens")) + sum_modality_counts(
+            usage.get("response_tokens")
+        )
     tps = None
     if first_token_ms is not None and tokens_out is not None:
         tps = _tps(tokens_out, max(total_ms - first_token_ms, 1))
@@ -2464,6 +2467,20 @@ def create_chat_app() -> Flask:
                 return Number(n).toLocaleString('en-US');
             }
 
+            // the tokens of a usage bucket; tool calls are not tokens
+            function bucketTokens(counts) {
+                return counts ? counts.text + counts.image + counts.video + counts.audio : 0;
+            }
+
+            // the token modalities of a usage bucket that holds media, as "text 130, image 1,120"
+            function bucketModalities(counts) {
+                if (!counts || (!counts.image && !counts.video && !counts.audio)) return '';
+                return ['text', 'image', 'video', 'audio']
+                    .filter(modality => counts[modality])
+                    .map(modality => `${modality} ${formatCount(counts[modality])}`)
+                    .join(', ');
+            }
+
             const AUDIO_MIME_TYPES = ['audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/mp3', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/aac', 'audio/mp4'];
 
             function isAudioMimeType(mimeType) {
@@ -3798,10 +3815,14 @@ def create_chat_app() -> Flask:
                     metadataHtml += `<span class="reason reason-${escapeHtml(metadata.finish_reason)}" title="Finish reason">${escapeHtml(metadata.finish_reason)}</span>`;
                 }
                 const parts = [];
-                if (metadata.cached_tokens) parts.push(`<span>Cached <b>${formatCount(metadata.cached_tokens)}</b></span>`);
-                if (metadata.prompt_tokens) parts.push(`<span>Prompt <b>${formatCount(metadata.prompt_tokens)}</b></span>`);
-                if (metadata.thoughts_tokens) parts.push(`<span>Thoughts <b>${formatCount(metadata.thoughts_tokens)}</b></span>`);
-                if (metadata.response_tokens) parts.push(`<span>Response <b>${formatCount(metadata.response_tokens)}</b></span>`);
+                const add = (label, tokens, modalities) => {
+                    if (tokens) parts.push(`<span${modalities ? ` title="${escapeHtml(modalities)}"` : ''}>${label} <b>${formatCount(tokens)}</b></span>`);
+                };
+                add('Cached', metadata.cached_tokens, metadata.cached_modalities);
+                add('Prompt', metadata.prompt_tokens, metadata.prompt_modalities);
+                add('Thoughts', metadata.thoughts_tokens, metadata.thoughts_modalities);
+                add('Response', metadata.response_tokens, metadata.response_modalities);
+                if (metadata.tool_calls) parts.push(`<span>Tool calls <b>${formatCount(metadata.tool_calls)}</b></span>`);
                 if (metadata.total_tokens) parts.push(`<span>Total <b>${formatCount(metadata.total_tokens)}</b></span>`);
                 if (parts.length) {
                     metadataHtml += `<span class="usage" title="Token usage">${parts.join('')}</span>`;
@@ -4020,15 +4041,21 @@ def create_chat_app() -> Flask:
 
                                     if (event.event_type === 'stop') {
                                         const usage = event.usage_metadata;
-                                        const inputTokens = (usage.cached_tokens || 0) + (usage.prompt_tokens || 0);
-                                        const outputTokens = (usage.thoughts_tokens || 0) + (usage.response_tokens || 0);
-                                        const totalTokens = inputTokens + outputTokens;
                                         metadata = {
-                                            cached_tokens: usage.cached_tokens || 0,
-                                            prompt_tokens: usage.prompt_tokens || 0,
-                                            thoughts_tokens: usage.thoughts_tokens || 0,
-                                            response_tokens: usage.response_tokens || 0,
-                                            total_tokens: totalTokens,
+                                            cached_tokens: bucketTokens(usage.cached_tokens),
+                                            prompt_tokens: bucketTokens(usage.prompt_tokens),
+                                            thoughts_tokens: bucketTokens(usage.thoughts_tokens),
+                                            response_tokens: bucketTokens(usage.response_tokens),
+                                            cached_modalities: bucketModalities(usage.cached_tokens),
+                                            prompt_modalities: bucketModalities(usage.prompt_tokens),
+                                            thoughts_modalities: bucketModalities(usage.thoughts_tokens),
+                                            response_modalities: bucketModalities(usage.response_tokens),
+                                            tool_calls: usage.response_tokens ? usage.response_tokens.tool : 0,
+                                            total_tokens:
+                                                bucketTokens(usage.cached_tokens) +
+                                                bucketTokens(usage.prompt_tokens) +
+                                                bucketTokens(usage.thoughts_tokens) +
+                                                bucketTokens(usage.response_tokens),
                                             finish_reason: event.finish_reason
                                         };
                                         lastCreatedAt = event.created_at;

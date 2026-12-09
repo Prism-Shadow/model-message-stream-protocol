@@ -25,6 +25,7 @@ import io
 import json
 import os
 import wave
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -35,7 +36,8 @@ from flask import Flask, Response, render_template_string, request
 
 from ..errors import UnsupportedParameterError
 from ..legacy import normalize_legacy_messages
-from ..types import UniMessage
+from ..types import ModalityCounts, UniMessage, sum_modality_counts
+from .legacy_usage import normalize_legacy_history_usage
 
 
 # The head every tracer page shares: the playground's tokens, fonts and light and dark themes.
@@ -1340,6 +1342,25 @@ class Tracer:
             return timestamp
 
     @staticmethod
+    def _format_modalities(counts: ModalityCounts, format_count: Callable[[int], str]) -> str:
+        """List the token modalities of a usage bucket that holds media, as "text 130, image 1,120".
+
+        Args:
+            counts: The usage bucket
+            format_count: Formats one count
+
+        Returns:
+            The non-zero token modalities, or "" for a bucket of text alone
+        """
+        if not counts["image"] and not counts["video"] and not counts["audio"]:
+            return ""
+        return ", ".join(
+            f"{modality} {format_count(counts[modality])}"
+            for modality in ("text", "image", "video", "audio")
+            if counts[modality]
+        )
+
+    @staticmethod
     def _format_duration(ms: float) -> str:
         """Format milliseconds the way the playground does: 840 ms, 2.41 s, 1 min 5 s."""
         if ms < 1000:
@@ -1534,22 +1555,23 @@ class Tracer:
             if "usage_metadata" in message and message["usage_metadata"]:
                 metadata = message["usage_metadata"]
                 lines.append("\nUsage Metadata:")
-                if metadata.get("cached_tokens") is not None:
-                    lines.append(f"  Cached Tokens: {metadata['cached_tokens']}")
-                if metadata.get("prompt_tokens") is not None:
-                    lines.append(f"  Prompt Tokens: {metadata['prompt_tokens']}")
-                if metadata.get("thoughts_tokens") is not None:
-                    lines.append(f"  Thoughts Tokens: {metadata['thoughts_tokens']}")
-                if metadata.get("response_tokens") is not None:
-                    lines.append(f"  Response Tokens: {metadata['response_tokens']}")
+                buckets = [
+                    ("Cached Tokens", metadata.get("cached_tokens")),
+                    ("Prompt Tokens", metadata.get("prompt_tokens")),
+                    ("Thoughts Tokens", metadata.get("thoughts_tokens")),
+                    ("Response Tokens", metadata.get("response_tokens")),
+                ]
+                for label, counts in buckets:
+                    if counts is not None:
+                        modalities = self._format_modalities(counts, str)
+                        lines.append(
+                            f"  {label}: {sum_modality_counts(counts)}{f' ({modalities})' if modalities else ''}"
+                        )
+                if (metadata.get("response_tokens") or {}).get("tool"):
+                    lines.append(f"  Tool Calls: {metadata['response_tokens']['tool']}")
 
-                # Calculate and show total tokens
-                # Input tokens = cached_tokens + prompt_tokens
-                # Output tokens = thoughts_tokens + response_tokens
-                # Total tokens = input_tokens + output_tokens
-                input_tokens = (metadata.get("cached_tokens") or 0) + (metadata.get("prompt_tokens") or 0)
-                output_tokens = (metadata.get("thoughts_tokens") or 0) + (metadata.get("response_tokens") or 0)
-                total_tokens = input_tokens + output_tokens
+                # the tokens of the four buckets; tool calls are not tokens
+                total_tokens = sum(sum_modality_counts(counts) for _, counts in buckets)
                 lines.append(f"  Total Tokens: {total_tokens}")
 
             # Add finish reason if available
@@ -1603,6 +1625,16 @@ class Tracer:
         def thousands(value: int) -> str:
             """Group a count's digits by thousands."""
             return f"{value:,}"
+
+        @app.template_filter("tokens")
+        def tokens(counts: ModalityCounts | None) -> int:
+            """The tokens of a usage bucket; tool calls are not tokens."""
+            return sum_modality_counts(counts)
+
+        @app.template_filter("modalities")
+        def modalities(counts: ModalityCounts) -> str:
+            """List the token modalities of a usage bucket that holds media, as "text 130, image 1,120"."""
+            return self._format_modalities(counts, lambda value: f"{value:,}")
 
         @app.template_filter("embedding_preview")
         def embedding_preview(item: dict[str, Any]) -> str:
@@ -1731,11 +1763,11 @@ class Tracer:
                             {% if message.usage_metadata %}
                             {% set usage = message.usage_metadata %}
                             <span class="usage" title="Token usage">
-                                {% if usage.cached_tokens %}<span>Cached <b>{{ usage.cached_tokens|thousands }}</b></span>{% endif %}
-                                {% if usage.prompt_tokens %}<span>Prompt <b>{{ usage.prompt_tokens|thousands }}</b></span>{% endif %}
-                                {% if usage.thoughts_tokens %}<span>Thoughts <b>{{ usage.thoughts_tokens|thousands }}</b></span>{% endif %}
-                                {% if usage.response_tokens %}<span>Response <b>{{ usage.response_tokens|thousands }}</b></span>{% endif %}
-                                <span>Total <b>{{ ((usage.cached_tokens or 0) + (usage.prompt_tokens or 0) + (usage.thoughts_tokens or 0) + (usage.response_tokens or 0))|thousands }}</b></span>
+                                {% for label, counts in [("Cached", usage.cached_tokens), ("Prompt", usage.prompt_tokens), ("Thoughts", usage.thoughts_tokens), ("Response", usage.response_tokens)] %}
+                                {% if counts|tokens %}<span{% if counts|modalities %} title="{{ counts|modalities }}"{% endif %}>{{ label }} <b>{{ (counts|tokens)|thousands }}</b></span>{% endif %}
+                                {% endfor %}
+                                {% if usage.response_tokens and usage.response_tokens.tool %}<span>Tool calls <b>{{ usage.response_tokens.tool|thousands }}</b></span>{% endif %}
+                                <span>Total <b>{{ ((usage.cached_tokens|tokens) + (usage.prompt_tokens|tokens) + (usage.thoughts_tokens|tokens) + (usage.response_tokens|tokens))|thousands }}</b></span>
                             </span>
                             {% endif %}
                         </div>
@@ -1804,8 +1836,9 @@ class Tracer:
                     if full_path.suffix == ".json":
                         with open(full_path, "r", encoding="utf-8") as f:
                             data = json.load(f)
-                        # trace files written before 0.5.0 carry the legacy content item types
-                        history = normalize_legacy_messages(data.get("history", []))
+                        # trace files written before 0.5.0 carry the legacy content item types, and those
+                        # written up to 0.5.x numbers for the usage buckets
+                        history = normalize_legacy_history_usage(normalize_legacy_messages(data.get("history", [])))
 
                         body = render_template_string(
                             JSON_VIEWER_TEMPLATE,

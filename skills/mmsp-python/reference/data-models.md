@@ -117,7 +117,12 @@ stop_event = {
     "role": "assistant",
     "event_type": "stop",
     "content_items": [],
-    "usage_metadata": {"cached_tokens": 0, "prompt_tokens": 10, "thoughts_tokens": None, "response_tokens": 5},
+    "usage_metadata": {
+        "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "prompt_tokens": {"text": 10, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "thoughts_tokens": None,
+        "response_tokens": {"text": 5, "image": 0, "video": 0, "audio": 0, "tool": 0},
+    },
     "finish_reason": "stop",
     "created_at": 1694502400100,
 }
@@ -129,7 +134,8 @@ Fields:
 - `event_type` (`EventType`): `delta` while the response is running; `stop` once it has finished.
 - `content_items` (`list[EventContentItem]`): Exactly one `.delta` or `.done` item on a `delta` event; empty on the `stop` event.
 - `usage_metadata` (`UsageMetadata | None`): `None` on `delta` events; on the `stop` event, the request's billed counts: `cached_tokens`, `prompt_tokens`, `thoughts_tokens`, `response_tokens`.
-  Token math: `input = cached_tokens + prompt_tokens`; `output = thoughts_tokens + response_tokens`; treat `None` as `0`.
+  Each bucket is a `ModalityCounts` (`{"text", "image", "video", "audio", "tool"}`, all five always present) or `None` when the endpoint reports nothing for it: media tokens in their own keys where the provider breaks the count down, the rest (or a count with no breakdown) in `text`, thinking in `thoughts_tokens["text"]`, and in `tool`, held only by `response_tokens`, the calls billed one by one (server-side tool calls, per-request endpoints).
+  Token math: `sum_modality_counts(bucket)` is `text + image + video + audio` (no `tool`, `None` as `0`); `input = sum(cached_tokens) + sum(prompt_tokens)`; `output = sum(thoughts_tokens) + sum(response_tokens)`; `add_modality_counts(a, b)` adds two buckets key by key.
   Non-chat and multimodal endpoints report their billed units in the same fields, aligned with `list_supported_models()` `pricing` (per million units) so `((cached_tokens * cached_price) + (prompt_tokens * prompt_price) + ((thoughts_tokens + response_tokens) * response_price)) / 1_000_000` gives the turn's cost (thinking has no price of its own and is billed as output):
   - **Image generation** (`google-official`, `google-genai`, `openai-image`, `gpt-image-*`): `prompt_tokens` and `response_tokens` report input and image-output tokens (`thoughts_tokens` on Gemini image models when thinking; on `gemini-nano-banana-2.1`, `pricing["response_tokens"]` is the image-output rate, thinking included; on per-image `seedream-*`, `pricing["response_tokens"]` is scaled over the reported completion tokens).
   - **Video generation** (`gemini-omni-1.2-flash`): `prompt_tokens`, `thoughts_tokens`, and `response_tokens` (5,792 video tokens/s at 720p); the thoughts and the video are both priced at the video rate.
