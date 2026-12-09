@@ -24,6 +24,7 @@ import * as path from "path";
 import express, { Express, Request, Response } from "express";
 import { UnsupportedParameterError } from "../errors";
 import { normalizeLegacyMessages } from "../legacy";
+import { normalizeLegacyHistoryUsage } from "./legacyUsage";
 import {
   ModalityCounts,
   sumModalityCounts,
@@ -1675,8 +1676,11 @@ export class Tracer {
 
           const data = JSON.parse(fs.readFileSync(fullPath, "utf-8"));
           const config: Record<string, unknown> = data.config || {};
-          // trace files written before 0.5.0 carry the legacy content item types
-          const history = normalizeLegacyMessages(data.history || []);
+          // trace files written before 0.5.0 carry the legacy content item types, and those
+          // written up to 0.5.x numbers for the usage buckets
+          const history = normalizeLegacyHistoryUsage(
+            normalizeLegacyMessages(data.history || []),
+          );
           const totalRounds = Math.ceil(history.length / 2);
           // UTC, or naive local time in older Python traces; both show local
           const savedMs = Date.parse(data.timestamp || "");

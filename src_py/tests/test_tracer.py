@@ -29,6 +29,7 @@ from markupsafe import escape
 
 from mmsp.base_client import LLMClient
 from mmsp.errors import UnsupportedParameterError
+from mmsp.integration.legacy_usage import normalize_legacy_history_usage
 from mmsp.integration.tracer import Tracer
 from mmsp.types import empty_modality_counts, text_counts
 
@@ -596,6 +597,74 @@ async def test_traced_response_saves_its_fidelity_without_the_item_id(temp_cache
         saved = json.load(f)
     assert saved["history"][1]["content_items"] == [
         {"type": "text.done", "text": "Hello", "fidelity": {"signature": "s"}}
+    ]
+
+
+def test_web_app_shows_the_usage_of_a_trace_saved_by_0_5_with_each_count_read_as_text_tokens(temp_cache_dir):
+    """A trace saved by MMSP 0.5, whose usage counts are numbers, shows them as text tokens."""
+    tracer = Tracer(cache_dir=temp_cache_dir)
+    v05_dir = Path(temp_cache_dir) / "v05"
+    v05_dir.mkdir()
+    v05_trace = {
+        "history": [
+            {"role": "user", "content_items": [{"type": "text.done", "text": "Hello"}]},
+            {
+                "role": "assistant",
+                "content_items": [{"type": "text.done", "text": "Hi there."}],
+                "usage_metadata": {
+                    "cached_tokens": 100,
+                    "prompt_tokens": 12,
+                    "thoughts_tokens": None,
+                    "response_tokens": 8,
+                },
+                "finish_reason": "stop",
+            },
+        ],
+        "config": {"model": "fake-model"},
+        "timestamp": "2026-11-01T00:00:00Z",
+    }
+    (v05_dir / "conversation.json").write_text(json.dumps(v05_trace), encoding="utf-8")
+
+    with tracer.create_web_app().test_client() as client:
+        response = client.get("/v05/conversation.json")
+        assert response.status_code == 200
+        html = response.data.decode()
+
+    assert "<span>Cached <b>100</b></span>" in html
+    assert "<span>Prompt <b>12</b></span>" in html
+    assert "<span>Response <b>8</b></span>" in html
+    assert "Thoughts <b>" not in html
+    assert "<span>Total <b>120</b></span>" in html
+
+
+def test_each_numeric_usage_count_of_a_saved_message_is_read_as_text_tokens_and_the_rest_is_left():
+    counts = {**text_counts(30), "image": 1120}
+    history = [
+        {"role": "user", "content_items": []},
+        {
+            "role": "assistant",
+            "content_items": [],
+            "usage_metadata": {
+                "cached_tokens": None,
+                "prompt_tokens": 12,
+                "thoughts_tokens": counts,
+                "response_tokens": 8,
+            },
+        },
+    ]
+
+    assert normalize_legacy_history_usage(history) == [
+        {"role": "user", "content_items": []},
+        {
+            "role": "assistant",
+            "content_items": [],
+            "usage_metadata": {
+                "cached_tokens": None,
+                "prompt_tokens": text_counts(12),
+                "thoughts_tokens": counts,
+                "response_tokens": text_counts(8),
+            },
+        },
     ]
 
 

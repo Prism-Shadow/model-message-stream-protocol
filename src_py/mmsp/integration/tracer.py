@@ -37,6 +37,7 @@ from flask import Flask, Response, render_template_string, request
 from ..errors import UnsupportedParameterError
 from ..legacy import normalize_legacy_messages
 from ..types import ModalityCounts, UniMessage, sum_modality_counts
+from .legacy_usage import normalize_legacy_history_usage
 
 
 # The head every tracer page shares: the playground's tokens, fonts and light and dark themes.
@@ -1835,8 +1836,9 @@ class Tracer:
                     if full_path.suffix == ".json":
                         with open(full_path, "r", encoding="utf-8") as f:
                             data = json.load(f)
-                        # trace files written before 0.5.0 carry the legacy content item types
-                        history = normalize_legacy_messages(data.get("history", []))
+                        # trace files written before 0.5.0 carry the legacy content item types, and those
+                        # written up to 0.5.x numbers for the usage buckets
+                        history = normalize_legacy_history_usage(normalize_legacy_messages(data.get("history", [])))
 
                         body = render_template_string(
                             JSON_VIEWER_TEMPLATE,
