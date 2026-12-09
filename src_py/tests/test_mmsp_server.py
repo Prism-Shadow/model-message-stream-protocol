@@ -63,7 +63,7 @@ from mmsp.integration.server import (
     resolve_server_config,
     start_server,
 )
-from mmsp.types import ContentItem, UniConfig, UniEvent, UniMessage
+from mmsp.types import ContentItem, ModalityCounts, UniConfig, UniEvent, UniMessage, text_counts
 from mmsp.wire import decode_wire, server_base_url
 
 
@@ -71,7 +71,12 @@ from mmsp.wire import decode_wire, server_base_url
 # table decides what is served and which keys open it.
 _SERVER_ENV = ["MMSP_SERVER_CONFIG", "PROBE_UPSTREAM_KEY", "PROBE_SERVER_KEY", "PROBE_BASE_URL"]
 
-USAGE = {"cached_tokens": None, "prompt_tokens": 3, "thoughts_tokens": None, "response_tokens": 5}
+USAGE = {
+    "cached_tokens": None,
+    "prompt_tokens": text_counts(3),
+    "thoughts_tokens": None,
+    "response_tokens": text_counts(5),
+}
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
 
@@ -1594,7 +1599,7 @@ def test_metrics_sum_output_tokens_and_tps_over_generation_time():
     moment = [0.0]
     metrics = ServerMetrics(["m"], now=lambda: moment[0], clock=lambda: 1790000000.0 + moment[0])
 
-    def request(begin: float, first_event: float, end: float, usage: dict[str, int]) -> None:
+    def request(begin: float, first_event: float, end: float, usage: dict[str, ModalityCounts]) -> None:
         moment[0] = begin
         sample = metrics.begin("m")
         moment[0] = first_event
@@ -1602,9 +1607,9 @@ def test_metrics_sum_output_tokens_and_tps_over_generation_time():
         moment[0] = end
         metrics.finish(sample, "success", usage=usage)
 
-    request(0.0, 0.5, 2.5, {"thoughts_tokens": 20, "response_tokens": 80})
+    request(0.0, 0.5, 2.5, {"thoughts_tokens": text_counts(20), "response_tokens": text_counts(80)})
     # its first event is its stop event: a generation of 0 ms, counted as 1 ms
-    request(3.0, 3.2, 3.2, {"response_tokens": 5})
+    request(3.0, 3.2, 3.2, {"response_tokens": text_counts(5)})
     snapshot = metrics.snapshot()
     total = metrics.window(60)["total"]
 
@@ -1638,7 +1643,7 @@ def test_metrics_window_counts_a_request_in_the_bucket_it_began_in():
     sample = metrics.begin("m")
     wall[0] = 1790000017.0
     metrics.first_event(sample)
-    metrics.finish(sample, "success", usage={"response_tokens": 7})
+    metrics.finish(sample, "success", usage={"response_tokens": text_counts(7)})
     window = metrics.window(60)
 
     assert list(window) == ["seconds", "bucket_s", "start", "end", "total", "models", "previous"]

@@ -53,6 +53,7 @@ from werkzeug.exceptions import MethodNotAllowed, NotFound, RequestEntityTooLarg
 from .. import AutoLLMClient
 from ..abort_signal import AbortSignal
 from ..base_client import LLMClient
+from ..types import sum_modality_counts
 from ..wire import (
     DEFAULT_HOST,
     DEFAULT_PORT,
@@ -680,17 +681,18 @@ class ServerMetrics:
                 )
                 # the stop event is a first event, so first_event_ms is known; max(total_ms, 1) if it were not
                 generation_ms = max(total_ms - (first_event_ms or 0), 1)
-                thoughts = (usage or {}).get("thoughts_tokens") or 0
-                response = (usage or {}).get("response_tokens") or 0
+                # the dashboard counts tokens, every modality together; tool calls are not tokens
+                thoughts = sum_modality_counts((usage or {}).get("thoughts_tokens"))
+                response = sum_modality_counts((usage or {}).get("response_tokens"))
                 for series in (model, self._total):
                     series.successes += 1
                     series.total_ms.append(total_ms)
                     if first_event_ms is not None:
                         series.first_event_ms.append(first_event_ms)
                     for kind in ("prompt", "cached", "thoughts", "response"):
-                        count = (usage or {}).get(f"{kind}_tokens")
-                        if count is not None:
-                            series.tokens[kind] += count
+                        counts = (usage or {}).get(f"{kind}_tokens")
+                        if counts is not None:
+                            series.tokens[kind] += sum_modality_counts(counts)
                     series.tokens_out += thoughts + response
                     series.generation_ms += generation_ms
                 for bucket in buckets:

@@ -25,7 +25,7 @@ from ..errors import (
     UnsupportedOperationError,
     UnsupportedParameterError,
 )
-from ..types import UniConfig, UniEvent, UniMessage
+from ..types import UniConfig, UniEvent, UniMessage, text_counts
 from ..utils import openai_client_options, resolve_credentials
 
 
@@ -157,7 +157,7 @@ class JinaWebtoolClient(LLMClient):
             "content_items": [],
             "usage_metadata": {
                 "cached_tokens": None,
-                "prompt_tokens": prompt_tokens,
+                "prompt_tokens": None if prompt_tokens is None else text_counts(prompt_tokens),
                 "thoughts_tokens": None,
                 "response_tokens": None,
             },

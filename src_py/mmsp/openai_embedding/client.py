@@ -18,7 +18,7 @@ from openai import AsyncOpenAI
 
 from ..base_client import LLMClient
 from ..errors import InvalidMessageError, UnsupportedContentError, UnsupportedParameterError
-from ..types import UniConfig, UniEvent, UniMessage
+from ..types import UniConfig, UniEvent, UniMessage, text_counts
 from ..utils import openai_client_options, resolve_credentials
 
 
@@ -88,7 +88,9 @@ class OpenaiEmbeddingClient(LLMClient):
             ],
             "usage_metadata": {
                 "cached_tokens": None,
-                "prompt_tokens": usage.prompt_tokens if usage else None,
+                "prompt_tokens": text_counts(usage.prompt_tokens)
+                if usage and usage.prompt_tokens is not None
+                else None,
                 "thoughts_tokens": None,
                 "response_tokens": None,
             },

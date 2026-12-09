@@ -36,7 +36,12 @@ import {
   routedClientType,
 } from "../credentials";
 import { listSupportedModels } from "../registry";
-import { UniMessage, UniConfig, UsageMetadata } from "../types";
+import {
+  sumModalityCounts,
+  UniMessage,
+  UniConfig,
+  UsageMetadata,
+} from "../types";
 import { DEFAULT_HOST, DEFAULT_PORT, decodeWire, serverBaseUrl } from "../wire";
 import {
   COLUMNS,
@@ -443,7 +448,8 @@ export async function testUpstream(
   const firstTokenMs = first === null ? null : Math.round(first - started);
   const tokensOut =
     usage && (usage.thoughts_tokens !== null || usage.response_tokens !== null)
-      ? (usage.thoughts_tokens ?? 0) + (usage.response_tokens ?? 0)
+      ? sumModalityCounts(usage.thoughts_tokens) +
+        sumModalityCounts(usage.response_tokens)
       : null;
   return {
     ok: true,
@@ -2608,6 +2614,20 @@ export function createChatApp(): Express {
               return Number(n).toLocaleString('en-US');
           }
 
+          // the tokens of a usage bucket; tool calls are not tokens
+          function bucketTokens(counts) {
+              return counts ? counts.text + counts.image + counts.video + counts.audio : 0;
+          }
+
+          // the token modalities of a usage bucket that holds media, as "text 130, image 1,120"
+          function bucketModalities(counts) {
+              if (!counts || (!counts.image && !counts.video && !counts.audio)) return '';
+              return ['text', 'image', 'video', 'audio']
+                  .filter(modality => counts[modality])
+                  .map(modality => \`\${modality} \${formatCount(counts[modality])}\`)
+                  .join(', ');
+          }
+
           const AUDIO_MIME_TYPES = ['audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/mp3', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/aac', 'audio/mp4'];
 
           function isAudioMimeType(mimeType) {
@@ -3942,10 +3962,14 @@ export function createChatApp(): Express {
                   metadataHtml += \`<span class="reason reason-\${escapeHtml(metadata.finish_reason)}" title="Finish reason">\${escapeHtml(metadata.finish_reason)}</span>\`;
               }
               const parts = [];
-              if (metadata.cached_tokens) parts.push(\`<span>Cached <b>\${formatCount(metadata.cached_tokens)}</b></span>\`);
-              if (metadata.prompt_tokens) parts.push(\`<span>Prompt <b>\${formatCount(metadata.prompt_tokens)}</b></span>\`);
-              if (metadata.thoughts_tokens) parts.push(\`<span>Thoughts <b>\${formatCount(metadata.thoughts_tokens)}</b></span>\`);
-              if (metadata.response_tokens) parts.push(\`<span>Response <b>\${formatCount(metadata.response_tokens)}</b></span>\`);
+              const add = (label, tokens, modalities) => {
+                  if (tokens) parts.push(\`<span\${modalities ? \` title="\${escapeHtml(modalities)}"\` : ''}>\${label} <b>\${formatCount(tokens)}</b></span>\`);
+              };
+              add('Cached', metadata.cached_tokens, metadata.cached_modalities);
+              add('Prompt', metadata.prompt_tokens, metadata.prompt_modalities);
+              add('Thoughts', metadata.thoughts_tokens, metadata.thoughts_modalities);
+              add('Response', metadata.response_tokens, metadata.response_modalities);
+              if (metadata.tool_calls) parts.push(\`<span>Tool calls <b>\${formatCount(metadata.tool_calls)}</b></span>\`);
               if (metadata.total_tokens) parts.push(\`<span>Total <b>\${formatCount(metadata.total_tokens)}</b></span>\`);
               if (parts.length) {
                   metadataHtml += \`<span class="usage" title="Token usage">\${parts.join('')}</span>\`;
@@ -4164,15 +4188,21 @@ export function createChatApp(): Express {
 
                                   if (event.event_type === 'stop') {
                                       const usage = event.usage_metadata;
-                                      const inputTokens = (usage.cached_tokens || 0) + (usage.prompt_tokens || 0);
-                                      const outputTokens = (usage.thoughts_tokens || 0) + (usage.response_tokens || 0);
-                                      const totalTokens = inputTokens + outputTokens;
                                       metadata = {
-                                          cached_tokens: usage.cached_tokens || 0,
-                                          prompt_tokens: usage.prompt_tokens || 0,
-                                          thoughts_tokens: usage.thoughts_tokens || 0,
-                                          response_tokens: usage.response_tokens || 0,
-                                          total_tokens: totalTokens,
+                                          cached_tokens: bucketTokens(usage.cached_tokens),
+                                          prompt_tokens: bucketTokens(usage.prompt_tokens),
+                                          thoughts_tokens: bucketTokens(usage.thoughts_tokens),
+                                          response_tokens: bucketTokens(usage.response_tokens),
+                                          cached_modalities: bucketModalities(usage.cached_tokens),
+                                          prompt_modalities: bucketModalities(usage.prompt_tokens),
+                                          thoughts_modalities: bucketModalities(usage.thoughts_tokens),
+                                          response_modalities: bucketModalities(usage.response_tokens),
+                                          tool_calls: usage.response_tokens ? usage.response_tokens.tool : 0,
+                                          total_tokens:
+                                              bucketTokens(usage.cached_tokens) +
+                                              bucketTokens(usage.prompt_tokens) +
+                                              bucketTokens(usage.thoughts_tokens) +
+                                              bucketTokens(usage.response_tokens),
                                           finish_reason: event.finish_reason
                                       };
                                       lastCreatedAt = event.created_at;

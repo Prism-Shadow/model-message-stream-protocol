@@ -31,6 +31,7 @@ import {
   EventType,
   FinishReason,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -514,11 +515,13 @@ export class MoonshotOfficialClient extends LLMClient {
           ? modelOutput.usage.completion_tokens - reasoningTokens
           : modelOutput.usage.completion_tokens;
 
+      // the endpoint reports totals only, so every bucket is text
       usageMetadata = {
-        cached_tokens: cachedTokens,
-        prompt_tokens: promptTokens,
-        thoughts_tokens: reasoningTokens,
-        response_tokens: responseTokens,
+        cached_tokens: cachedTokens !== null ? textCounts(cachedTokens) : null,
+        prompt_tokens: textCounts(promptTokens),
+        thoughts_tokens:
+          reasoningTokens !== null ? textCounts(reasoningTokens) : null,
+        response_tokens: textCounts(responseTokens),
       };
       usageMetadata = fixOpenrouterUsageMetadata(
         usageMetadata,

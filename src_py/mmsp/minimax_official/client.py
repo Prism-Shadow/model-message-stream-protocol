@@ -31,6 +31,7 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
 from ..utils import is_debug_enabled, openai_client_options, prompt_cache_key, resolve_credentials
 
@@ -314,11 +315,12 @@ class MiniMaxOfficialClient(LLMClient):
                 output_details = response.usage.output_tokens_details
                 cached_tokens = input_details.cached_tokens if input_details else None
                 reasoning_tokens = output_details.reasoning_tokens if output_details else None
+                # the details split the input by cache and the output by reasoning, never by modality
                 usage_metadata = {
-                    "cached_tokens": cached_tokens,
-                    "prompt_tokens": response.usage.input_tokens - (cached_tokens or 0),
-                    "thoughts_tokens": reasoning_tokens,
-                    "response_tokens": response.usage.output_tokens - (reasoning_tokens or 0),
+                    "cached_tokens": text_counts(cached_tokens) if cached_tokens is not None else None,
+                    "prompt_tokens": text_counts(response.usage.input_tokens - (cached_tokens or 0)),
+                    "thoughts_tokens": text_counts(reasoning_tokens) if reasoning_tokens is not None else None,
+                    "response_tokens": text_counts(response.usage.output_tokens - (reasoning_tokens or 0)),
                 }
 
         elif (

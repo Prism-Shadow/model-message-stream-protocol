@@ -16,7 +16,37 @@ import { createHash } from "crypto";
 
 import { CLIENT_CREDENTIALS, environmentCredential } from "./credentials";
 import { ApiKeyRequiredError, InvalidMessageError } from "./errors";
-import { UsageMetadata } from "./types";
+import { ModalityCounts, sumModalityCounts, UsageMetadata } from "./types";
+
+/**
+ * One usage bucket from a vendor's total and the media tokens its details list (MMSP-RFC-0012
+ * §3): each medium in its own key and the rest of the total, the text, in `text`. A total below
+ * the media it should hold left them out, so it is the text alone.
+ *
+ * @param total - The bucket's total as the vendor reports it.
+ * @param media - The image, video and audio tokens of the vendor's breakdown; a missing one is 0.
+ * @returns The bucket split by modality, with no tool calls.
+ */
+export function splitModalityCounts(
+  total: number,
+  media: {
+    image?: number | null;
+    video?: number | null;
+    audio?: number | null;
+  },
+): ModalityCounts {
+  const image = media.image ?? 0;
+  const video = media.video ?? 0;
+  const audio = media.audio ?? 0;
+  const mediaTokens = image + video + audio;
+  return {
+    text: total >= mediaTokens ? total - mediaTokens : total,
+    image,
+    video,
+    audio,
+    tool: 0,
+  };
+}
 
 /**
  * Fix the usage metadata for OpenRouter.
@@ -32,13 +62,15 @@ export function fixOpenrouterUsageMetadata(
   baseUrl: string,
 ): UsageMetadata {
   const fixedUsageMetadata = { ...usageMetadata };
-  if (
-    baseUrl.includes("openrouter.ai") &&
-    fixedUsageMetadata.response_tokens !== null &&
-    fixedUsageMetadata.response_tokens < 0
-  ) {
-    fixedUsageMetadata.response_tokens +=
-      fixedUsageMetadata.thoughts_tokens || 0;
+  // the response's text is what remains of the completion tokens after the reasoning (and any
+  // media), so it falls below zero when the reasoning was left out of them
+  const response = fixedUsageMetadata.response_tokens;
+  if (baseUrl.includes("openrouter.ai") && response && response.text < 0) {
+    fixedUsageMetadata.response_tokens = {
+      ...response,
+      text:
+        response.text + sumModalityCounts(fixedUsageMetadata.thoughts_tokens),
+    };
   }
 
   return fixedUsageMetadata;

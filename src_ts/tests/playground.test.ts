@@ -21,7 +21,7 @@ import {
   testUpstream,
 } from "../src/integration/playground";
 import { listSupportedModels } from "../src/registry";
-import { UniConfig, UniEvent, UniMessage } from "../src/types";
+import { textCounts, UniConfig, UniEvent, UniMessage } from "../src/types";
 
 let mockLastStreamingOptions: {
   message: UniMessage;
@@ -60,9 +60,9 @@ const mockEvents: UniEvent[] = [
     content_items: [],
     usage_metadata: {
       cached_tokens: null,
-      prompt_tokens: 3,
+      prompt_tokens: textCounts(3),
       thoughts_tokens: null,
-      response_tokens: 1,
+      response_tokens: textCounts(1),
     },
     finish_reason: "stop",
     created_at: 0,

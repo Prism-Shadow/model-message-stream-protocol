@@ -30,6 +30,7 @@ from markupsafe import escape
 from mmsp.base_client import LLMClient
 from mmsp.errors import UnsupportedParameterError
 from mmsp.integration.tracer import Tracer
+from mmsp.types import empty_modality_counts, text_counts
 
 
 @pytest.fixture
@@ -300,6 +301,39 @@ def test_a_pcm_clip_plays_at_the_rate_and_channels_its_mime_type_names(temp_cach
         assert (clip.getframerate(), clip.getnchannels(), clip.readframes(4)) == (44100, 2, b"\x00\x01" * 8)
 
 
+def test_a_count_holding_media_lists_its_modalities_and_the_tool_calls_apart(temp_cache_dir):
+    tracer = Tracer(cache_dir=temp_cache_dir)
+    history = [
+        {
+            "role": "assistant",
+            "content_items": [{"type": "text.done", "text": "Here it is."}],
+            "usage_metadata": {
+                "cached_tokens": None,
+                "prompt_tokens": {**text_counts(20), "image": 1120},
+                "thoughts_tokens": text_counts(40),
+                "response_tokens": {**empty_modality_counts(), "text": 130, "image": 1120, "tool": 2},
+            },
+            "finish_reason": "stop",
+        }
+    ]
+    tracer.save_history("fake-model", history, "test/modality_test", {})
+
+    txt_content = (Path(temp_cache_dir) / "test/modality_test.txt").read_text()
+    assert "Prompt Tokens: 1140 (text 20, image 1120)" in txt_content
+    assert "Thoughts Tokens: 40\n" in txt_content
+    assert "Response Tokens: 1250 (text 130, image 1120)" in txt_content
+    assert "Tool Calls: 2" in txt_content
+    # tool calls are not tokens
+    assert "Total Tokens: 2430" in txt_content
+
+    with tracer.create_web_app().test_client() as client:
+        page = client.get("/test/modality_test.json").data.decode()
+    assert '<span title="text 130, image 1,120">Response <b>1,250</b></span>' in page
+    assert "<span>Thoughts <b>40</b></span>" in page
+    assert "<span>Tool calls <b>2</b></span>" in page
+    assert "<span>Total <b>2,430</b></span>" in page
+
+
 def test_web_app_creation(temp_cache_dir):
     """Test web application creation."""
     tracer = Tracer(cache_dir=temp_cache_dir)
@@ -447,7 +481,12 @@ _STOP = {
     "role": "assistant",
     "event_type": "stop",
     "content_items": [],
-    "usage_metadata": {"cached_tokens": 0, "prompt_tokens": 1, "thoughts_tokens": None, "response_tokens": 2},
+    "usage_metadata": {
+        "cached_tokens": text_counts(0),
+        "prompt_tokens": text_counts(1),
+        "thoughts_tokens": None,
+        "response_tokens": text_counts(2),
+    },
     "finish_reason": "stop",
 }
 

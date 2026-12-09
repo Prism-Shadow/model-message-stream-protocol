@@ -32,6 +32,7 @@ import {
   EventContentItem,
   Fidelity,
   FinishReason,
+  textCounts,
   UniConfig,
   UniEvent,
   UniMessage,
@@ -41,9 +42,9 @@ import { assertStreamGrammar } from "./streamGrammar";
 
 const USAGE: UsageMetadata = {
   cached_tokens: null,
-  prompt_tokens: 10,
+  prompt_tokens: textCounts(10),
   thoughts_tokens: null,
-  response_tokens: 5,
+  response_tokens: textCounts(5),
 };
 
 const USER: UniMessage = {
@@ -437,8 +438,8 @@ describe("stream assembly", () => {
       delta(withId("0", { type: "text.delta", text: "a" })),
       stop(
         {
-          cached_tokens: 3,
-          prompt_tokens: 7,
+          cached_tokens: textCounts(3),
+          prompt_tokens: textCounts(7),
           thoughts_tokens: null,
           response_tokens: null,
         },
@@ -449,7 +450,7 @@ describe("stream assembly", () => {
           cached_tokens: null,
           prompt_tokens: null,
           thoughts_tokens: null,
-          response_tokens: 9,
+          response_tokens: textCounts(9),
         },
         "length",
       ),
@@ -457,10 +458,10 @@ describe("stream assembly", () => {
 
     expect(events[events.length - 1]).toMatchObject({
       usage_metadata: {
-        cached_tokens: 3,
-        prompt_tokens: 7,
+        cached_tokens: textCounts(3),
+        prompt_tokens: textCounts(7),
         thoughts_tokens: null,
-        response_tokens: 9,
+        response_tokens: textCounts(9),
       },
       finish_reason: "length",
     });

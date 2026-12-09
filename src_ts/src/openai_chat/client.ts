@@ -19,6 +19,7 @@ import type {
   ChatCompletionMessageParam,
   ChatCompletionCreateParamsStreaming,
 } from "openai/resources/chat/completions";
+import type { CompletionUsage } from "openai/resources/completions";
 import { LLMClient } from "../baseClient";
 import { CLIENT_CREDENTIALS } from "../credentials";
 import { InvalidMessageError, UnsupportedParameterError } from "../errors";
@@ -28,6 +29,7 @@ import {
   Fidelity,
   FinishReason,
   PromptCaching,
+  textCounts,
   ToolChoice,
   UniConfig,
   UniEvent,
@@ -39,6 +41,7 @@ import {
   openaiClientOptions,
   promptCacheKey,
   resolveCredentials,
+  splitModalityCounts,
 } from "../utils";
 import { PLUGINS } from "./plugins";
 
@@ -492,10 +495,16 @@ export class OpenaiChatClient extends LLMClient {
     if (modelOutput.usage) {
       eventType = "stop";
 
-      const cachedTokens =
-        modelOutput.usage.prompt_tokens_details?.cached_tokens ?? null;
-      const reasoningTokens =
-        modelOutput.usage.completion_tokens_details?.reasoning_tokens ?? null;
+      // OpenAI details the audio of either side, OpenRouter also the video of the prompt and the
+      // images of the completion; the details hold no cached media
+      const promptDetails = modelOutput.usage.prompt_tokens_details as
+        | (CompletionUsage.PromptTokensDetails & { video_tokens?: number })
+        | undefined;
+      const completionDetails = modelOutput.usage.completion_tokens_details as
+        | (CompletionUsage.CompletionTokensDetails & { image_tokens?: number })
+        | undefined;
+      const cachedTokens = promptDetails?.cached_tokens ?? null;
+      const reasoningTokens = completionDetails?.reasoning_tokens ?? null;
 
       const promptTokens =
         cachedTokens !== null
@@ -507,10 +516,17 @@ export class OpenaiChatClient extends LLMClient {
           : modelOutput.usage.completion_tokens;
 
       usageMetadata = {
-        cached_tokens: cachedTokens,
-        prompt_tokens: promptTokens,
-        thoughts_tokens: reasoningTokens,
-        response_tokens: responseTokens,
+        cached_tokens: cachedTokens !== null ? textCounts(cachedTokens) : null,
+        prompt_tokens: splitModalityCounts(promptTokens, {
+          video: promptDetails?.video_tokens,
+          audio: promptDetails?.audio_tokens,
+        }),
+        thoughts_tokens:
+          reasoningTokens !== null ? textCounts(reasoningTokens) : null,
+        response_tokens: splitModalityCounts(responseTokens, {
+          image: completionDetails?.image_tokens,
+          audio: completionDetails?.audio_tokens,
+        }),
       };
     }
 

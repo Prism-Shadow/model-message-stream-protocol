@@ -33,6 +33,7 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
 from ..utils import is_debug_enabled, resolve_credentials
 from .plugins import PLUGINS
@@ -320,8 +321,10 @@ class AntMessagesClient(LLMClient):
             if usage:
                 cache_creation_tokens = usage.cache_creation_input_tokens or 0
                 usage_metadata = {
-                    "cached_tokens": usage.cache_read_input_tokens,
-                    "prompt_tokens": usage.input_tokens + cache_creation_tokens,
+                    "cached_tokens": text_counts(usage.cache_read_input_tokens)
+                    if usage.cache_read_input_tokens is not None
+                    else None,
+                    "prompt_tokens": text_counts(usage.input_tokens + cache_creation_tokens),
                     "thoughts_tokens": None,
                     "response_tokens": None,
                 }
@@ -349,11 +352,18 @@ class AntMessagesClient(LLMClient):
 
                 output_details = getattr(usage, "output_tokens_details", None)
                 thinking_tokens = getattr(output_details, "thinking_tokens", None) if output_details else None
+                # a web search is billed per call, a web fetch only by its tokens
+                server_tool_use = getattr(usage, "server_tool_use", None)
                 usage_metadata = {
-                    "cached_tokens": usage.cache_read_input_tokens,
-                    "prompt_tokens": prompt_tokens,
-                    "thoughts_tokens": thinking_tokens,
-                    "response_tokens": usage.output_tokens - (thinking_tokens or 0),
+                    "cached_tokens": text_counts(usage.cache_read_input_tokens)
+                    if usage.cache_read_input_tokens is not None
+                    else None,
+                    "prompt_tokens": text_counts(prompt_tokens) if prompt_tokens is not None else None,
+                    "thoughts_tokens": text_counts(thinking_tokens) if thinking_tokens is not None else None,
+                    "response_tokens": {
+                        **text_counts(usage.output_tokens - (thinking_tokens or 0)),
+                        "tool": (server_tool_use.web_search_requests or 0) if server_tool_use else 0,
+                    },
                 }
 
         elif ant_event_type in [
