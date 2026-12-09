@@ -33,4 +33,4 @@
 
 ## Compatibility
 
-- A consumer that read a bucket as a number reads `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)` for its tokens and `response_tokens.tool` for the billed calls, and adds the usage of several turns with `addModalityCounts` / `add_modality_counts`. Usage stored by 0.5 (a trace, a saved history) keeps its numbers and is not converted. The change ships in MMSP 0.6.0, with no shim for the numeric buckets.
+- A consumer that read a bucket as a number reads `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)` for its tokens and `response_tokens.tool` for the billed calls, and adds the usage of several turns with `addModalityCounts` / `add_modality_counts`. The tracer reads the numeric usage of trace files saved by 0.5 as text tokens until 1.0 ([backward compatibility](2026-12-09-backward-compatibility.md)); clients and the `UsageMetadata` type take the new shape alone. The change ships in MMSP 0.6.0, with no shim for the numeric buckets.

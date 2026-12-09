@@ -33,4 +33,4 @@
 
 ## 兼容性
 
-- 原先把分桶当作数字读取的使用方，改用 `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)` 读取 token 数，用 `response_tokens.tool` 读取计费调用次数，并用 `addModalityCounts` / `add_modality_counts` 累计多轮用量。0.5 存下的用量（Trace、保存的历史）保持数字形态，不做转换。该变更随 MMSP 0.6.0 发布，不为数字分桶提供兼容层。
+- 原先把分桶当作数字读取的使用方，改用 `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)` 读取 token 数，用 `response_tokens.tool` 读取计费调用次数，并用 `addModalityCounts` / `add_modality_counts` 累计多轮用量。在 1.0 之前，tracer 把 0.5 保存的 trace 文件中的数字用量读作文本 token（[向后兼容](2026-12-09-backward-compatibility.zh.md)）；客户端与 `UsageMetadata` 类型只接受新形态。该变更随 MMSP 0.6.0 发布，不为数字分桶提供兼容层。
