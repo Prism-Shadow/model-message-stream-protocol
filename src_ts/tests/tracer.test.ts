@@ -18,7 +18,13 @@ import * as path from "path";
 import { LLMClient } from "../src/baseClient";
 import { UnsupportedParameterError } from "../src/errors";
 import { Tracer } from "../src/integration/tracer";
-import { EventContentItem, UniEvent, UniMessage } from "../src/types";
+import {
+  emptyModalityCounts,
+  EventContentItem,
+  textCounts,
+  UniEvent,
+  UniMessage,
+} from "../src/types";
 import {
   expect,
   describe,
@@ -77,10 +83,10 @@ const STOP: UniEvent = {
   event_type: "stop",
   content_items: [],
   usage_metadata: {
-    cached_tokens: 0,
-    prompt_tokens: 1,
+    cached_tokens: textCounts(0),
+    prompt_tokens: textCounts(1),
     thoughts_tokens: null,
-    response_tokens: 2,
+    response_tokens: textCounts(2),
   },
   finish_reason: "stop",
 };
@@ -440,10 +446,10 @@ describe("Tracer", () => {
         role: "assistant",
         content_items: [{ type: "text.done", text: "Hi!" }],
         usage_metadata: {
-          prompt_tokens: 10,
-          thoughts_tokens: 5,
-          response_tokens: 15,
-          cached_tokens: 2,
+          prompt_tokens: textCounts(10),
+          thoughts_tokens: textCounts(5),
+          response_tokens: textCounts(15),
+          cached_tokens: textCounts(2),
         },
         finish_reason: "stop",
       },
@@ -462,6 +468,56 @@ describe("Tracer", () => {
     expect(txtContent).toContain("Response Tokens: 15");
     expect(txtContent).toContain("Cached Tokens: 2");
     expect(txtContent).toContain("Finish Reason: stop");
+  });
+
+  test("lists the modalities of a count that holds media and the tool calls apart", async () => {
+    const tracer = new Tracer(tempCacheDir);
+    const history: UniMessage[] = [
+      {
+        role: "assistant",
+        content_items: [{ type: "text.done", text: "Here it is." }],
+        usage_metadata: {
+          cached_tokens: null,
+          prompt_tokens: { ...textCounts(20), image: 1120 },
+          thoughts_tokens: textCounts(40),
+          response_tokens: {
+            ...emptyModalityCounts(),
+            text: 130,
+            image: 1120,
+            tool: 2,
+          },
+        },
+        finish_reason: "stop",
+      },
+    ];
+
+    tracer.saveHistory("fake-model", history, "test/modality_test", {});
+
+    const txtContent = fs.readFileSync(
+      path.join(tempCacheDir, "test/modality_test.txt"),
+      "utf-8",
+    );
+    expect(txtContent).toContain("Prompt Tokens: 1140 (text 20, image 1120)");
+    expect(txtContent).toContain("Thoughts Tokens: 40\n");
+    expect(txtContent).toContain(
+      "Response Tokens: 1250 (text 130, image 1120)",
+    );
+    expect(txtContent).toContain("Tool Calls: 2");
+    // tool calls are not tokens
+    expect(txtContent).toContain("Total Tokens: 2430");
+
+    const supertest = await import("supertest");
+    const page = (
+      await supertest
+        .default(tracer.createWebApp())
+        .get("/test/modality_test.json")
+    ).text;
+    expect(page).toContain(
+      '<span title="text 130, image 1,120">Response <b>1,250</b></span>',
+    );
+    expect(page).toContain("<span>Thoughts <b>40</b></span>");
+    expect(page).toContain("<span>Tool calls <b>2</b></span>");
+    expect(page).toContain("<span>Total <b>2,430</b></span>");
   });
 
   test("should pre-render system and tools in config", () => {

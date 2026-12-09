@@ -28,6 +28,7 @@ from mmsp.abort_signal import AbortSignal
 from mmsp.integration import playground
 from mmsp.integration.playground import create_chat_app
 from mmsp.integration.server import SERVER_TEMPLATE, load_server_config
+from mmsp.types import text_counts
 
 
 # The rows build real upstream clients, whose constructors reach no network, and the server listens
@@ -834,7 +835,12 @@ def _event(event_type: str, items: list[dict[str, Any]], usage: dict[str, Any] |
     }
 
 
-_USAGE = {"cached_tokens": None, "prompt_tokens": 3, "thoughts_tokens": None, "response_tokens": 1}
+_USAGE = {
+    "cached_tokens": None,
+    "prompt_tokens": text_counts(3),
+    "thoughts_tokens": None,
+    "response_tokens": text_counts(1),
+}
 _ANSWER = [_event("delta", [{"type": "text.delta", "text": "1 2 3"}]), _event("stop", [], _USAGE)]
 
 

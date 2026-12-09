@@ -30,6 +30,7 @@ import {
   FinishReason,
   PromptCaching,
   ThinkingLevel,
+  textCounts,
   ToolChoice,
   UniConfig,
   UniEvent,
@@ -408,8 +409,11 @@ export class AntMessagesClient extends LLMClient {
       if (usage) {
         const cacheCreationTokens = usage.cache_creation_input_tokens || 0;
         usageMetadata = {
-          cached_tokens: usage.cache_read_input_tokens,
-          prompt_tokens: usage.input_tokens + cacheCreationTokens,
+          cached_tokens:
+            usage.cache_read_input_tokens != null
+              ? textCounts(usage.cache_read_input_tokens)
+              : null,
+          prompt_tokens: textCounts(usage.input_tokens + cacheCreationTokens),
           thoughts_tokens: null,
           response_tokens: null,
         };
@@ -438,11 +442,20 @@ export class AntMessagesClient extends LLMClient {
         const thinkingTokens =
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           (usage as any).output_tokens_details?.thinking_tokens ?? null;
+        // a web search is billed per call, a web fetch only by its tokens
         usageMetadata = {
-          cached_tokens: usage.cache_read_input_tokens ?? null,
-          prompt_tokens: promptTokens,
-          thoughts_tokens: thinkingTokens,
-          response_tokens: usage.output_tokens - (thinkingTokens || 0),
+          cached_tokens:
+            usage.cache_read_input_tokens != null
+              ? textCounts(usage.cache_read_input_tokens)
+              : null,
+          prompt_tokens:
+            promptTokens !== null ? textCounts(promptTokens) : null,
+          thoughts_tokens:
+            thinkingTokens !== null ? textCounts(thinkingTokens) : null,
+          response_tokens: {
+            ...textCounts(usage.output_tokens - (thinkingTokens || 0)),
+            tool: usage.server_tool_use?.web_search_requests ?? 0,
+          },
         };
       }
     } else if (

@@ -35,10 +35,23 @@ from mmsp.errors import (
     UnsupportedParameterError,
 )
 from mmsp.legacy import normalize_legacy_messages
-from mmsp.types import EventContentItem, FinishReason, UniConfig, UniEvent, UniMessage, UsageMetadata
+from mmsp.types import (
+    EventContentItem,
+    FinishReason,
+    UniConfig,
+    UniEvent,
+    UniMessage,
+    UsageMetadata,
+    text_counts,
+)
 
 
-USAGE: UsageMetadata = {"cached_tokens": None, "prompt_tokens": 10, "thoughts_tokens": None, "response_tokens": 5}
+USAGE: UsageMetadata = {
+    "cached_tokens": None,
+    "prompt_tokens": text_counts(10),
+    "thoughts_tokens": None,
+    "response_tokens": text_counts(5),
+}
 
 USER: UniMessage = {"role": "user", "content_items": [{"type": "text.done", "text": "hi"}]}
 
@@ -339,18 +352,32 @@ async def test_usage_pieces_merge_field_by_field():
     events = await collect(
         [
             delta(with_id("0", {"type": "text.delta", "text": "a"})),
-            stop({"cached_tokens": 3, "prompt_tokens": 7, "thoughts_tokens": None, "response_tokens": None}, None),
             stop(
-                {"cached_tokens": None, "prompt_tokens": None, "thoughts_tokens": None, "response_tokens": 9}, "length"
+                {
+                    "cached_tokens": text_counts(3),
+                    "prompt_tokens": text_counts(7),
+                    "thoughts_tokens": None,
+                    "response_tokens": None,
+                },
+                None,
+            ),
+            stop(
+                {
+                    "cached_tokens": None,
+                    "prompt_tokens": None,
+                    "thoughts_tokens": None,
+                    "response_tokens": text_counts(9),
+                },
+                "length",
             ),
         ]
     )
 
     assert events[-1]["usage_metadata"] == {
-        "cached_tokens": 3,
-        "prompt_tokens": 7,
+        "cached_tokens": text_counts(3),
+        "prompt_tokens": text_counts(7),
         "thoughts_tokens": None,
-        "response_tokens": 9,
+        "response_tokens": text_counts(9),
     }
     assert events[-1]["finish_reason"] == "length"
 

@@ -21,7 +21,7 @@ from openai import AsyncOpenAI, omit
 from ..base_client import LLMClient
 from ..errors import InvalidMessageError, UnsupportedContentError, UnsupportedParameterError
 from ..plugin import enabled_plugins
-from ..types import UniConfig, UniEvent, UniMessage
+from ..types import UniConfig, UniEvent, UniMessage, empty_modality_counts, text_counts
 from ..utils import openai_client_options, resolve_credentials
 from .plugins import PLUGINS
 
@@ -169,7 +169,8 @@ class OpenaiSpeechClient(LLMClient):
                     yield self.transform_model_output_to_uni_event((message_index, content_type, pending))
             # The endpoint reports no usage, so each response is counted here: the input's UTF-8 bytes, as Fish
             # Audio bills them, and no output, which a plugin counts for a model billed by its audio from the
-            # audio the response returned (MMSP-RFC-0012 §6)
+            # audio the response returned (MMSP-RFC-0012 §6); the bytes are text input and the counted output is
+            # audio
             usage = {
                 "content_type": content_type,
                 "audio_bytes": audio_bytes,
@@ -187,9 +188,9 @@ class OpenaiSpeechClient(LLMClient):
             "content_items": [],
             "usage_metadata": {
                 "cached_tokens": None,
-                "prompt_tokens": prompt_tokens,
+                "prompt_tokens": text_counts(prompt_tokens),
                 "thoughts_tokens": None,
-                "response_tokens": response_tokens,
+                "response_tokens": {**empty_modality_counts(), "audio": response_tokens},
             },
             "finish_reason": "stop",
         }

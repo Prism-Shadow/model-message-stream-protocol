@@ -34,7 +34,14 @@ import {
   UnsupportedOperationError,
   UnsupportedParameterError,
 } from "../src";
-import { ContentItem, UniConfig, UniEvent, UniMessage } from "../src/types";
+import {
+  ContentItem,
+  emptyModalityCounts,
+  textCounts,
+  UniConfig,
+  UniEvent,
+  UniMessage,
+} from "../src/types";
 import { assertStreamGrammar } from "./streamGrammar";
 
 const PNG = Buffer.concat([
@@ -445,9 +452,9 @@ describe("media clients", () => {
     // OpenAI's input and output tokens, summed over the requests
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 36,
+      prompt_tokens: textCounts(36),
       thoughts_tokens: null,
-      response_tokens: 392,
+      response_tokens: { ...emptyModalityCounts(), image: 392 },
     });
     expect(events[events.length - 1].finish_reason).toBe("stop");
   });
@@ -468,7 +475,10 @@ describe("media clients", () => {
       ]),
     ).toEqual([[JPEG, "image/jpeg"]]);
     const usage = events[events.length - 1].usage_metadata!;
-    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([15, 4096]);
+    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([
+      textCounts(15),
+      { ...emptyModalityCounts(), image: 4096 },
+    ]);
   });
 
   test("a linked image is downloaded without any credential and typed by its bytes", async () => {
@@ -506,7 +516,10 @@ describe("media clients", () => {
     ).toEqual([[JPEG, "image/jpeg"]]);
     // TokenDance reports its output tokens alone
     const usage = events[events.length - 1].usage_metadata!;
-    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([null, 16384]);
+    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([
+      null,
+      { ...emptyModalityCounts(), image: 16384 },
+    ]);
   });
 
   test("a link that cannot be downloaded raises with its status", async () => {
@@ -577,9 +590,9 @@ describe("media clients", () => {
     // 15 + 18 UTF-8 bytes, as Fish Audio bills them
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 33,
+      prompt_tokens: textCounts(33),
       thoughts_tokens: null,
-      response_tokens: 0,
+      response_tokens: emptyModalityCounts(),
     });
   });
 
@@ -700,9 +713,9 @@ describe("media clients", () => {
     // which counts 2; the input is still counted in UTF-8 bytes, 2 + 6
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 8,
+      prompt_tokens: textCounts(8),
       thoughts_tokens: null,
-      response_tokens: 4,
+      response_tokens: { ...emptyModalityCounts(), audio: 4 },
     });
   });
 
@@ -909,9 +922,9 @@ describe("media clients", () => {
     ]);
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 16,
+      prompt_tokens: { ...emptyModalityCounts(), audio: 16 },
       thoughts_tokens: null,
-      response_tokens: 0,
+      response_tokens: emptyModalityCounts(),
     });
   });
 
@@ -1059,9 +1072,9 @@ describe("media clients", () => {
     // 13 characters, then 4 Han characters and 2 others, then 4 Han characters and a space
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 13 + 10 + 9,
+      prompt_tokens: textCounts(13 + 10 + 9),
       thoughts_tokens: null,
-      response_tokens: 0,
+      response_tokens: emptyModalityCounts(),
     });
     expect(events[events.length - 1].finish_reason).toBe("stop");
   });
@@ -1146,9 +1159,9 @@ describe("media clients", () => {
     // 5,720 ms is billed as 6 seconds, for each request
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 12,
+      prompt_tokens: { ...emptyModalityCounts(), audio: 12 },
       thoughts_tokens: null,
-      response_tokens: 0,
+      response_tokens: emptyModalityCounts(),
     });
     expect(events[events.length - 1].finish_reason).toBe("stop");
   });

@@ -19,7 +19,7 @@ import {
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
-import { UniConfig, UniEvent, UniMessage } from "../types";
+import { emptyModalityCounts, UniConfig, UniEvent, UniMessage } from "../types";
 import { openaiClientOptions, resolveCredentials } from "../utils";
 
 /** What a transcription endpoint answers, as far as the client reads it. */
@@ -265,9 +265,12 @@ export class OpenaiTranscriptionClient extends LLMClient {
       content_items: [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: promptTokens,
+        prompt_tokens:
+          promptTokens === null
+            ? null
+            : { ...emptyModalityCounts(), audio: promptTokens },
         thoughts_tokens: null,
-        response_tokens: 0,
+        response_tokens: emptyModalityCounts(),
       },
       finish_reason: "stop",
     };

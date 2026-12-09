@@ -25,6 +25,7 @@ import openai
 import pytest
 
 from mmsp import AutoLLMClient, PromptCaching, ThinkingLevel, UnsupportedParameterError
+from mmsp.types import text_counts
 from mmsp.utils import prompt_cache_key
 
 
@@ -466,10 +467,11 @@ async def test_gemini_omni_sends_the_newest_message_at_the_video_defaults_and_st
         {"type": "inline_data.done", "data": OMNI_VIDEO, "mime_type": "video/mp4"},
     ]
     assert events[-1]["usage_metadata"] == {
-        "cached_tokens": 0,
-        "prompt_tokens": 33,
-        "thoughts_tokens": 586,
-        "response_tokens": 57920,
+        "cached_tokens": text_counts(0),
+        "prompt_tokens": text_counts(33),
+        "thoughts_tokens": text_counts(586),
+        # the video is the response; the output holds no text
+        "response_tokens": {**text_counts(0), "video": 57920},
     }
     assert events[-1]["finish_reason"] == "stop"
 

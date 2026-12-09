@@ -35,6 +35,7 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
 from ..utils import is_debug_enabled, resolve_credentials
 
@@ -427,8 +428,10 @@ class AnthropicOfficialClient(LLMClient):
             if usage:
                 cache_creation_tokens = usage.cache_creation_input_tokens or 0
                 usage_metadata = {
-                    "cached_tokens": usage.cache_read_input_tokens,
-                    "prompt_tokens": usage.input_tokens + cache_creation_tokens,
+                    "cached_tokens": text_counts(usage.cache_read_input_tokens)
+                    if usage.cache_read_input_tokens is not None
+                    else None,
+                    "prompt_tokens": text_counts(usage.input_tokens + cache_creation_tokens),
                     "thoughts_tokens": None,
                     "response_tokens": None,
                 }
@@ -446,12 +449,18 @@ class AnthropicOfficialClient(LLMClient):
                 finish_reason = stop_reason_mapping.get(stop_reason, "unknown")
 
             if getattr(model_output, "usage", None):
-                # message_delta reports the output tokens; the input side came with message_start
+                # message_delta reports the output tokens, thinking included, and the server tool calls of the
+                # turn; the input side came with message_start. A web search is billed per call, a web fetch only
+                # by its tokens
+                server_tool_use = getattr(model_output.usage, "server_tool_use", None)
                 usage_metadata = {
                     "cached_tokens": None,
                     "prompt_tokens": None,
                     "thoughts_tokens": None,
-                    "response_tokens": model_output.usage.output_tokens,
+                    "response_tokens": {
+                        **text_counts(model_output.usage.output_tokens),
+                        "tool": (server_tool_use.web_search_requests or 0) if server_tool_use else 0,
+                    },
                 }
 
         elif claude_event_type in [

@@ -22,7 +22,13 @@ import {
   UnsupportedOperationError,
   UnsupportedParameterError,
 } from "../errors";
-import { UniConfig, UniEvent, UniMessage } from "../types";
+import {
+  emptyModalityCounts,
+  textCounts,
+  UniConfig,
+  UniEvent,
+  UniMessage,
+} from "../types";
 import { openaiClientOptions, resolveCredentials } from "../utils";
 
 /** The request's fields besides the text. */
@@ -267,9 +273,9 @@ export class DeepSeekSpeechClient extends LLMClient {
       content_items: [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: promptTokens,
+        prompt_tokens: textCounts(promptTokens),
         thoughts_tokens: null,
-        response_tokens: 0,
+        response_tokens: emptyModalityCounts(),
       },
       finish_reason: "stop",
     };

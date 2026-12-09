@@ -25,7 +25,7 @@ from ..errors import (
     UnsupportedOperationError,
     UnsupportedParameterError,
 )
-from ..types import UniConfig, UniEvent, UniMessage
+from ..types import UniConfig, UniEvent, UniMessage, empty_modality_counts
 from ..utils import openai_client_options, resolve_credentials
 
 
@@ -142,17 +142,17 @@ class DeepSeekWebtoolClient(LLMClient):
                 billable += 1
             yield self.transform_model_output_to_uni_event((text, answer))
 
-        # DeepSeek bills a request, not tokens: each billed request counts as 1,000 prompt tokens
-        # (MMSP-RFC-0003 §3.2), so the price per million tokens is the price of 1,000 billed requests
+        # DeepSeek bills a request, not tokens: each billed request counts as one response_tokens.tool
+        # call (MMSP-RFC-0003 §3.2), priced per call
         yield {
             "role": "assistant",
             "event_type": "stop",
             "content_items": [],
             "usage_metadata": {
                 "cached_tokens": None,
-                "prompt_tokens": billable * 1000,
+                "prompt_tokens": None,
                 "thoughts_tokens": None,
-                "response_tokens": None,
+                "response_tokens": {**empty_modality_counts(), "tool": billable},
             },
             "finish_reason": "stop",
         }
