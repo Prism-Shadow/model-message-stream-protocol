@@ -11,8 +11,8 @@
 // Marks point into the page's MarkSprite.
 import VendorMark from "./VendorMark.astro";
 import { STRINGS, localePath, type Locale } from "../shared/i18n";
-import { catalogRows, formatContext, formatPrice, kitEntry, kitProvider } from "../shared/catalog";
-import { modalityCode, type KitProvider } from "../shared/kit";
+import { catalogRows, formatContext, formatPrice, kitEntry, kitPricing, kitProvider } from "../shared/catalog";
+import { formatPriceList, modalityCode, pricedByModality, shownPrice, type KitPricing, type KitProvider } from "../shared/kit";
 import { LATENCY_UNIT, PRICE_UNITS, isProbed, metricCells } from "../shared/catalog-status";
 import { withCurrentKeys } from "../shared/status";
 import { statusAtBuild } from "../shared/status-build";
@@ -75,7 +75,6 @@ const sortRight = "flex w-full flex-row-reverse";
 const cellWords = Object.entries({
   "l-cached": columns.cached,
   "l-input": columns.input,
-  "l-thoughts": columns.thoughts,
   "l-output": columns.output,
   "l-latency": columns.latency,
   "l-throughput": columns.throughput,
@@ -85,6 +84,15 @@ const cellWords = Object.entries({
 })
   .map(([name, value]) => `--${name}:${JSON.stringify(value)}`)
   .join(";");
+// each price column shows its set's text price; a set priced by modality also carries every price,
+// in USD and CNY, for its tooltip, the dialog and the kit (data-m), and one without a text price tags
+// the figure it shows with its modality
+const PRICE_CELLS = [
+  ["cached", "cached_tokens"],
+  ["input", "prompt_tokens"],
+  ["output", "response_tokens"],
+] as const;
+const priceSeparator = locale === "zh" ? "、" : ", ";
 const icon = "h-3.5 w-3.5";
 const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" } as const;
 ---
@@ -93,7 +101,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
   class:list={["catalog", className]}
   data-catalog
   data-currency={currency}
-  data-words={JSON.stringify({ ...s.status, ...s.kit, models: s.models, perMillion: s.perMillion, modality: s.modality, columns })}
+  data-words={JSON.stringify({ ...s.status, ...s.kit, models: s.models, perMillion: s.perMillion, modality: s.modality, columns, price: s.price, priceTag: s.priceTag })}
   data-status-page={statusPage}
   data-run-id={latest?.run_id}
   data-site={import.meta.env.SITE}
@@ -152,11 +160,11 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       <col class="w-40" />
       <col class="w-28" />
       <col class="w-16" />
-      {/* a price is up to seven characters, 0.00286; "Thinking" is the widest of their names */}
+      {/* a price is up to seven characters, 0.00286; the output, where most sets without a text price
+          are, has room for the tag before its figure */}
       <col class="w-20" />
       <col class="w-20" />
       <col class="w-24" />
-      <col class="w-20" />
       <col class="w-24" />
       {/* "Throughput" and its unit, tok/s, are the widest header */}
       <col class="w-30" />
@@ -174,7 +182,6 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
               ["context", columns.context, "right", null],
               ["cached", columns.cached, "right", "price"],
               ["input", columns.input, "right", "price"],
-              ["thoughts", columns.thoughts, "right", "price"],
               ["output", columns.output, "right", "price"],
               ["latency", columns.latency, "right", "latency"],
               ["throughput", columns.throughput, "right", "throughput"],
@@ -215,14 +222,8 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     <tbody data-catalog-body>
       {
         rows.map((row, index) => {
-          const usd = row.pricing;
-          const cny = row.pricing_cny;
-          const prices = [
-            ["cached", usd.cached_tokens, cny.cached_tokens],
-            ["input", usd.prompt_tokens, cny.prompt_tokens],
-            ["thoughts", usd.thoughts_tokens, cny.thoughts_tokens],
-            ["output", usd.response_tokens, cny.response_tokens],
-          ] as const;
+          const usd: KitPricing = kitPricing(row.pricing);
+          const cny: KitPricing = kitPricing(row.pricing_cny);
           const target = targets[index];
           const probe = isProbed(target) ? target : undefined;
           const cells = metricCells(target, s.status, statusPage, row.key);
@@ -277,11 +278,24 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
               <td data-cell="context" class="mono text-right text-[13px] tabular-nums" title={row.context_window?.toLocaleString("en-US")}>
                 {row.context_window ? formatContext(row.context_window) : <span class="text-gray-300 dark:text-gray-600">—</span>}
               </td>
-              {prices.map(([cell, inUsd, inCny]) => (
-                <td data-cell={cell} data-price data-usd={formatPrice(inUsd)} data-cny={formatPrice(inCny)}>
-                  {formatPrice(currency === "CNY" ? inCny : inUsd)}
-                </td>
-              ))}
+              {PRICE_CELLS.map(([cell, set]) => {
+                const [modality, inUsd] = shownPrice(usd[set]);
+                const inCny = cny[set][modality]!;
+                const full = pricedByModality(usd[set]);
+                const both = Object.fromEntries(Object.entries(usd[set]).map(([m, value]) => [m, [value, cny[set][m as keyof KitPricing[typeof set]]]]));
+                return (
+                  <td
+                    data-cell={cell}
+                    data-price
+                    data-usd={formatPrice(inUsd)}
+                    data-cny={formatPrice(inCny)}
+                    data-m={full ? JSON.stringify(both) : undefined}
+                    title={full ? formatPriceList(currency === "CNY" ? cny[set] : usd[set], s.price, priceSeparator) : undefined}
+                  >
+                    {modality !== "text" && <span class="catalog-tag">{s.priceTag[modality]}</span>}{formatPrice(currency === "CNY" ? inCny : inUsd)}
+                  </td>
+                );
+              })}
               <td data-cell="latency" class={metric} set:html={cells.latency} />
               <td data-cell="throughput" class={metric} set:html={cells.throughput} />
               <td data-cell="kit" class="text-right">
@@ -438,6 +452,24 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     font-size: 13px;
     font-variant-numeric: tabular-nums;
     text-align: right;
+    white-space: nowrap;
+  }
+  /* a set priced by modality: its tooltip lists every price */
+  .catalog-table td[data-m] {
+    cursor: help;
+  }
+  /* the modality of a figure that is not a text price, small and quiet before it; on a desktop it
+     hangs into the cell's left padding (the negative margin keeps it out of the width the figure is
+     right-aligned in), so the figure stays in line with the column's other figures */
+  .catalog-tag {
+    margin-left: -1.5rem;
+    margin-right: 0.25rem;
+    font-family: ui-sans-serif, system-ui, sans-serif;
+    font-size: 10.5px;
+    color: var(--color-gray-400);
+  }
+  .dark .catalog-tag {
+    color: var(--color-gray-500);
   }
   .modality {
     display: inline-flex;
@@ -513,11 +545,11 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       /* the first column is the mark and its gap, so the lines under the model id start where it
          does; the last price runs on under the buttons; an entry the probe has not reached has no
          fourth line */
-      grid-template-columns: 1.5rem auto auto auto minmax(0, 1fr) 4.25rem;
+      grid-template-columns: 1.5rem auto auto minmax(0, 1fr) 4.25rem;
       grid-template-areas:
-        "model model model model model kit"
-        ". provider context modalities modalities modalities"
-        ". cached input thoughts output output";
+        "model model model model kit"
+        ". provider context modalities modalities"
+        ". cached input output output";
       row-gap: 0.25rem;
       padding: 0.625rem 0;
     }
@@ -525,10 +557,10 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
        column above it */
     .catalog-table tr[data-row][data-status] {
       grid-template-areas:
-        "model model model model model kit"
-        ". provider context modalities modalities modalities"
-        ". cached input thoughts output output"
-        ". latency throughput throughput throughput throughput";
+        "model model model model kit"
+        ". provider context modalities modalities"
+        ". cached input output output"
+        ". latency throughput throughput throughput";
     }
     .catalog-table tr[data-row]:not([data-status]) td[data-cell="latency"],
     .catalog-table tr[data-row]:not([data-status]) td[data-cell="throughput"] {
@@ -578,10 +610,6 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       grid-area: input;
       padding-right: 0.5rem;
     }
-    .catalog-table td[data-cell="thoughts"] {
-      grid-area: thoughts;
-      padding-right: 0.5rem;
-    }
     .catalog-table td[data-cell="output"] {
       grid-area: output;
     }
@@ -593,7 +621,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       grid-area: throughput;
     }
     /* each figure after its column's name and unit, the unit small as in the desktop's headers; a line
-       too narrow for its four prices puts a value under its name rather than past the row */
+       too narrow for its three prices puts a value under its name rather than past the row */
     .catalog-table td[data-price],
     .catalog-table td[data-cell="latency"],
     .catalog-table td[data-cell="throughput"] {
@@ -630,11 +658,11 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     .catalog-table td[data-cell="cached"] {
       --label: var(--l-cached);
     }
+    .catalog-tag {
+      margin-left: 0;
+    }
     .catalog-table td[data-cell="input"] {
       --label: var(--l-input);
-    }
-    .catalog-table td[data-cell="thoughts"] {
-      --label: var(--l-thoughts);
     }
     .catalog-table td[data-cell="output"] {
       --label: var(--l-output);
@@ -649,26 +677,6 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     .catalog-table td[data-cell="throughput"] {
       --label: var(--l-throughput);
       --unit: var(--u-throughput);
-    }
-  }
-
-  /* on a phone each price puts its figure under its name and unit, so the four fit one line */
-  @media (max-width: 639.98px) {
-    .catalog-table td[data-price] {
-      flex-direction: column;
-      align-items: flex-start;
-    }
-    .catalog-table td[data-price]::before {
-      content: var(--label) " " var(--unit);
-      margin-right: 0;
-    }
-    .catalog-table td[data-price]::after {
-      content: none;
-    }
-    .catalog-table td[data-cell="cached"],
-    .catalog-table td[data-cell="input"],
-    .catalog-table td[data-cell="thoughts"] {
-      padding-right: 0.75rem;
     }
   }
 
@@ -805,10 +813,11 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
 <script>
   import { PRICE_UNITS, isProbed, metricCells, type MetricWords } from "../shared/catalog-status";
   import { loadLatest, statusQuery, withCurrentKeys, type Status } from "../shared/status";
-  import { catalogKit, modalitiesOf, type CatalogKit, type Kind, type KitEntry, type KitProvider } from "../shared/kit";
+  import { catalogKit, formatPriceList, modalitiesOf, type CatalogKit, type Kind, type KitEntry, type KitPricing, type KitProvider } from "../shared/kit";
   import { modelPage } from "../shared/pages";
   import type { Locale } from "../shared/i18n";
-  import type { Modality } from "../../../src_ts/src/registry.ts";
+  import type { Modality, ModalityPrices } from "../../../src_ts/src/registry.ts";
+  import type { UsageModality } from "../../../src_ts/src/types.ts";
 
   type Tab = keyof CatalogKit["run"];
   type Words = MetricWords & {
@@ -819,6 +828,8 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     perMillion: string;
     modality: Record<Modality, string>;
     columns: Record<string, string>;
+    price: Record<UsageModality, string>;
+    priceTag: Record<UsageModality, string>;
   };
 
   const stored = (key: string) => {
@@ -884,11 +895,20 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       link.setAttribute("aria-label", link.title);
       row.querySelector(".catalog-kit")!.before(link);
     }
-    // a row's four prices in USD, as its cells carry them
-    const pricesOf = (row: HTMLTableRowElement) => {
-      const usd = (cell: string) => Number(row.querySelector<HTMLElement>(`[data-cell="${cell}"]`)!.dataset.usd);
-      return { cached_tokens: usd("cached"), prompt_tokens: usd("input"), thoughts_tokens: usd("thoughts"), response_tokens: usd("output") };
+    // a price cell's set in one currency: every price where the set is priced by modality (data-m
+    // holds each as [USD, CNY]), else the text price it shows
+    const setOf = (cell: HTMLElement, currency: "USD" | "CNY"): ModalityPrices => {
+      if (!cell.dataset.m) return { text: Number(currency === "CNY" ? cell.dataset.cny : cell.dataset.usd) };
+      const both = JSON.parse(cell.dataset.m) as Record<string, [number, number]>;
+      return Object.fromEntries(Object.entries(both).map(([m, [usd, cny]]) => [m, currency === "CNY" ? cny : usd]));
     };
+    const cellOf = (row: HTMLTableRowElement, cell: string) => row.querySelector<HTMLElement>(`[data-cell="${cell}"]`)!;
+    // a row's three price sets in USD, as its cells carry them
+    const pricesOf = (row: HTMLTableRowElement): KitPricing => ({
+      cached_tokens: setOf(cellOf(row, "cached"), "USD"),
+      prompt_tokens: setOf(cellOf(row, "input"), "USD"),
+      response_tokens: setOf(cellOf(row, "output"), "USD"),
+    });
     const entryOf = (row: HTMLTableRowElement, model: string, url: string): KitEntry => {
       const data = row.dataset;
       const number = (value: string | undefined) => (value === undefined ? undefined : Number(value));
@@ -940,8 +960,15 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       }
       slot("modalities").replaceChildren(...clones(row.querySelector('[data-cell="modalities"] > span')));
       slot("context").textContent = row.querySelector('[data-cell="context"]')!.textContent!.trim();
-      const prices = [...row.querySelectorAll<HTMLElement>("[data-price]")];
-      slot("prices").textContent = `${prices.map((cell) => `${words.columns[cell.dataset.cell!]} ${cell.textContent}`).join(" · ")} ${segmented.dataset.value} ${words.perMillion}`;
+      // each set's figure, or every price of a set priced by modality
+      const currency = segmented.dataset.value as "USD" | "CNY";
+      const separator = locale === "zh" ? "、" : ", ";
+      const prices = [...row.querySelectorAll<HTMLElement>("[data-price]")].map((cell) =>
+        cell.dataset.m
+          ? `${words.columns[cell.dataset.cell!]} ${formatPriceList(setOf(cell, currency), words.price, separator)}`
+          : `${words.columns[cell.dataset.cell!]} ${cell.textContent}`,
+      );
+      slot("prices").textContent = `${prices.join(" · ")} ${currency} ${words.perMillion}`;
       // a probed entry's latency and throughput, each after its column's name as the context is,
       // with their units, since the dialog has no headers to carry them
       const status = row.dataset.status as Status | undefined;
@@ -1043,11 +1070,11 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     let sortKey: string | null = null;
     let direction = 0;
     const PROBED: Record<string, string> = { latency: "ttft", throughput: "tps" };
-    const PRICED: Record<string, keyof KitEntry["pricing"]> = { cached: "cached_tokens", input: "prompt_tokens", thoughts: "thoughts_tokens", output: "response_tokens" };
-    const priced = new Map(rows.map((row) => [row, pricesOf(row)]));
+    // a price column sorts by the figure it shows, a tagged one included
+    const PRICED = new Set(["cached", "input", "output"]);
     const value = (row: HTMLTableRowElement, key: string): number | string | undefined => {
       if (key === "model" || key === "provider") return row.dataset[key];
-      if (key in PRICED) return priced.get(row)![PRICED[key]];
+      if (PRICED.has(key)) return Number(cellOf(row, key).dataset.usd);
       const raw = row.dataset[PROBED[key] ?? key];
       return raw === undefined || raw === "" ? undefined : Number(raw);
     };
@@ -1097,7 +1124,11 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
         unit.textContent = PRICE_UNITS[currency];
         unit.title = `${currency} ${words.perMillion}`;
       }
-      for (const cell of prices) cell.textContent = (currency === "CNY" ? cell.dataset.cny : cell.dataset.usd)!;
+      // the figure is the cell's last node, after a modality tag where it has one
+      for (const cell of prices) {
+        cell.lastChild!.textContent = (currency === "CNY" ? cell.dataset.cny : cell.dataset.usd)!;
+        if (cell.dataset.m) cell.title = formatPriceList(setOf(cell, currency), words.price, locale === "zh" ? "、" : ", ");
+      }
       table.style.setProperty("--u-price", JSON.stringify(PRICE_UNITS[currency]));
     };
     for (const button of segmented.querySelectorAll<HTMLButtonElement>("button")) {

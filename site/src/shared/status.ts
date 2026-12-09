@@ -25,11 +25,14 @@ const SVG = "http://www.w3.org/2000/svg";
 
 export type Status = "up" | "degraded" | "down" | "nokey";
 
+// a bucket split by modality (MMSP's ModalityCounts); a file written before 2026-12-09 holds one number
+type UsageBucket = Record<"text" | "image" | "video" | "audio" | "tool", number> | number;
+
 export interface Usage {
-  cached_tokens: number;
-  prompt_tokens: number;
-  thoughts_tokens: number;
-  response_tokens: number;
+  cached_tokens: UsageBucket;
+  prompt_tokens: UsageBucket;
+  thoughts_tokens: UsageBucket;
+  response_tokens: UsageBucket;
 }
 
 export interface TargetLatest {
