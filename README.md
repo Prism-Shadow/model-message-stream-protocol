@@ -56,8 +56,8 @@ These are the model families we focus on supporting. The [Model Index](https://m
 | GPT-5.3-6.2       | Official, OpenRouter, OpenCode Go                                        | `gpt-6.2-sol`        | Text, Image, Audio | Text, Image, Embedding       |
 | DeepSeek V3.2/V4  | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go, Penguin Go, vLLM | `deepseek-flash` | Text, Image      | Text                           |
 | Kimi-K2.5-K3.1    | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `kimi-k3.1-pro`      | Text, Image      | Text                           |
-| GLM-4.5-5.3       | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `glm-5.3`            | Text, Image      | Text                           |
-| MiniMax-M2.5-M3.1 | Official, OpenRouter, TokenDance, OpenCode Go                            | `MiniMax-M3.1-Flash` | Text, Image      | Text                           |
+| GLM-4.5-5.4       | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `glm-5.4`            | Text, Image      | Text                           |
+| MiniMax-M2.5-M4   | Official, OpenRouter, TokenDance, OpenCode Go                            | `MiniMax-M4`         | Text, Image      | Text                           |
 | Qwen3-4           | DashScope, Qwen Token Plan, OpenRouter, SiliconFlow, TokenDance, OpenCode Go, vLLM | `qwen4-max` | Text, Image     | Text, Embedding                |
 | Grok 4.3-4.7      | OpenRouter, OpenCode Go                                                  | `x-ai/grok-4.7`      | Text, Image      | Text                           |
 | Hy3/Hy4           | OpenRouter, SiliconFlow, TokenDance, OpenCode Go                         | `hy4`                | Text, Image      | Text                           |

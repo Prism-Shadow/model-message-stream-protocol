@@ -196,6 +196,10 @@ IMAGE_DETAIL_CASES = [
     ImageDetailCase("OpenaiChatClient", "gpt-5.5", "openai-chat", "chat", False),
     ImageDetailCase("MoonshotOfficialClient", "kimi-k3", None, "chat", False),
     ImageDetailCase("ZAIOfficialClient", "glm-5.3-flash", None, "chat", False),
+    # GLM-5.4 reads images as GLM-5.3-Flash does, on Z.AI and on a gateway alike; GLM-5.3 reads none.
+    ImageDetailCase("ZAIOfficialClient", "glm-5.4", None, "chat", False),
+    ImageDetailCase("ZAIOfficialClient", "z-ai/glm-5.4", "zai-official", "chat", False),
+    ImageDetailCase("ZAIOfficialClient", "glm-5.3", None, "chat", False, refuses_images=True),
     # The DeepSeek client forwards images to every id except the text-only V4 Flash / V4 Pro
     # (bare, dated snapshot, any gateway prefix, any case).
     ImageDetailCase("DeepSeekOfficialClient", "deepseek-v4-flash", None, "responses", False, refuses_images=True),
