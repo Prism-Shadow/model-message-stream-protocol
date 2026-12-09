@@ -292,4 +292,19 @@ describe("the registry's prices", () => {
     const queries = usage({ response_tokens: counts({ tool: 3 }) });
     expect(computeCost(queries, gemini as ModelPricing)).toBeCloseTo(0.042, 8);
   });
+
+  test("a gateway that publishes no search price bills the vendor's official one", () => {
+    const searches = usage({ response_tokens: counts({ tool: 2 }) });
+    const messages = pricingOf(
+      "minimax-m3.1-flash",
+      "https://tokendance.space/gateway",
+      "CNY",
+    );
+    expect(computeCost(searches, messages as ModelPricing)).toBeCloseTo(
+      0.14,
+      8,
+    );
+    const relay = pricingOf("gemini-4-argon", "https://go.penguin.ooo/api/v1");
+    expect(computeCost(searches, relay as ModelPricing)).toBeCloseTo(0.028, 8);
+  });
 });

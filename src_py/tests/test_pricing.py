@@ -202,3 +202,11 @@ def test_the_server_side_tool_calls_a_vendor_client_counts_are_priced_per_call()
     assert compute_cost(_usage(response_tokens=_counts(tool=2)), claude) == pytest.approx(0.02, abs=1e-8)
     gemini = _pricing_of("gemini-4-neon", "https://generativelanguage.googleapis.com")
     assert compute_cost(_usage(response_tokens=_counts(tool=3)), gemini) == pytest.approx(0.042, abs=1e-8)
+
+
+def test_a_gateway_that_publishes_no_search_price_bills_the_vendors_official_one():
+    searches = _usage(response_tokens=_counts(tool=2))
+    messages = _pricing_of("minimax-m3.1-flash", "https://tokendance.space/gateway", "CNY")
+    assert compute_cost(searches, messages) == pytest.approx(0.14, abs=1e-8)
+    relay = _pricing_of("gemini-4-argon", "https://go.penguin.ooo/api/v1")
+    assert compute_cost(searches, relay) == pytest.approx(0.028, abs=1e-8)

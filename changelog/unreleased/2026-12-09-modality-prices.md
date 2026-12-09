@@ -49,6 +49,8 @@ Rows priced by modality, per 1M (a call per call):
 | `perplexity/sonar-pro`, `perplexity/sonar-reasoning-pro`, `perplexity/sonar` | OpenRouter | `openai-responses` | text $3, $2, $1 | text $15, $8, $1, tool $0.005 | – |
 | every `anthropic-official` row (19) | Anthropic | `anthropic-official` | as listed | as listed, tool $0.01 (web search) | as listed |
 | Gemini 3+ text and image rows (14) | Gemini API | `google-official` | as listed | as listed, tool $0.014 (grounding query) | as listed |
+| every `ant-messages` row (15) | TokenDance, OpenCode Go | `ant-messages` | as listed | as listed, tool ¥0.07 / $0.01 (Anthropic's official web-search price; the platform publishes none) | as listed |
+| Gemini text and image rows (8) | Penguin Go | `mmsp` | as listed | as listed, tool $0.014 (Google's official grounding price; the relay publishes none) | as listed |
 
 A per-image row stores the price of one image × 1,000, to go with the 1,000 `image` response tokens its client counts per image. The Gemini TTS rows store Google's price from 2027-01-01; through 2026-12-31 Google bills half. Embeddings store `response_tokens: {text: 0}`.
 

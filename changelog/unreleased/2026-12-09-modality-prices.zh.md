@@ -49,6 +49,8 @@
 | `perplexity/sonar-pro`、`perplexity/sonar-reasoning-pro`、`perplexity/sonar` | OpenRouter | `openai-responses` | 文本 $3、$2、$1 | 文本 $15、$8、$1，tool $0.005 | – |
 | 全部 `anthropic-official` 行（19 行） | Anthropic | `anthropic-official` | 同原价 | 同原价，tool $0.01（网页搜索） | 同原价 |
 | Gemini 3 及以上的文本与图像行（14 行） | Gemini API | `google-official` | 同原价 | 同原价，tool $0.014（Grounding 查询） | 同原价 |
+| 全部 `ant-messages` 行（15 行） | TokenDance、OpenCode Go | `ant-messages` | 同原价 | 同原价，tool ¥0.07 / $0.01（Anthropic 官方网页搜索价，平台未公布） | 同原价 |
+| Gemini 文本与图像行（8 行） | Penguin Go | `mmsp` | 同原价 | 同原价，tool $0.014（Google 官方 Grounding 价，中转未公布） | 同原价 |
 
 按张计费的行存储单张价格 × 1,000，与其客户端每张图计的 1,000 个 `image` response token 相对应。Gemini TTS 行存储 Google 自 2027-01-01 起的价格，2026-12-31 之前 Google 按半价计费。向量模型存储 `response_tokens: {text: 0}`。
 
