@@ -142,6 +142,7 @@ class GoogleOfficialClient(LLMClient):
             return ("low", "high")
         if "gemini-nano-banana" in model:
             # "low" and "xhigh" are refused: "Allowed values are: high, medium, minimal." (verified live 2026-11-19)
+            # on Nano Banana 2.1, and Nano Banana 3 refuses them too (verified live 2026-12-09)
             return ("minimal", "medium", "high")
         if "-image" in model:
             return ("minimal", "high")

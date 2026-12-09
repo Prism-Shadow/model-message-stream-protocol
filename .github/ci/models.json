@@ -12,7 +12,7 @@
       },
       {
         "api_key_env": "MINIMAX_API_KEY",
-        "name": "MiniMax-M3.1-Flash",
+        "name": "MiniMax-M4",
         "provider": "minimax",
         "client_type": "ant-messages",
         "base_url": "https://api.minimax.io/anthropic",
@@ -166,7 +166,7 @@
       },
       {
         "api_key_env": "GEMINI_API_KEY",
-        "name": "gemini-nano-banana-2.1",
+        "name": "gemini-nano-banana-3",
         "support_text": false,
         "support_image_understanding": false,
         "support_image_generation": true
@@ -217,7 +217,7 @@
     "models": [
       {
         "api_key_env": "MINIMAX_API_KEY",
-        "name": "MiniMax-M3.1-Flash"
+        "name": "MiniMax-M4"
       }
     ]
   },
@@ -250,8 +250,7 @@
     "models": [
       {
         "api_key_env": "ZAI_API_KEY",
-        "name": "glm-5.3",
-        "support_image_understanding": false,
+        "name": "glm-5.4",
         "provider": "zai",
         "client_type": "openai-chat",
         "base_url": "https://api.z.ai/api/coding/paas/v4",
@@ -259,7 +258,7 @@
       },
       {
         "api_key_env": "MINIMAX_API_KEY",
-        "name": "MiniMax-M3.1-Flash",
+        "name": "MiniMax-M4",
         "provider": "minimax",
         "client_type": "openai-chat",
         "base_url": "https://api.minimax.io/v1",
@@ -290,7 +289,7 @@
       },
       {
         "api_key_env": "TOKENDANCE_API_KEY",
-        "name": "deepseek-v4.1-flash",
+        "name": "qwen3.5-flash",
         "provider": "tokendance",
         "client_type": "openai-chat",
         "slow": true
@@ -381,8 +380,7 @@
     "models": [
       {
         "api_key_env": "ZAI_API_KEY",
-        "name": "glm-5.3",
-        "support_image_understanding": false,
+        "name": "glm-5.4",
         "provider": "zai",
         "client_type": "openai-responses",
         "base_url": "https://api.z.ai/api/v1",
@@ -390,7 +388,7 @@
       },
       {
         "api_key_env": "MINIMAX_API_KEY",
-        "name": "MiniMax-M3.1-Flash",
+        "name": "MiniMax-M4",
         "provider": "minimax",
         "client_type": "openai-responses",
         "base_url": "https://api.minimax.io/v1",
@@ -422,7 +420,7 @@
       },
       {
         "api_key_env": "OPENROUTER_API_KEY",
-        "name": "qwen/qwen3.8-27b",
+        "name": "qwen/qwen4-35b-a3b",
         "provider": "openrouter",
         "client_type": "openai-responses",
         "slow": true
@@ -475,12 +473,11 @@
     "models": [
       {
         "api_key_env": "ZAI_API_KEY",
-        "name": "glm-5.3-flash"
+        "name": "glm-5.4"
       },
       {
         "api_key_env": "OPENROUTER_API_KEY",
-        "name": "z-ai/glm-5.3",
-        "support_image_understanding": false,
+        "name": "z-ai/glm-5.4",
         "provider": "openrouter",
         "client_type": "zai-official",
         "slow": true
