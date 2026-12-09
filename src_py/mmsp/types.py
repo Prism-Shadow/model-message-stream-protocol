@@ -200,13 +200,65 @@ DeltaContentItem = (
 EventContentItem = DeltaContentItem | ContentItem
 
 
-class UsageMetadata(TypedDict):
-    """Usage metadata for model response."""
+UsageModality = Literal["text", "image", "video", "audio", "tool"]
+"""A modality a usage count is split by. ``tool`` counts billed calls or requests, never tokens."""
 
-    cached_tokens: int | None
-    prompt_tokens: int | None
-    thoughts_tokens: int | None
-    response_tokens: int | None
+
+class ModalityCounts(TypedDict):
+    """One usage bucket split by modality.
+
+    All five keys are always present; 0 where nothing of that modality was counted. text, image,
+    video and audio are tokens; tool is a number of billed calls or requests and is non-zero only in
+    ``response_tokens``.
+    """
+
+    text: int
+    image: int
+    video: int
+    audio: int
+    tool: int
+
+
+class UsageMetadata(TypedDict):
+    """Usage metadata for model response.
+
+    A bucket is None only when the endpoint reports nothing for it and it holds no billed quantity.
+    """
+
+    cached_tokens: ModalityCounts | None  # input served from cache
+    prompt_tokens: ModalityCounts | None  # input not served from cache
+    thoughts_tokens: ModalityCounts | None  # thinking (normally text only)
+    response_tokens: ModalityCounts | None  # the answer, every modality, plus billed tool calls
+
+
+def empty_modality_counts() -> ModalityCounts:
+    """A bucket with every modality at 0."""
+    return {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0}
+
+
+def text_counts(n: int) -> ModalityCounts:
+    """A bucket holding ``n`` text tokens and nothing else: a vendor total with no modality breakdown."""
+    return {"text": n, "image": 0, "video": 0, "audio": 0, "tool": 0}
+
+
+def sum_modality_counts(c: ModalityCounts | None) -> int:
+    """The tokens of a bucket: text + image + video + audio. ``tool`` (calls, not tokens) is excluded; None is 0."""
+    if not c:
+        return 0
+    return c["text"] + c["image"] + c["video"] + c["audio"]
+
+
+def add_modality_counts(a: ModalityCounts | None, b: ModalityCounts | None) -> ModalityCounts:
+    """Adds two buckets key by key; a None bucket counts as all zeros."""
+    x = a or empty_modality_counts()
+    y = b or empty_modality_counts()
+    return {
+        "text": x["text"] + y["text"],
+        "image": x["image"] + y["image"],
+        "video": x["video"] + y["video"],
+        "audio": x["audio"] + y["audio"],
+        "tool": x["tool"] + y["tool"],
+    }
 
 
 class UniMessage(TypedDict):

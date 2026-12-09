@@ -197,13 +197,68 @@ export type DeltaContentItem =
 export type EventContentItem = DeltaContentItem | ContentItem;
 
 /**
- * Usage metadata for model response.
+ * A modality a usage count is split by. `tool` counts billed calls or requests, never tokens.
+ */
+export type UsageModality = "text" | "image" | "video" | "audio" | "tool";
+
+/**
+ * One usage bucket split by modality. All five keys are always present; 0 where nothing of that
+ * modality was counted. text/image/video/audio are tokens; tool is a number of billed calls or
+ * requests and is non-zero only in `response_tokens`.
+ */
+export interface ModalityCounts {
+  text: number;
+  image: number;
+  video: number;
+  audio: number;
+  tool: number;
+}
+
+/**
+ * Usage metadata for model response. A bucket is null only when the endpoint reports nothing for
+ * it and it holds no billed quantity.
  */
 export interface UsageMetadata {
-  cached_tokens: number | null;
-  prompt_tokens: number | null;
-  thoughts_tokens: number | null;
-  response_tokens: number | null;
+  /** Input served from cache. */
+  cached_tokens: ModalityCounts | null;
+  /** Input not served from cache. */
+  prompt_tokens: ModalityCounts | null;
+  /** Thinking (normally text only). */
+  thoughts_tokens: ModalityCounts | null;
+  /** The answer, every modality, plus billed tool calls in `tool`. */
+  response_tokens: ModalityCounts | null;
+}
+
+/** A bucket with every modality at 0. */
+export function emptyModalityCounts(): ModalityCounts {
+  return { text: 0, image: 0, video: 0, audio: 0, tool: 0 };
+}
+
+/** A bucket holding `n` text tokens and nothing else: a vendor total with no modality breakdown. */
+export function textCounts(n: number): ModalityCounts {
+  return { text: n, image: 0, video: 0, audio: 0, tool: 0 };
+}
+
+/** The tokens of a bucket: text + image + video + audio. `tool` (calls, not tokens) is excluded; null is 0. */
+export function sumModalityCounts(c: ModalityCounts | null | undefined): number {
+  if (!c) return 0;
+  return c.text + c.image + c.video + c.audio;
+}
+
+/** Adds two buckets key by key; a null bucket counts as all zeros. */
+export function addModalityCounts(
+  a: ModalityCounts | null | undefined,
+  b: ModalityCounts | null | undefined,
+): ModalityCounts {
+  const x = a ?? emptyModalityCounts();
+  const y = b ?? emptyModalityCounts();
+  return {
+    text: x.text + y.text,
+    image: x.image + y.image,
+    video: x.video + y.video,
+    audio: x.audio + y.audio,
+    tool: x.tool + y.tool,
+  };
 }
 
 /**
