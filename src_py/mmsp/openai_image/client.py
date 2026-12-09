@@ -281,6 +281,9 @@ class OpenaiImageClient(LLMClient):
             for plugin in self._plugins:
                 await plugin.on_request(config, request)
             answer = await self._client.post(request["path"], cast_to=object, body=request["body"])
+            # not on the wire: the number of reference images the request sent, for the plugins of an
+            # endpoint that bills each reference by the image
+            answer["reference_images"] = len(references)
             for plugin in self._plugins:
                 plugin.on_wire_event(answer)
             images = [await self._image_bytes(image) for image in answer["data"]]

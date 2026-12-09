@@ -24,11 +24,11 @@ class OpenRouterPlugin(ClientPlugin):
 
     OpenRouter has no `/images/edits` (404, verified live 2026-11-28): its images endpoint takes the
     reference images as `input_references`, each a `{"type": "image_url", "image_url": {"url"}}`
-    holding an HTTP(S) or data URL. Seedream is billed by the generated image, whatever tokens the
-    answer reports ($0.018 for a 1024x1024 image of 4,096 tokens on Seedream 5.0 Flash), so its usage
-    counts 1,000 image tokens of the response per image and an all-zero prompt (MMSP-RFC-0012 §6).
-    The $0.008 that Seedream 5.5 bills per reference image beside it is not counted: the answer
-    reports no reference.
+    holding an HTTP(S) or data URL. Seedream is billed by the image, whatever tokens the answer
+    reports: each generated image ($0.018 for a 1024x1024 image of 4,096 tokens on Seedream 5.0
+    Flash) and each reference image sent ($0.008 on Seedream 5.5, nothing on 5.0 Flash), so its usage
+    counts 1,000 image tokens of the response per generated image and 1,000 image tokens of the
+    prompt per reference, the prompt's text none (MMSP-RFC-0012 §6).
     """
 
     hosts = ("openrouter.ai",)
@@ -43,9 +43,11 @@ class OpenRouterPlugin(ClientPlugin):
 
     def on_wire_event(self, wire_event: Any) -> None:
         if "bytedance-seed/seedream-" in self.model.lower():
+            references = 1000 * wire_event.get("reference_images", 0)
             images = 1000 * len(wire_event["data"])
             wire_event["usage"] = {
-                "input_tokens": 0,
+                "input_tokens": references,
+                "input_tokens_details": {"image_tokens": references},
                 "output_tokens": images,
                 "output_tokens_details": {"image_tokens": images},
             }

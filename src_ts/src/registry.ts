@@ -1203,13 +1203,14 @@ const SUPPORTED_MODELS: SupportedModel[] = [
   {
     // $0.02 per image, $0.035 for the high_resolution variant, $0.008 per reference image
     // (/api/v1/images/models/bytedance-seed/seedream-5-5/endpoints, read 2026-11-28); openai-image
-    // counts 1,000 image response tokens an image, so $20 per million
+    // counts 1,000 image response tokens an image and 1,000 image prompt tokens a reference, so $20
+    // and $8 per million. The $0.035 tier is not modelled: such an image computes at $0.02
     model: "bytedance-seed/seedream-5-5",
     base_url: OPENROUTER,
     client: "openai-image",
-    input_modalities: ["Text"],
+    input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(0.0, null, { image: { response: 20.0 } }),
+    pricing: usd(0.0, null, { image: { prompt: 8.0, response: 20.0 } }),
   },
   {
     // $0.018 per image whatever its size, a reference image free
@@ -1959,14 +1960,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     pricing: usd(0.15, 0.6, { cached: 0.075 }),
   },
   {
-    // $5 per 1M text input tokens and $30 per 1M image_output tokens on /api/v1/images
-    // (openrouter.ai/api/v1/images/models, read 2026-11-19)
+    // $5 per 1M text input tokens, $8 per 1M image input tokens and $30 per 1M image_output tokens
+    // on /api/v1/images (openrouter.ai/api/v1/images/models, read 2026-11-19, and the endpoints'
+    // input_image price, read 2026-11-28); the answer reports its prompt tokens unsplit, so they
+    // count as text
     model: "openai/gpt-image-2.6-sunburst",
     base_url: OPENROUTER,
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, null, { image: { response: 30.0 } }),
+    pricing: usd(5.0, null, { image: { prompt: 8.0, response: 30.0 } }),
   },
   {
     model: "openai/gpt-image-2.6-flare",
@@ -1974,7 +1977,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, null, { image: { response: 30.0 } }),
+    pricing: usd(5.0, null, { image: { prompt: 8.0, response: 30.0 } }),
   },
   {
     model: "openai/gpt-image-2.5-sunburst",
@@ -1982,7 +1985,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, null, { image: { response: 30.0 } }),
+    pricing: usd(5.0, null, { image: { prompt: 8.0, response: 30.0 } }),
   },
   {
     model: "openai/gpt-image-2.5-flare",
@@ -1990,7 +1993,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, null, { image: { response: 30.0 } }),
+    pricing: usd(5.0, null, { image: { prompt: 8.0, response: 30.0 } }),
   },
   {
     // audio prompt tokens are the audio's seconds, rounded up: $0.000075 a second ($0.0045 a minute;

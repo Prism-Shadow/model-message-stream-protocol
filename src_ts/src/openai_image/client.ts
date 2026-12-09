@@ -46,6 +46,9 @@ interface ImageAnswer {
   data: GeneratedImage[];
   // OpenAI names the format of all its images
   output_format?: string;
+  // not on the wire: the number of reference images the request sent, set by the client for the
+  // plugins of an endpoint that bills each reference by the image
+  reference_images?: number;
   usage?: {
     input_tokens?: number;
     output_tokens?: number;
@@ -386,6 +389,7 @@ export class OpenaiImageClient extends LLMClient {
         body: request.body,
         signal: options.signal,
       });
+      answer.reference_images = references.length;
       for (const plugin of this._plugins) plugin.onWireEvent(answer);
       const images: Buffer[] = [];
       for (const image of answer.data) {

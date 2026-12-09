@@ -33,7 +33,9 @@ import {
   UnsupportedContentError,
   UnsupportedOperationError,
   UnsupportedParameterError,
+  computeCost,
   emptyModalityCounts,
+  listSupportedModels,
   textCounts,
 } from "../src";
 import { PLUGINS as IMAGE_PLUGINS } from "../src/openai_image/plugins";
@@ -97,6 +99,16 @@ const IMAGE_ANSWERS: Record<string, unknown> = {
       completion_tokens: 4096,
       total_tokens: 4111,
       cost: 0.018,
+    },
+  },
+  "bytedance-seed/seedream-5-5": {
+    created: 1795900000,
+    data: [{ b64_json: JPEG.toString("base64"), media_type: "image/jpeg" }],
+    usage: {
+      prompt_tokens: 40,
+      completion_tokens: 4096,
+      total_tokens: 4136,
+      cost: 0.036,
     },
   },
   "seedream-5.0-lite": {
@@ -692,13 +704,46 @@ describe("media clients", () => {
         },
       ],
     ]);
-    // Seedream bills per image and nothing for the input, whatever tokens are reported
+    // Seedream bills by the image, generated and referenced, whatever tokens are reported
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: emptyModalityCounts(),
+      prompt_tokens: { ...emptyModalityCounts(), image: 1000 },
       thoughts_tokens: null,
       response_tokens: { ...emptyModalityCounts(), image: 1000 },
     });
+  });
+
+  test("Seedream 5.5's reference images are counted and priced as OpenRouter bills them", async () => {
+    const twoReferences: UniMessage = {
+      role: "user",
+      content_items: [
+        ...REFERENCE.content_items,
+        { type: "image_url.done", image_url: "https://example.com/b.png" },
+      ],
+    };
+    const events = await runWithPluginsOf(
+      "https://openrouter.ai/api/v1",
+      "bytedance-seed/seedream-5-5",
+      [twoReferences, text("A boat")],
+    );
+
+    const usage = events[events.length - 1].usage_metadata!;
+    expect(usage).toEqual({
+      cached_tokens: null,
+      prompt_tokens: { ...emptyModalityCounts(), image: 2000 },
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), image: 2000 },
+    });
+    // $0.02 per generated image and $0.008 per reference
+    const row = listSupportedModels().find(
+      (model) =>
+        model.model === "bytedance-seed/seedream-5-5" &&
+        model.client === "openai-image",
+    )!;
+    expect(computeCost(usage, row.pricing)).toBeCloseTo(
+      2 * 0.02 + 2 * 0.008,
+      9,
+    );
   });
 
   test("OpenRouter's output splits into the response's image and text and the thoughts", async () => {

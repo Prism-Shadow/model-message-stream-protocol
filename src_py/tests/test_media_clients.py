@@ -40,7 +40,9 @@ from mmsp import (
     UnsupportedContentError,
     UnsupportedOperationError,
     UnsupportedParameterError,
+    compute_cost,
     empty_modality_counts,
+    list_supported_models,
     text_counts,
 )
 from mmsp.abort_signal import AbortSignal
@@ -92,6 +94,11 @@ _IMAGE_ANSWERS: dict[str, dict[str, Any]] = {
         "created": 1793813712,
         "data": [{"b64_json": base64.b64encode(_JPEG).decode(), "media_type": "image/jpeg"}],
         "usage": {"prompt_tokens": 15, "completion_tokens": 4096, "total_tokens": 4111, "cost": 0.018},
+    },
+    "bytedance-seed/seedream-5-5": {
+        "created": 1795900000,
+        "data": [{"b64_json": base64.b64encode(_JPEG).decode(), "media_type": "image/jpeg"}],
+        "usage": {"prompt_tokens": 40, "completion_tokens": 4096, "total_tokens": 4136, "cost": 0.036},
     },
     "seedream-5.0-lite": {
         "model": "doubao-seedream-5-0-260128",
@@ -478,13 +485,42 @@ async def test_openrouter_takes_the_references_as_input_references_and_counts_se
             },
         )
     ]
-    # Seedream bills per image and nothing for the input, whatever tokens are reported
+    # Seedream bills by the image, generated and referenced, whatever tokens are reported
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": empty_modality_counts(),
+        "prompt_tokens": {**empty_modality_counts(), "image": 1000},
         "thoughts_tokens": None,
         "response_tokens": {**empty_modality_counts(), "image": 1000},
     }
+
+
+@pytest.mark.asyncio
+async def test_seedream_5_5s_reference_images_are_counted_and_priced_as_openrouter_bills_them(media_server: str):
+    two_references = {
+        "role": "user",
+        "content_items": [
+            *_REFERENCE["content_items"],
+            {"type": "image_url.done", "image_url": "https://example.com/b.png"},
+        ],
+    }
+    events = await _run_with_plugins_of(
+        "https://openrouter.ai/api/v1", "bytedance-seed/seedream-5-5", media_server, [two_references, _text("A boat")]
+    )
+
+    usage = events[-1]["usage_metadata"]
+    assert usage == {
+        "cached_tokens": None,
+        "prompt_tokens": {**empty_modality_counts(), "image": 2000},
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "image": 2000},
+    }
+    # $0.02 per generated image and $0.008 per reference
+    row = next(
+        model
+        for model in list_supported_models()
+        if model["model"] == "bytedance-seed/seedream-5-5" and model["client"] == "openai-image"
+    )
+    assert compute_cost(usage, row["pricing"]) == pytest.approx(2 * 0.02 + 2 * 0.008)
 
 
 @pytest.mark.asyncio
