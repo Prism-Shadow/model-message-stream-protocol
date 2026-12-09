@@ -18,4 +18,4 @@
 
 ## 兼容性
 
-- `UsageMetadata` 的使用方在原先读取计数处改读 `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)`；`ModelPricing` 的使用方在原先读取单价处改读 `pricing.<价格套>.text`，计算费用时调用 `computeCost` / `compute_cost`。MMSP 0.6.0 不为 0.5 的标量形状提供兼容层。
+- `UsageMetadata` 的使用方在原先读取计数处改读 `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)`；`ModelPricing` 的使用方在原先读取单价处改读 `pricing.<价格套>.text`，计算费用时调用 `computeCost` / `compute_cost`。MMSP 0.6.0 的 API 不为 0.5 的标量形状提供兼容层；唯有 tracer 的文件查看器读取 0.5.x 及更早版本的 trace 文件，把每个数字读作文本，直至 1.0（`2026-12-09-backward-compatibility`，随 [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366) 提交）。

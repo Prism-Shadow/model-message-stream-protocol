@@ -154,7 +154,8 @@ cost = Σ over m in text, image, video, audio of
 ## 8. Compatibility
 
 - **Breaking**: The change breaks every consumer of `UsageMetadata` and `ModelPricing`, so it ships in MMSP 0.6.0.
-- **No shim**: MMSP MUST NOT read or write the scalar shapes of 0.5: a consumer reads `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)` where it read a count, `pricing.<set>.text` where it read a price, and `computeCost` / `compute_cost` for a cost.
+- **No shim in the API**: MMSP MUST NOT read or write the scalar shapes of 0.5 in its API: a consumer reads `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)` where it read a count, `pricing.<set>.text` where it read a price, and `computeCost` / `compute_cost` for a cost.
+- **One read-side exception**: The tracer's file viewer, which the playground also serves at `/tracer`, MUST read a trace file written by MMSP 0.5.x or earlier, whose usage buckets are numbers, by reading each number `n` as `textCounts(n)`. Nothing is rewritten on disk, and the exception is removed at 1.0 (`integration/legacyUsage.ts`, `legacy_usage.py`).
 
 ## 9. Drawbacks
 
@@ -178,4 +179,4 @@ cost = Σ over m in text, image, video, audio of
 - **Split per response rather than per model**: A per-model trigger needs a list of media models in every client's usage code, read from the model id ([MMSP-RFC-0003](MMSP-RFC-0003-message-requests.md#61-explicit-matching) §6.1), and it miscounts any model the list misses. The modality details come with the response, so the split works on every model whose upstream reports them, new ones included.
 - **Estimate Gemini TTS rather than omit its price**: An omitted price leaves a billed row that no consumer can price, which §4 forbids. Google states its TTS prices with the same rate (25 tokens a second makes $9 per million $0.00225 per 10 s of audio).
 - **Text prices on the Model Index**: The owner chose the text price of each set for the page, as the price every chat row has and the one that compares across rows; a row without one shows its media price with a tag, and `/models.json` carries every price.
-- **A breaking release rather than both shapes**: Reading both the scalar and the modality shape would double every consumer's path for as long as both lived; the owner chose 0.6.0 with no shim.
+- **A breaking release rather than both shapes**: Reading both the scalar and the modality shape would double every consumer's path for as long as both lived; the owner chose 0.6.0 with no shim in the API. Old trace files are the one exception, as they are on disk and cannot be rewritten by a version bump.

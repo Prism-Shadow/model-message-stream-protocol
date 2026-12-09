@@ -154,7 +154,8 @@ cost = Σ over m in text, image, video, audio of
 ## 8. 兼容性
 
 - **破坏性变更**：此变更破坏 `UsageMetadata` 与 `ModelPricing` 的每个使用方，因此随 MMSP 0.6.0 发布。
-- **不提供兼容层**：MMSP 不得读写 0.5 的标量形状：使用方在原先读取计数处改读 `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)`，在原先读取单价处改读 `pricing.<价格套>.text`，计算费用时调用 `computeCost` / `compute_cost`。
+- **API 不提供兼容层**：MMSP 的 API 不得读写 0.5 的标量形状：使用方在原先读取计数处改读 `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)`，在原先读取单价处改读 `pricing.<价格套>.text`，计算费用时调用 `computeCost` / `compute_cost`。
+- **唯一的读取侧例外**：tracer 的文件查看器（playground 也在 `/tracer` 提供它）必须能读取 MMSP 0.5.x 及更早版本写入、用量分桶为数字的 trace 文件，把每个数字 `n` 读作 `textCounts(n)`。磁盘上的文件不做改写，该例外在 1.0 时移除（`integration/legacyUsage.ts`、`legacy_usage.py`）。
 
 ## 9. Drawbacks
 
@@ -178,4 +179,4 @@ cost = Σ over m in text, image, video, audio of
 - **逐个响应拆分，而非按模型拆分**：按模型触发要求每个客户端的用量代码都有一份媒体模型列表，并读取模型 id（[MMSP-RFC-0003](MMSP-RFC-0003-message-requests.zh.md#61-明确匹配) §6.1），列表漏掉的模型就会算错。模态明细随响应到达，只要上游报告它，拆分就对每个模型都有效，新模型也不例外。
 - **估算 Gemini TTS，而非省略其价格**：省略价格会留下一行无法计价的计费模型，这是 §4 所禁止的。Google 用同一换算率表述其 TTS 价格（每秒 25 个 token 使每百万 $9 等于每 10 秒音频 $0.00225）。
 - **模型索引显示文本单价**：负责人选定在页面上显示每套价格的文本单价，它是每个对话模型行都有、也最便于跨行比较的单价；没有文本单价的行显示带模态标注的媒体单价，`/models.json` 带有全部单价。
-- **破坏性发布，而非两种形状并存**：同时读取标量与模态两种形状，会让每个使用方的代码路径在两者并存期间加倍；负责人选定发布 0.6.0，不提供兼容层。
+- **破坏性发布，而非两种形状并存**：同时读取标量与模态两种形状，会让每个使用方的代码路径在两者并存期间加倍；负责人选定发布 0.6.0，API 不提供兼容层；旧的 trace 文件是唯一的例外，它们存放在磁盘上，无法随版本升级改写。

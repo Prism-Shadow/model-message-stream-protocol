@@ -18,4 +18,4 @@
 
 ## Compatibility
 
-- A consumer of `UsageMetadata` reads `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)` where it read a count; a consumer of `ModelPricing` reads `pricing.<set>.text` where it read a price and calls `computeCost` / `compute_cost` for a cost. MMSP 0.6.0 carries no shim for the scalar shapes of 0.5.
+- A consumer of `UsageMetadata` reads `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)` where it read a count; a consumer of `ModelPricing` reads `pricing.<set>.text` where it read a price and calls `computeCost` / `compute_cost` for a cost. MMSP 0.6.0 carries no shim for the scalar shapes of 0.5 in its API; the tracer's file viewer alone reads trace files of 0.5.x and earlier, each number as text, until 1.0 (`2026-12-09-backward-compatibility`, shipped with [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366)).
