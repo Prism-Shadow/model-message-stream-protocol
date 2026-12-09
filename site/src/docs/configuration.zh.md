@@ -60,7 +60,7 @@ description: UniConfig，请求的配置选项，以及每个客户端为它们�
 
 客户端无法发送的参数值会在请求发出前抛出 `UnsupportedParameterError`，并指明客户端和具体参数。客户端用不到的字段会被忽略。下面的表格按客户端给出这两种情况。
 
-`thinking_level` 永远不会抛错。模型无法关闭思考时，`"none"` 取最少的思考：Claude Opus 5.5、Haiku 5.5、Fable 5、Fable 5.1，GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol，MiniMax-M3.1-Flash 和 GLM-5.3 上是最低的思考档位；Claude Sonnet 5.5 上是不在回答前思考；Gemini 上是 `minimal` 或 `low`，取模型支持的那一个。GPT-6 Luna、GPT-6.1 Terra、Kimi K3 和 Kimi K3.1 Pro 原样接受 `"none"`。
+`thinking_level` 永远不会抛错。模型无法关闭思考时，`"none"` 取最少的思考：Claude Opus 5.5、Haiku 5.5、Fable 5、Fable 5.1，GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol，MiniMax-M4、MiniMax-M3.1-Flash、GLM-5.4 和 GLM-5.3 上是最低的思考档位；Claude Sonnet 5.5 上是不在回答前思考；Gemini 上是 `minimal` 或 `low`，取模型支持的那一个。GPT-6 Luna、GPT-6.1 Terra、Kimi K3 和 Kimi K3.1 Pro 原样接受 `"none"`。
 
 ## 每个客户端发送什么
 
@@ -122,7 +122,7 @@ description: UniConfig，请求的配置选项，以及每个客户端为它们�
 | `google-genai` | `AUTO` | `NONE` | `ANY` | `ANY` 加 `allowed_function_names` |
 | `moonshot-official` | `auto` | `none` | Kimi K3 与 K3.1 Pro 上为 `required`；Kimi K2 上抛错 | 抛错 |
 | `deepseek-official` | `auto` | `none` | 抛错 | 抛错 |
-| `minimax-official` | `auto` | `none`；MiniMax-M3.1-Flash 上抛错 | 抛错 | 抛错 |
+| `minimax-official` | `auto` | `none`；MiniMax-M4 和 MiniMax-M3.1-Flash 上抛错 | 抛错 | 抛错 |
 | `zai-official` | `auto` | 抛错 | 抛错 | 抛错 |
 
 Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具，在它们上面传 `"required"` 或工具名列表会抛错。两个 Google 客户端只在有 `tools` 时发送 `tool_choice`，语音模型忽略它；Gemini Omni 上任何值都抛错。`openai-embedding`、网页工具客户端、媒体客户端和 Gemini 向量模型忽略它。
@@ -144,11 +144,11 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 | `openai-chat`：其他模型 | 不发送 | 不发送 | 不发送 | 不发送 | 不发送 | 不发送 |
 | `deepseek-official` | `none` | `low` | `high` | `high` | `high` | `max` |
 | `minimax-official`：MiniMax-M3 | `none` | `low` | `medium` | `high` | `high` | `high` |
-| `minimax-official`：MiniMax-M3.1-Flash 及其他 MiniMax 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `minimax-official`：MiniMax-M4、MiniMax-M3.1-Flash 及其他 MiniMax 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `moonshot-official`：Kimi K2 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `moonshot-official`：Kimi K3、Kimi K3.1 Pro 及其他 Kimi 模型 | `none` | `low` | `high` | `high` | `max` | `max` |
 | `zai-official`：GLM-4 系列、GLM-5（含 GLM-5-Turbo 与 GLM-5V-Turbo）、GLM-5.1、GLM-5.2 | `disabled` | `low` | `medium` | `high` | `xhigh` | `max` |
-| `zai-official`：GLM-5.3、GLM-5.3-Flash 及其他 GLM 模型 | `low` | `low` | `high` | `high` | `max` | `max` |
+| `zai-official`：GLM-5.4、GLM-5.3、GLM-5.3-Flash 及其他 GLM 模型 | `low` | `low` | `high` | `high` | `max` | `max` |
 | `google-official`、`google-genai`：Gemini Omni | `low` | `low` | `high` | `high` | `high` | `high` |
 | `google-official`：Gemini 4 Hydrogen、Gemini 4 Neon | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
 | `google-official`、`google-genai`：Nano Banana（`gemini-nano-banana-2.1`） | `minimal` | `medium` | `medium` | `high` | `high` | `high` |
@@ -214,7 +214,7 @@ GPT-5.6 与 GPT-6 上，12 小时的缓存写入按 30 分钟写入价格的两�
 | --- | --- |
 | `openai-official`、`openai-responses`、`openai-chat`、`openai-chat-vllm-adapter` | `service_tier: "priority"` |
 | `google-official` | `service_tier: "priority"`；Gemini Omni 上抛错 |
-| `minimax-official` | MiniMax-M3 上为 `service_tier: "priority"`；MiniMax-M3.1-Flash 上抛错 |
+| `minimax-official` | MiniMax-M3 上为 `service_tier: "priority"`；MiniMax-M4 和 MiniMax-M3.1-Flash 上抛错 |
 | `ant-messages` | `speed: "fast"` 加 beta `fast-mode-2026-02-01` |
 | `anthropic-official` | 同上；Bedrock 上以及 Claude 4.6、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 上抛错 |
 | `google-genai`、`deepseek-official`、`moonshot-official`、`zai-official`、`openai-embedding`、`deepseek-webtool`、`jina-webtool`、媒体客户端 | 抛错 |

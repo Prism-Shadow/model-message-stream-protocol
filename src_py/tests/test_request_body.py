@@ -563,3 +563,39 @@ def test_gemini_omni_refuses_what_it_cannot_send(config: dict[str, Any]):
         client.transform_uni_config_to_model_config(config)
 
     assert exc_info.value.parameter == next(iter(config))
+
+
+@pytest.mark.parametrize(
+    ("model", "base_url"),
+    [
+        ("MiniMax-M4", None),
+        ("MiniMax-M3.1-Flash", None),
+        ("minimax-m4", "https://gateway.example.test/v1"),
+    ],
+    ids=["MiniMax-M4", "MiniMax-M3.1-Flash", "gateway minimax-m4"],
+)
+@pytest.mark.parametrize(
+    "config",
+    [{"fast_mode": True}, {"tool_choice": "none"}],
+    ids=["fast_mode", "tool_choice none"],
+)
+def test_minimax_m4_and_m3_1_flash_refuse_the_priority_tier_and_tool_choice_none(
+    model: str, base_url: str | None, config: dict[str, Any]
+):
+    # Both answer a priority request at the standard tier and call tools under "none", so the
+    # client refuses either before a request goes out, wherever the client is pointed.
+    client = AutoLLMClient(model=model, api_key="test-key", base_url=base_url, client_type="minimax-official")._client  # noqa: SLF001
+
+    with pytest.raises(UnsupportedParameterError) as exc_info:
+        client.transform_uni_config_to_model_config(config)
+
+    assert exc_info.value.parameter == next(iter(config))
+
+
+def test_minimax_m3_keeps_the_priority_tier_and_tool_choice_none():
+    client = AutoLLMClient(model="MiniMax-M3", api_key="test-key")._client  # noqa: SLF001
+
+    request = client.transform_uni_config_to_model_config({"fast_mode": True, "tool_choice": "none"})
+
+    assert request["service_tier"] == "priority"
+    assert request["tool_choice"] == "none"
