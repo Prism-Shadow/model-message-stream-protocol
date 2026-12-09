@@ -2745,6 +2745,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     # per-call tool price; the image rows after them bill by the image, stored per million image
     # response tokens at 1,000 an image.
     {
+        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double on this row and the
         # next. This one takes the gateway's Messages path, the catalog pricing Responses for it
         # not at all; the next takes Responses through deepseek-official
@@ -2754,7 +2755,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(0.8, 3.2, cached=0.016),
+        "pricing": _cny(0.8, 3.2, cached=0.016, tool=0.07),
     },
     {
         "model": "deepseek-v4.1-flash",
@@ -2819,6 +2820,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(2.1, 8.4, cached=0.42),
     },
     {
+        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # its Chat Completions stream ends in a chunk without `delta`, which openai-chat cannot read
         "model": "minimax-m3.1-flash",
         "base_url": _TOKENDANCE_ANTHROPIC,
@@ -2826,9 +2828,10 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(1.0, 4.0, cached=0.1),
+        "pricing": _cny(1.0, 4.0, cached=0.1, tool=0.07),
     },
     {
+        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # this row and the next follow minimax-m3.1-flash onto Messages, assuming the gateway's
         # Chat Completions stream ends without `delta` for them too
         "model": "minimax-m2.7",
@@ -2837,16 +2840,17 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 200000,
-        "pricing": _cny(1.68, 6.72, cached=0.336),
+        "pricing": _cny(1.68, 6.72, cached=0.336, tool=0.07),
     },
     {
+        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         "model": "minimax-m2.5",
         "base_url": _TOKENDANCE_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 200000,
-        "pricing": _cny(1.89, 7.56, cached=0.189),
+        "pricing": _cny(1.89, 7.56, cached=0.189, tool=0.07),
     },
     {
         # catalog 2026-10-23, whose context window is 1000000 rather than Moonshot's 1048576
@@ -3168,6 +3172,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(7.0, 20.0, cached=0.35),
     },
     {
+        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # the catalog's Messages rate (read 2026-12-09); cache writes (1.6875 CNY) are not stored.
         # Messages rather than Responses: a tool result carrying an image never finished on the
         # gateway's Responses path
@@ -3177,7 +3182,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 256000,
-        "pricing": _cny(1.35, 8.1, cached=0.135),
+        "pricing": _cny(1.35, 8.1, cached=0.135, tool=0.07),
     },
     {
         "model": "step-3.5-flash",
@@ -3226,6 +3231,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(1.0, 4.0, cached=0.25),
     },
     {
+        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # the catalog's Messages rate for prompts up to 16K tokens; 1.6/6.4/0.16 CNY to 32K and
         # 2/8/0.2 above. Cache writes (1.5 CNY at this tier) are not stored
         "model": "hy3-preview",
@@ -3234,7 +3240,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 256000,
-        "pricing": _cny(1.2, 4.0, cached=0.12),
+        "pricing": _cny(1.2, 4.0, cached=0.12, tool=0.07),
     },
     {
         # the catalog serves it on Chat Completions only; its 08:00-22:00 (Beijing) rates are 1/4/0.1 CNY
@@ -3323,13 +3329,14 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(2.0, 8.0, cached=0.04),
     },
     {
+        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         "model": "ling-3.1-flash",
         "base_url": _TOKENDANCE_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(0.5, 1.5, cached=0.1),
+        "pricing": _cny(0.5, 1.5, cached=0.1, tool=0.07),
     },
     {
         # Chat Completions: the catalog also lists Messages but prices Chat Completions only
@@ -3342,22 +3349,24 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(0.14, 0.42, cached=0.028),
     },
     {
+        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         "model": "spark-x2.5-4b",
         "base_url": _TOKENDANCE_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(0.0, 0.0, cached=0.0),
+        "pricing": _cny(0.0, 0.0, cached=0.0, tool=0.07),
     },
     {
+        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         "model": "spark-x2.5-1.7b",
         "base_url": _TOKENDANCE_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(0.0, 0.0, cached=0.0),
+        "pricing": _cny(0.0, 0.0, cached=0.0, tool=0.07),
     },
     {
         # Chat Completions: the gateway's Messages path rejected every request (2026-12-09)
@@ -3525,6 +3534,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _usd(0.2, 1.2, cached=0.02),
     },
     {
+        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         # base tier for prompts up to 100K tokens; every rate is 5x above it
         "model": "claude-haiku-5-5",
         "base_url": _OPENCODE_GO_ANTHROPIC,
@@ -3532,7 +3542,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(0.1, 0.5, cached=0.01),
+        "pricing": _usd(0.1, 0.5, cached=0.01, tool=0.01),
     },
     {
         # list price; the docs' 50% discount through 2026-11-30 is not recorded
@@ -3645,6 +3655,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _usd(0.15, 0.6, cached=0.015),
     },
     {
+        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         # the docs list one rate; models.dev adds a 2x tier above 512K input tokens
         "model": "minimax-m3",
         "base_url": _OPENCODE_GO_ANTHROPIC,
@@ -3652,7 +3663,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(0.3, 1.2, cached=0.06),
+        "pricing": _usd(0.3, 1.2, cached=0.06, tool=0.01),
     },
     {
         # this row and the next need the workspace privacy setting that allows paid endpoints
@@ -3675,6 +3686,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _usd(0.1, 0.2, cached=0.002),
     },
     {
+        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         # cache writes cost $1.875 (5 minutes) and $3 (1 hour)
         "model": "qwen4-max",
         "base_url": _OPENCODE_GO_ANTHROPIC,
@@ -3682,27 +3694,30 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(1.5, 4.5, cached=0.075),
+        "pricing": _usd(1.5, 4.5, cached=0.075, tool=0.01),
     },
     {
+        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         "model": "qwen3.8-max",
         "base_url": _OPENCODE_GO_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(2.0, 6.0, cached=0.25),
+        "pricing": _usd(2.0, 6.0, cached=0.25, tool=0.01),
     },
     {
+        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         "model": "qwen3.8-flash",
         "base_url": _OPENCODE_GO_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(0.15, 0.47, cached=0.016),
+        "pricing": _usd(0.15, 0.47, cached=0.016, tool=0.01),
     },
     {
+        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         # base tier for prompts up to 256K tokens; every rate is 3x above it
         "model": "qwen3.7-plus",
         "base_url": _OPENCODE_GO_ANTHROPIC,
@@ -3710,7 +3725,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(0.4, 1.6, cached=0.04),
+        "pricing": _usd(0.4, 1.6, cached=0.04, tool=0.01),
     },
     {
         # off-peak rate for this row and the next; weekday peak hours (UTC 01:00-04:00,
@@ -4163,6 +4178,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     # the off-peak rate, half the peak price billed in DeepSeek's weekday windows (Beijing
     # 9:00-12:00, 14:00-18:00).
     {
+        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         # the relay's list price for this row and the next two is Google's introductory rate
         "model": "gemini-4-argon",
         "base_url": _PENGUIN_GO,
@@ -4170,61 +4186,67 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(2.0, 10.0, cached=0.1),
+        "pricing": _usd(2.0, 10.0, cached=0.1, tool=0.014),
     },
     {
+        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-3.8-flash",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.75, 3.75, cached=0.075),
+        "pricing": _usd(0.75, 3.75, cached=0.075, tool=0.014),
     },
     {
+        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-3.6-flash",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.75, 3.75, cached=0.075),
+        "pricing": _usd(0.75, 3.75, cached=0.075, tool=0.014),
     },
     {
+        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-4-hydrogen",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(1.5, 7.5, cached=0.075),
+        "pricing": _usd(1.5, 7.5, cached=0.075, tool=0.014),
     },
     {
+        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-3.5-flash-lite",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.3, 2.5, cached=0.03),
+        "pricing": _usd(0.3, 2.5, cached=0.03, tool=0.014),
     },
     {
+        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-3.1-flash-lite",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.25, 1.5, cached=0.025),
+        "pricing": _usd(0.25, 1.5, cached=0.025, tool=0.014),
     },
     {
+        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-3.1-pro-preview",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(2.0, 12.0, cached=0.2),
+        "pricing": _usd(2.0, 12.0, cached=0.2, tool=0.014),
     },
     {
         "model": "deepseek-flash",
@@ -4245,6 +4267,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(4.5, 13.5, cached=0.15),
     },
     {
+        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         # $1.50 input, $7.50 text output and thinking, $30 image output
         "model": "gemini-nano-banana-2.1",
         "base_url": _PENGUIN_GO,
@@ -4252,7 +4275,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "context_window": 131072,
-        "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
+        "pricing": _usd(1.5, 7.5, image={"response": 30.0}, tool=0.014),
     },
     {
         # the catalog carries one output rate, for text, thinking and video alike
