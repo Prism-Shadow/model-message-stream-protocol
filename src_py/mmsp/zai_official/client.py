@@ -45,9 +45,9 @@ _LEGACY_THINKING_GLM = ("glm-4", "glm-5.1", "glm-5.2")
 
 
 class ZAIOfficialClient(LLMClient):
-    """Unified client for the GLM series, named for the newest generation it serves (5.3).
+    """Unified client for the GLM series, named for the newest generation it serves (5.4).
 
-    The wire format is shared across GLM-5.1 through 5.3; only the thinking parameter
+    The wire format is shared across GLM-5.1 through 5.4; only the thinking parameter
     contract differs per generation, handled model-by-model below.
     """
 
@@ -183,12 +183,12 @@ class ZAIOfficialClient(LLMClient):
         Returns:
             List of OpenAI message dictionaries
         """
-        # glm-5.3-flash is the natively multimodal GLM and the only one that reads image
-        # parts (https://docs.z.ai/guides/vlm/glm-5.3-flash); every other GLM answers a request
-        # carrying one with an error, so the item is refused here rather than dropped.
-        # Provider-hosted ids keep their own casing (e.g. z-ai/glm-5.3-flash), so the version
-        # match is case-insensitive.
-        supports_image = "glm-5.3-flash" in self._model.lower()
+        # glm-5.4 and glm-5.3-flash are the natively multimodal GLMs and the only ones that read
+        # image parts (https://docs.z.ai/guides/llm/glm-5.4,
+        # https://docs.z.ai/guides/vlm/glm-5.3-flash); every other GLM answers a request carrying
+        # one with an error, so the item is refused here rather than dropped. Provider-hosted ids
+        # keep their own casing (e.g. z-ai/glm-5.3-flash), so the version match is case-insensitive.
+        supports_image = any(version in self._model.lower() for version in ("glm-5.4", "glm-5.3-flash"))
         openai_messages = []
 
         for message_index, msg in enumerate(messages):

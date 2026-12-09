@@ -53,9 +53,9 @@ import {
 const LEGACY_THINKING_GLM = ["glm-4", "glm-5.1", "glm-5.2"];
 
 /**
- * Unified client for the GLM series, named for the newest generation it serves (5.3).
+ * Unified client for the GLM series, named for the newest generation it serves (5.4).
  *
- * The wire format is shared across GLM-5.1 through 5.3; only the thinking
+ * The wire format is shared across GLM-5.1 through 5.4; only the thinking
  * parameter contract differs per generation, handled model-by-model.
  */
 export class ZAIOfficialClient extends LLMClient {
@@ -251,12 +251,14 @@ export class ZAIOfficialClient extends LLMClient {
     messages: UniMessage[],
     _signal?: AbortSignal,
   ): ChatCompletionMessageParam[] {
-    // glm-5.3-flash is the natively multimodal GLM and the only one that reads image
-    // parts (https://docs.z.ai/guides/vlm/glm-5.3-flash); every other GLM answers a
-    // request carrying one with an error, so the item is refused here rather than
-    // dropped. Provider-hosted ids keep their own casing (e.g. z-ai/glm-5.3-flash),
-    // so the version match is case-insensitive.
-    const supportsImage = this._model.toLowerCase().includes("glm-5.3-flash");
+    // glm-5.4 and glm-5.3-flash are the natively multimodal GLMs and the only ones that
+    // read image parts (https://docs.z.ai/guides/llm/glm-5.4,
+    // https://docs.z.ai/guides/vlm/glm-5.3-flash); every other GLM answers a request
+    // carrying one with an error, so the item is refused here rather than dropped.
+    // Provider-hosted ids keep their own casing (e.g. z-ai/glm-5.3-flash), so the version
+    // match is case-insensitive.
+    const model = this._model.toLowerCase();
+    const supportsImage = ["glm-5.4", "glm-5.3-flash"].some((version) => model.includes(version));
     const openaiMessages: ChatCompletionMessageParam[] = [];
 
     for (const [messageIndex, msg] of messages.entries()) {

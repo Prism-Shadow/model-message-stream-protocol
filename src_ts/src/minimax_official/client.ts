@@ -52,7 +52,7 @@ type MiniMaxReasoningEffort =
   | "xhigh"
   | "max";
 
-/** MiniMax M-series (M3.1-Flash, M3) client using MiniMax's Responses API. */
+/** MiniMax M-series (M4, M3.1-Flash, M3) client using MiniMax's Responses API. */
 export class MiniMaxOfficialClient extends LLMClient {
   protected _model: string;
   private _client: OpenAI;
@@ -106,11 +106,11 @@ export class MiniMaxOfficialClient extends LLMClient {
         [ThinkingLevel.MAX]: "high",
       };
     } else {
-      // M3.1-Flash always reasons and tunes its depth from low to max; "none" is a 400 (verified
-      // live 2026-10-19: "requires adaptive thinking; ... reasoning.effort=none is not allowed
-      // (2013)"), so NONE degrades to the lowest effort. A new generation inherits this, and M2.x
-      // take it too: they always reason and accept low, xhigh and max (MiniMax-M2.7 verified live
-      // 2026-11-19).
+      // M3.1-Flash and M4 always reason and tune their depth from low to max; "none" is a 400
+      // (verified live 2026-10-19 and 2026-12-09: "requires adaptive thinking; ...
+      // reasoning.effort=none is not allowed (2013)"), so NONE degrades to the lowest effort. A
+      // new generation inherits this, and M2.x take it too: they always reason and accept low,
+      // xhigh and max (MiniMax-M2.7 verified live 2026-11-19).
       mapping = {
         [ThinkingLevel.NONE]: "low",
         [ThinkingLevel.LOW]: "low",
@@ -124,8 +124,10 @@ export class MiniMaxOfficialClient extends LLMClient {
   }
 
   private _convertToolChoice(toolChoice: ToolChoice): "auto" | "none" {
-    if (toolChoice === "none" && this._model.toLowerCase().includes("m3.1")) {
-      // M3.1-Flash echoes "none" back and calls the tools anyway (verified live 2026-10-19).
+    const model = this._model.toLowerCase();
+    if (toolChoice === "none" && ["m3.1", "minimax-m4"].some((version) => model.includes(version))) {
+      // M3.1-Flash and M4 echo "none" back and call the tools anyway (verified live 2026-10-19
+      // and 2026-12-09).
       throw new UnsupportedParameterError({
         client: this.constructor.name,
         parameter: "tool_choice",
@@ -185,9 +187,10 @@ export class MiniMaxOfficialClient extends LLMClient {
       minimaxConfig.tool_choice = this._convertToolChoice(config.tool_choice);
     }
     if (config.fast_mode) {
-      if (this._model.toLowerCase().includes("m3.1")) {
-        // M3.1-Flash ignores service_tier: a priority request runs at the standard tier and
-        // answers service_tier null (verified live 2026-10-19).
+      const model = this._model.toLowerCase();
+      if (["m3.1", "minimax-m4"].some((version) => model.includes(version))) {
+        // M3.1-Flash and M4 ignore service_tier: a priority request runs at the standard tier
+        // and answers service_tier null (verified live 2026-10-19 and 2026-12-09).
         throw new UnsupportedParameterError({
           client: this.constructor.name,
           parameter: "fast_mode",
