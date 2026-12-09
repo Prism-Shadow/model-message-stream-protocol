@@ -3,6 +3,7 @@
 - **Date:** 2026-12-09
 - **Type:** feature
 - **Scope:** `minimax_official`, `zai_official`, `google_official`, `registry`, `ci`
+- **PR:** [#370](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/370)
 
 [中文版](2026-12-09-minimax-m4-glm-5-4-qwen4-nano-banana-3.zh.md)
 
