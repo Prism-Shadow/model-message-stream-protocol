@@ -3,11 +3,12 @@
 // mmsp-server.json that serves it, the lines that install, key and run each, and the prompt Copy for
 // agent puts on the clipboard. The page assembles a kit in the browser when a row's code button is
 // pressed, from what the row carries (its model, endpoint, client, kind, modalities, context window
-// and USD prices) and one table of the providers the page names, so the page ships one template
+// and USD prices by modality) and one table of the providers the page names, so the page ships one template
 // instead of 370 programs. Nothing here reads the registry or the build's environment: catalog.ts
 // decides an entry's kind, and the caller passes the site's origin.
 import { localePath, type Locale } from "./i18n";
-import type { Modality } from "../../../src_ts/src/registry.ts";
+import type { Modality, ModalityPrices } from "../../../src_ts/src/registry.ts";
+import type { UsageModality } from "../../../src_ts/src/types.ts";
 
 type Text = Record<Locale, string>;
 
@@ -36,8 +37,37 @@ export interface KitEntry {
   input_modalities: Modality[];
   output_modalities: Modality[];
   context_window?: number;
-  // USD per 1M of each usage count
-  pricing: { cached_tokens: number; prompt_tokens: number; thoughts_tokens: number; response_tokens: number };
+  // USD by modality, per 1M tokens and a call per call: each set's own prices, the cached set as a
+  // cache hit costs (its own price, else the prompt set's), so every set is complete as it stands
+  pricing: KitPricing;
+}
+
+export interface KitPricing {
+  cached_tokens: ModalityPrices;
+  prompt_tokens: ModalityPrices;
+  response_tokens: ModalityPrices;
+}
+
+// the order a set's prices are listed in, and the one a column falls back through where a set has no
+// text price: an image model's output shows its image price
+export const PRICE_ORDER: readonly UsageModality[] = ["text", "image", "video", "audio", "tool"];
+
+/** The price a column shows of a set: its text price, else its first of image, video, audio and a call. */
+export function shownPrice(set: ModalityPrices): [UsageModality, number] {
+  const modality = PRICE_ORDER.find((m) => set[m] !== undefined)!;
+  return [modality, set[modality]!];
+}
+
+/** Whether a set prices anything but text, so that the column's one figure does not tell all of it. */
+export function pricedByModality(set: ModalityPrices): boolean {
+  return Object.keys(set).some((m) => m !== "text");
+}
+
+/** A set's prices in order, each after its modality's name: "text 7.50, image 30.00". */
+export function formatPriceList(set: ModalityPrices, names: Record<UsageModality, string>, separator: string): string {
+  return PRICE_ORDER.filter((m) => set[m] !== undefined)
+    .map((m) => `${names[m]} ${formatPrice(set[m]!)}`)
+    .join(separator);
 }
 
 export interface ServerRow {
@@ -294,8 +324,9 @@ const PROMPT = {
     keyOf: (provider: string) => `${provider}'s API key`,
     modalities: "Modalities",
     context: (window: string, tokens: string) => `Context window: ${window} tokens (${tokens})`,
-    prices: "List prices per 1M tokens, USD",
-    price: { cached: "cached", input: "input", thoughts: "thinking", output: "output" },
+    prices: "List prices per 1M tokens, USD (a call per call)",
+    price: { cached: "cached", input: "input", output: "output (thinking too)" },
+    modality: { text: "text", image: "image", video: "video", audio: "audio", tool: "per call" },
     code: "Code",
     program: (language: string, file: string) => `${language}, \`${file}\`:`,
     steps: "Steps",
@@ -321,8 +352,9 @@ const PROMPT = {
     keyOf: (provider: string) => `${provider} 的 API key`,
     modalities: "模态",
     context: (window: string, tokens: string) => `上下文窗口：${window} tokens（${tokens}）`,
-    prices: "每百万 tokens 标价（美元）",
-    price: { cached: "缓存", input: "输入", thoughts: "推理", output: "输出" },
+    prices: "每百万 tokens 标价（美元，调用按次）",
+    price: { cached: "缓存", input: "输入", output: "输出（含推理）" },
+    modality: { text: "文本", image: "图像", video: "视频", audio: "音频", tool: "每次调用" },
     code: "代码",
     program: (language: string, file: string) => `${language}，\`${file}\`：`,
     steps: "步骤",
@@ -351,16 +383,20 @@ export function agentPromptFor(entry: KitEntry, provider: KitProvider, locale: L
   const words = PROMPT[locale];
   const kit = kitFor(entry, provider);
   const pricing = entry.pricing;
+  // a set priced by text alone reads as one figure; one priced by modality lists them
   const prices = (
     [
       ["cached", pricing.cached_tokens],
       ["input", pricing.prompt_tokens],
-      ["thoughts", pricing.thoughts_tokens],
       ["output", pricing.response_tokens],
     ] as const
   )
-    .map(([name, value]) => `${words.price[name]} ${formatPrice(value)}`)
-    .join(words.separator);
+    .map(([name, set]) =>
+      pricedByModality(set)
+        ? `${words.price[name]} (${formatPriceList(set, words.modality, words.separator)})`
+        : `${words.price[name]} ${formatPrice(set.text!)}`,
+    )
+    .join(locale === "zh" ? "；" : "; ");
   return [
     words.goal(entry.model, provider.name, entry.base_url),
     "",

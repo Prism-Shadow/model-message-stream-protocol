@@ -21,7 +21,7 @@ To add a target, copy the triple of a registry entry and name its key variable. 
 - **TTFT**: from the request to the first non-empty text or thinking delta.
 - **TPS**: thoughts plus response tokens, over the time from the first such delta to the last.
 - **Status**: `up` when every sample answered, `degraded` when some did, `down` when none did or the client could not be built, `nokey` when the key variable is empty (configuration, not an outage). A sample fails on any error or after 120 s, with one exception: an answer that is all thinking and stopped at `max_tokens` (`EmptyResponseError` with finish reason `length`) means the budget was too small for that answer, not that the channel failed, so the sample is asked once more with twice the `max_tokens`, and only that second answer decides it.
-- **Cost**: the summed usage at the registry's USD list price, both answers of a retried sample included: `(cached_tokens × cached price + prompt_tokens × prompt price + thoughts_tokens × thoughts price + response_tokens × response price) / 1,000,000`, a missing count read as 0. Every registry row prices all four buckets. Promotions and peak-hour rates are not counted.
+- **Cost**: the summed usage at the registry's USD list price, both answers of a retried sample included, by mmsp's `compute_cost` (MMSP-RFC-0012): for each of `text`, `image`, `video` and `audio`, `cached_tokens × cached price + prompt_tokens × prompt price + (thoughts_tokens + response_tokens) × response price`, summed and divided by 1,000,000, plus `response_tokens.tool × the response set's per-call tool price`. A modality a price set does not list costs that set's `text` price, a cache hit without a cached price the prompt price, and a null bucket or an unpriced call 0. Promotions and peak-hour rates are not counted.
 - **Errors**: `Class: message` on one line, at most 200 characters. Every `*_API_KEY` value in the environment, every `key=` URL parameter and every masked key tail a provider quotes (`****cdef`) is replaced by `***`.
 
 ## Data files
@@ -35,7 +35,9 @@ The key of every target is `<client>+<base_url>+<model>`, the registry triple jo
    "model": "...", "client": "...", "base_url": "...",
    "status": "up",                       // "up" | "degraded" | "down" | "nokey"
    "ok": 3, "ttft_ms": 412, "tps": 87.3, // medians over the samples that answered; null when none did
-   "usage": {"cached_tokens": 0, "prompt_tokens": 60, "thoughts_tokens": 40, "response_tokens": 1230}, // summed
+   "usage": {"cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+             "prompt_tokens": {"text": 60, "...": 0}, "thoughts_tokens": {"text": 40, "...": 0},
+             "response_tokens": {"text": 1230, "...": 0}}, // summed by bucket and modality; files written before 2026-12-09 hold one number a bucket
    "cost_usd": 0.00031,                  // null when the registry has no price for the key
    "error": null,                        // the last error when a sample failed
    "checked_at": "2026-10-19T04:35:02Z"}}}

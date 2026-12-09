@@ -5,9 +5,9 @@
 // the page cannot offer code the SDK does not run. The page's dialog assembles a kit in the browser
 // from the row; the build writes into the row what kitEntry() derives, the entry's kind, and into the
 // page's provider table what kitProvider() takes of each provider.
-import { listSupportedModels, type SupportedModel } from "../../../src_ts/src/registry.ts";
+import { listSupportedModels, priceOf, type ModalityPrices, type ModelPricing, type SupportedModel } from "../../../src_ts/src/registry.ts";
 import { providerOf, vendorOf, type Provider, type Vendor } from "./providers";
-import type { Kind, KitEntry, KitProvider } from "./kit";
+import { PRICE_ORDER, type Kind, type KitEntry, type KitPricing, type KitProvider } from "./kit";
 
 export { STATUS_DATA_URL } from "./status";
 export { PROVIDERS, providerOf, vendorOf, type Provider, type Vendor } from "./providers";
@@ -53,13 +53,22 @@ export function kitEntry(entry: SupportedModel): KitEntry {
     input_modalities,
     output_modalities,
     context_window,
-    pricing: {
-      cached_tokens: pricing.cached_tokens,
-      prompt_tokens: pricing.prompt_tokens,
-      thoughts_tokens: pricing.thoughts_tokens,
-      response_tokens: pricing.response_tokens,
-    },
+    pricing: kitPricing(pricing),
   };
+}
+
+/**
+ * A row's three price sets as the page shows them: the prompt and response sets as stored, and the
+ * cached set as a cache hit costs (MMSP's priceOf), over every modality the cached or prompt set
+ * names, so a row without cache prices shows its prompt prices under Cached.
+ */
+export function kitPricing(pricing: ModelPricing): KitPricing {
+  const cached: ModalityPrices = {};
+  for (const m of PRICE_ORDER) {
+    if (m === "tool" || (pricing.cached_tokens?.[m] === undefined && pricing.prompt_tokens[m] === undefined)) continue;
+    cached[m] = priceOf(pricing, "cached_tokens", m);
+  }
+  return { cached_tokens: cached, prompt_tokens: pricing.prompt_tokens, response_tokens: pricing.response_tokens };
 }
 
 export interface CatalogRow extends SupportedModel {
