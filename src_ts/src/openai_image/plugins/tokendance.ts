@@ -22,8 +22,8 @@ import type { UniConfig } from "../../types";
  * on `/images/generations`; they read the reference images from `image`, a list of HTTP(S) or data
  * URLs (verified live 2026-11-28 on Qwen-Image 2.1). Every model of its `openai:image-generations`
  * protocol bills per generated image and nothing for the input, while the answer reports the
- * image's size or its tokens, so its usage counts 1,000 response tokens per image and no prompt
- * tokens (MMSP-RFC-0012 §6).
+ * image's size or its tokens, so its usage counts 1,000 image tokens of the response per image and
+ * an all-zero prompt (MMSP-RFC-0012 §6).
  */
 export class TokenDancePlugin extends ClientPlugin {
   static readonly hosts = ["tokendance.space"];
@@ -47,6 +47,7 @@ export class TokenDancePlugin extends ClientPlugin {
     wireEvent.usage = {
       input_tokens: 0,
       output_tokens: 1000 * wireEvent.data.length,
+      output_tokens_details: { image_tokens: 1000 * wireEvent.data.length },
     };
   }
 }

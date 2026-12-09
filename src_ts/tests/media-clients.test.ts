@@ -33,6 +33,8 @@ import {
   UnsupportedContentError,
   UnsupportedOperationError,
   UnsupportedParameterError,
+  emptyModalityCounts,
+  textCounts,
 } from "../src";
 import { PLUGINS as IMAGE_PLUGINS } from "../src/openai_image/plugins";
 import { enabledPlugins } from "../src/plugin";
@@ -71,6 +73,22 @@ const IMAGE_ANSWERS: Record<string, unknown> = {
       total_tokens: 214,
     },
   },
+  // the reference edit of 2026-11-28: a 512x512 reference image and a prompt that recolors it
+  "gpt-image-2.6-flare": {
+    created: 1795890000,
+    background: "opaque",
+    data: [{ b64_json: PNG.toString("base64") }],
+    output_format: "png",
+    quality: "low",
+    size: "1024x1024",
+    usage: {
+      input_tokens: 1071,
+      input_tokens_details: { image_tokens: 1024, text_tokens: 47 },
+      output_tokens: 824,
+      output_tokens_details: { image_tokens: 824, text_tokens: 0 },
+      total_tokens: 1895,
+    },
+  },
   "bytedance-seed/seedream-5-0-flash": {
     created: 1793813712,
     data: [{ b64_json: JPEG.toString("base64"), media_type: "image/jpeg" }],
@@ -96,8 +114,8 @@ const IMAGE_ANSWERS: Record<string, unknown> = {
     data: [{ url: "{origin}/storage/expired.jpeg" }],
     usage: { generated_images: 1, output_tokens: 16384, total_tokens: 16384 },
   },
-  // OpenRouter splits Nano Banana's completion tokens, 1,120 of them the image's and the rest its
-  // thinking and text, and TokenDance reports a Qwen image's size alone
+  // OpenRouter splits Nano Banana's completion tokens: 1,120 of them the image's, 55 its thinking
+  // and the rest its text; TokenDance reports a Qwen image's size alone
   "google/gemini-nano-banana-2.1": {
     created: 0,
     data: [{ b64_json: JPEG.toString("base64"), media_type: "image/jpeg" }],
@@ -463,13 +481,12 @@ describe("media clients", () => {
       [PNG, "image/png"],
       [PNG, "image/png"],
     ]);
-    // OpenAI's input and output tokens, summed over the requests: the image tokens are the
-    // response and the text tokens, none here, the thoughts
+    // OpenAI's input and output tokens split by modality, summed over the requests
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 36,
-      thoughts_tokens: 0,
-      response_tokens: 392,
+      prompt_tokens: textCounts(36),
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), image: 392 },
     });
     expect(events[events.length - 1].finish_reason).toBe("stop");
   });
@@ -489,8 +506,12 @@ describe("media clients", () => {
         item.mime_type,
       ]),
     ).toEqual([[JPEG, "image/jpeg"]]);
+    // totals without a split by modality are text
     const usage = events[events.length - 1].usage_metadata!;
-    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([15, 4096]);
+    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([
+      textCounts(15),
+      textCounts(4096),
+    ]);
   });
 
   test("a linked image is downloaded without any credential and typed by its bytes", async () => {
@@ -528,7 +549,10 @@ describe("media clients", () => {
     ).toEqual([[JPEG, "image/jpeg"]]);
     // TokenDance reports its output tokens alone
     const usage = events[events.length - 1].usage_metadata!;
-    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([null, 16384]);
+    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([
+      null,
+      textCounts(16384),
+    ]);
   });
 
   test("the images of a message are its references on OpenAI's JSON edit request", async () => {
@@ -542,7 +566,7 @@ describe("media clients", () => {
       ],
     };
     const events = await run(
-      "gpt-image-2.5-flare",
+      "gpt-image-2.6-flare",
       "openai-official",
       [reference, text("A boat")],
       {},
@@ -554,7 +578,7 @@ describe("media clients", () => {
       [
         "/v1/images/edits",
         {
-          model: "gpt-image-2.5-flare",
+          model: "gpt-image-2.6-flare",
           prompt: "Swap the colors",
           images: [
             { image_url: "https://example.com/a.png" },
@@ -564,10 +588,17 @@ describe("media clients", () => {
       ],
       [
         "/v1/images/generations",
-        { model: "gpt-image-2.5-flare", prompt: "A boat" },
+        { model: "gpt-image-2.6-flare", prompt: "A boat" },
       ],
     ]);
     expect(done(events, "inline_data.done")).toHaveLength(2);
+    // the reference's tokens are the prompt's images, summed over the two requests
+    expect(events[events.length - 1].usage_metadata).toEqual({
+      cached_tokens: null,
+      prompt_tokens: { ...emptyModalityCounts(), text: 94, image: 2048 },
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), image: 1648 },
+    });
   });
 
   test.each<[string, ContentItem[], new (...args: never[]) => Error]>([
@@ -664,13 +695,13 @@ describe("media clients", () => {
     // Seedream bills per image and nothing for the input, whatever tokens are reported
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 0,
+      prompt_tokens: emptyModalityCounts(),
       thoughts_tokens: null,
-      response_tokens: 1000,
+      response_tokens: { ...emptyModalityCounts(), image: 1000 },
     });
   });
 
-  test("OpenRouter's image tokens are the response and the rest of its output the thoughts", async () => {
+  test("OpenRouter's output splits into the response's image and text and the thoughts", async () => {
     const events = await runWithPluginsOf(
       "https://openrouter.ai/api/v1",
       "google/gemini-nano-banana-2.1",
@@ -679,10 +710,10 @@ describe("media clients", () => {
 
     expect(requests[0].path).toBe("/v1/images/generations");
     expect(events[events.length - 1].usage_metadata).toEqual({
-      cached_tokens: null,
-      prompt_tokens: 1152,
-      thoughts_tokens: 170,
-      response_tokens: 1120,
+      cached_tokens: textCounts(0),
+      prompt_tokens: textCounts(1152),
+      thoughts_tokens: textCounts(55),
+      response_tokens: { ...emptyModalityCounts(), text: 115, image: 1120 },
     });
   });
 
@@ -710,9 +741,9 @@ describe("media clients", () => {
     // requests
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 0,
+      prompt_tokens: emptyModalityCounts(),
       thoughts_tokens: null,
-      response_tokens: 2000,
+      response_tokens: { ...emptyModalityCounts(), image: 2000 },
     });
   });
 

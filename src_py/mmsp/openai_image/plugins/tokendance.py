@@ -26,8 +26,8 @@ class TokenDancePlugin(ClientPlugin):
     `images` on `/images/generations`; they read the reference images from `image`, a list of HTTP(S)
     or data URLs (verified live 2026-11-28 on Qwen-Image 2.1). Every model of its
     `openai:image-generations` protocol bills per generated image and nothing for the input, while
-    the answer reports the image's size or its tokens, so its usage counts 1,000 response tokens per
-    image and no prompt tokens (MMSP-RFC-0012 §6).
+    the answer reports the image's size or its tokens, so its usage counts 1,000 image tokens of the
+    response per image and an all-zero prompt (MMSP-RFC-0012 §6).
     """
 
     hosts = ("tokendance.space",)
@@ -38,4 +38,9 @@ class TokenDancePlugin(ClientPlugin):
             request["body"]["image"] = [image["image_url"] for image in request["body"].pop("images")]
 
     def on_wire_event(self, wire_event: Any) -> None:
-        wire_event["usage"] = {"input_tokens": 0, "output_tokens": 1000 * len(wire_event["data"])}
+        images = 1000 * len(wire_event["data"])
+        wire_event["usage"] = {
+            "input_tokens": 0,
+            "output_tokens": images,
+            "output_tokens_details": {"image_tokens": images},
+        }

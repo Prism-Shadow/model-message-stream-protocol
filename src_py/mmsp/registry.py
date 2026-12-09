@@ -1257,7 +1257,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "model": "google/gemini-nano-banana-3",
         "base_url": _OPENROUTER,
         "client": "openai-image",
-        "input_modalities": ["Text"],
+        "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "pricing": _usd(1.5, 30.0),
     },

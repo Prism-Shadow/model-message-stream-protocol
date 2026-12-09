@@ -1256,7 +1256,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     model: "google/gemini-nano-banana-3",
     base_url: OPENROUTER,
     client: "openai-image",
-    input_modalities: ["Text"],
+    input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
     pricing: usd(1.5, 30.0),
   },

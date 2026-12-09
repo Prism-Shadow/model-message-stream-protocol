@@ -27,7 +27,15 @@ from ..errors import (
     UnsupportedParameterError,
 )
 from ..plugin import enabled_plugins
-from ..types import UniConfig, UniEvent, UniMessage
+from ..types import (
+    UniConfig,
+    UniEvent,
+    UniMessage,
+    UsageMetadata,
+    add_modality_counts,
+    empty_modality_counts,
+    text_counts,
+)
 from ..utils import openai_client_options, resolve_credentials
 from .plugins import PLUGINS
 
@@ -168,6 +176,65 @@ class OpenaiImageClient(LLMClient):
             "finish_reason": None,
         }
 
+    @staticmethod
+    def _usage(answer: dict[str, Any]) -> UsageMetadata:
+        """
+        The usage of one answer, split by modality as its details report it.
+
+        OpenAI reports input and output tokens, OpenRouter prompt and completion tokens. The input's
+        `cached_tokens` are the cached bucket and its `image_tokens` the prompt's images, the rest of
+        the input its text; the output's `image_tokens` are the response's images, its
+        `reasoning_tokens` the thoughts, and the rest of the output the response's text. A split
+        larger than the total it is part of is not read: the total is text alone. A bucket the
+        answer reports nothing for is None.
+        """
+        usage = answer.get("usage") or {}
+        counted: UsageMetadata = {
+            "cached_tokens": None,
+            "prompt_tokens": None,
+            "thoughts_tokens": None,
+            "response_tokens": None,
+        }
+
+        input_count = usage.get("input_tokens")
+        if input_count is None:
+            input_count = usage.get("prompt_tokens")
+        if input_count is not None:
+            details = usage.get("input_tokens_details") or usage.get("prompt_tokens_details") or {}
+            cached = details.get("cached_tokens") or 0
+            if cached > input_count:
+                cached = 0
+            image = details.get("image_tokens") or 0
+            if image > input_count - cached:
+                image = 0
+            if details.get("cached_tokens") is not None:
+                counted["cached_tokens"] = text_counts(cached)
+            counted["prompt_tokens"] = {
+                **empty_modality_counts(),
+                "text": input_count - cached - image,
+                "image": image,
+            }
+
+        output_count = usage.get("output_tokens")
+        if output_count is None:
+            output_count = usage.get("completion_tokens")
+        if output_count is not None:
+            details = usage.get("output_tokens_details") or usage.get("completion_tokens_details") or {}
+            image = details.get("image_tokens") or 0
+            if image > output_count:
+                image = 0
+            reasoning = details.get("reasoning_tokens") or 0
+            if reasoning > output_count - image:
+                reasoning = 0
+            if details.get("reasoning_tokens") is not None:
+                counted["thoughts_tokens"] = text_counts(reasoning)
+            counted["response_tokens"] = {
+                **empty_modality_counts(),
+                "text": output_count - image - reasoning,
+                "image": image,
+            }
+        return counted
+
     async def _image_bytes(self, image: dict[str, Any]) -> bytes:
         """The bytes of one image an answer lists: its `b64_json` decoded, else its `url` downloaded.
 
@@ -198,9 +265,12 @@ class OpenaiImageClient(LLMClient):
     ) -> AsyncIterator[UniEvent]:
         """Generate images using an OpenAI Images-compatible API, one request per message."""
         params = self.transform_uni_config_to_model_config(config)
-        prompt_tokens = None
-        thoughts_tokens = None
-        response_tokens = None
+        usage: UsageMetadata = {
+            "cached_tokens": None,
+            "prompt_tokens": None,
+            "thoughts_tokens": None,
+            "response_tokens": None,
+        }
         for prompt, references in self.transform_uni_message_to_model_input(messages):
             # a message with images edits them on OpenAI's JSON edit request; the generations
             # endpoint refuses `images` ("Unknown parameter: 'images'.", verified live 2026-11-28)
@@ -219,37 +289,17 @@ class OpenaiImageClient(LLMClient):
                 plugin.on_event(event)
             yield event
 
-            # OpenAI reports input and output tokens and OpenRouter prompt and completion tokens, each
-            # summed over the requests. Where the output is split by modality, the image tokens are
-            # the response and the rest of the output, text and thinking at one price, the thoughts
-            # (MMSP-RFC-0012 §5)
-            usage = answer.get("usage") or {}
-            prompt_count = usage.get("input_tokens")
-            if prompt_count is None:
-                prompt_count = usage.get("prompt_tokens")
-            if prompt_count is not None:
-                prompt_tokens = (prompt_tokens or 0) + prompt_count
-            output_count = usage.get("output_tokens")
-            if output_count is None:
-                output_count = usage.get("completion_tokens")
-            details = usage.get("output_tokens_details") or usage.get("completion_tokens_details") or {}
-            image_count = details.get("image_tokens")
-            if output_count is not None and image_count:
-                thoughts_tokens = (thoughts_tokens or 0) + output_count - image_count
-                response_tokens = (response_tokens or 0) + image_count
-            elif output_count is not None:
-                response_tokens = (response_tokens or 0) + output_count
+            # each bucket summed over the requests (MMSP-RFC-0012 §5)
+            counted = self._usage(answer)
+            for key, bucket in counted.items():
+                if bucket is not None:
+                    usage[key] = add_modality_counts(usage[key], bucket)
 
         yield {
             "role": "assistant",
             "event_type": "stop",
             "content_items": [],
-            "usage_metadata": {
-                "cached_tokens": None,
-                "prompt_tokens": prompt_tokens,
-                "thoughts_tokens": thoughts_tokens,
-                "response_tokens": response_tokens,
-            },
+            "usage_metadata": usage,
             "finish_reason": "stop",
         }
 

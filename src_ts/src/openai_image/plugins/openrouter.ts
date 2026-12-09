@@ -22,8 +22,9 @@ import type { UniConfig } from "../../types";
  * reference images as `input_references`, each a `{"type": "image_url", "image_url": {"url"}}`
  * holding an HTTP(S) or data URL. Seedream is billed by the generated image, whatever tokens the
  * answer reports ($0.018 for a 1024x1024 image of 4,096 tokens on Seedream 5.0 Flash), so its usage
- * counts 1,000 response tokens per image and no prompt tokens (MMSP-RFC-0012 §6). The $0.008 that
- * Seedream 5.5 bills per reference image beside it is not counted.
+ * counts 1,000 image tokens of the response per image and an all-zero prompt (MMSP-RFC-0012 §6).
+ * The $0.008 that Seedream 5.5 bills per reference image beside it is not counted: the answer
+ * reports no reference.
  */
 export class OpenRouterPlugin extends ClientPlugin {
   static readonly hosts = ["openrouter.ai"];
@@ -51,6 +52,7 @@ export class OpenRouterPlugin extends ClientPlugin {
       wireEvent.usage = {
         input_tokens: 0,
         output_tokens: 1000 * wireEvent.data.length,
+        output_tokens_details: { image_tokens: 1000 * wireEvent.data.length },
       };
     }
   }

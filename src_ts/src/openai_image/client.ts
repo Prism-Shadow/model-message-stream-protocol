@@ -21,7 +21,15 @@ import {
   UnsupportedParameterError,
 } from "../errors";
 import { enabledPlugins } from "../plugin";
-import { UniConfig, UniEvent, UniMessage } from "../types";
+import {
+  UniConfig,
+  UniEvent,
+  UniMessage,
+  UsageMetadata,
+  addModalityCounts,
+  emptyModalityCounts,
+  textCounts,
+} from "../types";
 import { openaiClientOptions, resolveCredentials } from "../utils";
 import { PLUGINS } from "./plugins";
 
@@ -41,12 +49,26 @@ interface ImageAnswer {
   usage?: {
     input_tokens?: number;
     output_tokens?: number;
+    input_tokens_details?: InputDetails;
+    output_tokens_details?: OutputDetails;
     // OpenRouter's names
     prompt_tokens?: number;
     completion_tokens?: number;
-    output_tokens_details?: { image_tokens?: number };
-    completion_tokens_details?: { image_tokens?: number };
+    prompt_tokens_details?: InputDetails;
+    completion_tokens_details?: OutputDetails;
   };
+}
+
+/** The input split an answer's usage reports, as far as the client reads it. */
+interface InputDetails {
+  image_tokens?: number | null;
+  cached_tokens?: number | null;
+}
+
+/** The output split an answer's usage reports, as far as the client reads it. */
+interface OutputDetails {
+  image_tokens?: number | null;
+  reasoning_tokens?: number | null;
 }
 
 /** A reference image as an `images` entry of OpenAI's JSON edit request. */
@@ -240,6 +262,69 @@ export class OpenaiImageClient extends LLMClient {
   }
 
   /**
+   * The usage of one answer, split by modality as its details report it.
+   *
+   * OpenAI reports input and output tokens, OpenRouter prompt and completion tokens. The input's
+   * `cached_tokens` are the cached bucket and its `image_tokens` the prompt's images, the rest of
+   * the input its text; the output's `image_tokens` are the response's images, its
+   * `reasoning_tokens` the thoughts, and the rest of the output the response's text. A split larger
+   * than the total it is part of is not read: the total is text alone. A bucket the answer reports
+   * nothing for is null.
+   */
+  private _usage(answer: ImageAnswer): UsageMetadata {
+    const usage = answer.usage ?? {};
+    const counted: UsageMetadata = {
+      cached_tokens: null,
+      prompt_tokens: null,
+      thoughts_tokens: null,
+      response_tokens: null,
+    };
+
+    const input = usage.input_tokens ?? usage.prompt_tokens;
+    if (input !== undefined && input !== null) {
+      const details =
+        usage.input_tokens_details ?? usage.prompt_tokens_details ?? {};
+      let cached = details.cached_tokens ?? 0;
+      if (cached > input) cached = 0;
+      let image = details.image_tokens ?? 0;
+      if (image > input - cached) image = 0;
+      if (
+        details.cached_tokens !== undefined &&
+        details.cached_tokens !== null
+      ) {
+        counted.cached_tokens = textCounts(cached);
+      }
+      counted.prompt_tokens = {
+        ...emptyModalityCounts(),
+        text: input - cached - image,
+        image,
+      };
+    }
+
+    const output = usage.output_tokens ?? usage.completion_tokens;
+    if (output !== undefined && output !== null) {
+      const details =
+        usage.output_tokens_details ?? usage.completion_tokens_details ?? {};
+      let image = details.image_tokens ?? 0;
+      if (image > output) image = 0;
+      let reasoning = details.reasoning_tokens ?? 0;
+      if (reasoning > output - image) reasoning = 0;
+      if (
+        details.reasoning_tokens !== undefined &&
+        details.reasoning_tokens !== null
+      ) {
+        counted.thoughts_tokens = textCounts(reasoning);
+      }
+      counted.response_tokens = {
+        ...emptyModalityCounts(),
+        text: output - image - reasoning,
+        image,
+      };
+    }
+    return counted;
+  }
+
+  /**
    * The bytes of one image an answer lists: its `b64_json` decoded, else its `url` downloaded.
    *
    * The `url` points at the gateway's object storage, not at the endpoint, so the download goes
@@ -276,9 +361,12 @@ export class OpenaiImageClient extends LLMClient {
     signal?: AbortSignal;
   }): AsyncGenerator<UniEvent> {
     const params = this.transformUniConfigToModelConfig(options.config);
-    let promptTokens: number | null = null;
-    let thoughtsTokens: number | null = null;
-    let responseTokens: number | null = null;
+    const usage: UsageMetadata = {
+      cached_tokens: null,
+      prompt_tokens: null,
+      thoughts_tokens: null,
+      response_tokens: null,
+    };
     for (const [prompt, references] of this.transformUniMessageToModelInput(
       options.messages,
     )) {
@@ -307,24 +395,12 @@ export class OpenaiImageClient extends LLMClient {
       for (const plugin of this._plugins) plugin.onEvent(event);
       yield event;
 
-      // OpenAI reports input and output tokens and OpenRouter prompt and completion tokens, each
-      // summed over the requests. Where the output is split by modality, the image tokens are the
-      // response and the rest of the output, text and thinking at one price, the thoughts
-      // (MMSP-RFC-0012 §5)
-      const usage = answer.usage ?? {};
-      const promptCount = usage.input_tokens ?? usage.prompt_tokens;
-      if (promptCount !== undefined && promptCount !== null) {
-        promptTokens = (promptTokens ?? 0) + promptCount;
-      }
-      const outputCount = usage.output_tokens ?? usage.completion_tokens;
-      const details =
-        usage.output_tokens_details ?? usage.completion_tokens_details ?? {};
-      const imageCount = details.image_tokens;
-      if (outputCount !== undefined && outputCount !== null && imageCount) {
-        thoughtsTokens = (thoughtsTokens ?? 0) + outputCount - imageCount;
-        responseTokens = (responseTokens ?? 0) + imageCount;
-      } else if (outputCount !== undefined && outputCount !== null) {
-        responseTokens = (responseTokens ?? 0) + outputCount;
+      // each bucket summed over the requests (MMSP-RFC-0012 §5)
+      const counted = this._usage(answer);
+      for (const key of Object.keys(counted) as (keyof UsageMetadata)[]) {
+        if (counted[key] !== null) {
+          usage[key] = addModalityCounts(usage[key], counted[key]);
+        }
       }
     }
 
@@ -332,12 +408,7 @@ export class OpenaiImageClient extends LLMClient {
       role: "assistant",
       event_type: "stop",
       content_items: [],
-      usage_metadata: {
-        cached_tokens: null,
-        prompt_tokens: promptTokens,
-        thoughts_tokens: thoughtsTokens,
-        response_tokens: responseTokens,
-      },
+      usage_metadata: usage,
       finish_reason: "stop",
     };
   }
