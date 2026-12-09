@@ -2,4 +2,4 @@
 
 [中文版](README.zh.md)
 
-- [2026-11-28] `google-official` and `google-genai` counted the image, video or audio tokens of a response's modality details as `response_tokens` and its text with `thoughts_tokens`, and the `gemini` plugin of `openai-speech` counted Gemini TTS at ⌈audio seconds × 25⌉ `response_tokens` per response. ([details](2026-11-28-modality-usage.md), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366))
+- [2026-11-28] Every `UsageMetadata` bucket became a `ModalityCounts` (`text`, `image`, `video`, `audio` tokens and billed `tool` calls), filled by every client from its vendor's modality breakdown, with `sumModalityCounts` / `sum_modality_counts` giving a bucket's tokens; Breaking, for 0.6.0. ([details](2026-11-28-modality-usage.md), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366))

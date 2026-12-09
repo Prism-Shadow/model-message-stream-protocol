@@ -2,4 +2,4 @@
 
 [English](README.md)
 
-- [2026-11-28] `google-official` 与 `google-genai` 把响应模态明细中的图像、视频或音频 token 计为 `response_tokens`，把文本计入 `thoughts_tokens`；`openai-speech` 的 `gemini` 插件对每个响应把 Gemini TTS 记为 ⌈音频秒数 × 25⌉ 个 `response_tokens`。([详情](2026-11-28-modality-usage.zh.md), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366))
+- [2026-11-28] 每个 `UsageMetadata` 分桶改为 `ModalityCounts`（`text`、`image`、`video`、`audio` 的 token 数与计费的 `tool` 调用次数），由各客户端按厂商的模态细分填写，`sumModalityCounts` / `sum_modality_counts` 给出分桶的 token 数；不兼容变更，随 0.6.0 发布。([详情](2026-11-28-modality-usage.zh.md), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366))

@@ -1,29 +1,47 @@
 ---
-description: 一次响应的四个 token 计数，以及它们如何相加。
+description: 一次响应的四个用量分桶、每个分桶按模态的计数，以及它们如何相加。
 ---
 
-每条流的最后一个事件 `stop` 会携带本次请求的 token 计数，位于 `usage_metadata` 字段中。
+每条流的最后一个事件 `stop` 会携带本次请求的计费用量，位于 `usage_metadata` 字段中：共四个分桶，每个分桶按模态计数。
 
 ```json
-{"cached_tokens": 120, "prompt_tokens": 412, "thoughts_tokens": 31, "response_tokens": 27}
+{
+  "cached_tokens":   {"text": 120, "image": 0,   "video": 0, "audio": 0, "tool": 0},
+  "prompt_tokens":   {"text": 412, "image": 258, "video": 0, "audio": 0, "tool": 0},
+  "thoughts_tokens": {"text": 31,  "image": 0,   "video": 0, "audio": 0, "tool": 0},
+  "response_tokens": {"text": 27,  "image": 0,   "video": 0, "audio": 0, "tool": 1}
+}
 ```
 
-| 字段 | 计数 |
+| 分桶 | 计数 |
 | --- | --- |
-| `cached_tokens` | 从服务商缓存读取的输入 token |
-| `prompt_tokens` | 未命中缓存的输入 token |
-| `thoughts_tokens` | 用于思考的输出 token |
-| `response_tokens` | 回答本身的输出 token |
+| `cached_tokens` | 从服务商缓存读取的输入 |
+| `prompt_tokens` | 未命中缓存的输入 |
+| `thoughts_tokens` | 用于思考的输出 |
+| `response_tokens` | 回答本身的输出，以及服务商计费的工具调用 |
+
+每个分桶都是一个 `ModalityCounts`，五个键始终齐全：
+
+| 键 | 计数 |
+| --- | --- |
+| `text` | 文本 token（含文档）；服务商不报告细分时，整个计数都记在这里 |
+| `image`、`video`、`audio` | 该媒体的 token，以服务商报告的细分为准 |
+| `tool` | 服务商按次计费的调用：服务端工具调用（Anthropic 网页搜索、Gemini grounding 查询）与按请求计费的端点（`deepseek-search`、`deepseek-fetch`），只出现在 `response_tokens` 中。 |
+
+服务商按模态细分某个计数时，各媒体计入各自的键，其余部分计入 `text`。思考计入 `thoughts_tokens.text`。
 
 ## 总计
 
+`sum_modality_counts`（TypeScript 中为 `sumModalityCounts`）给出一个分桶的 token 数：`text + image + video + audio`，不含 `tool`，null 分桶记为 `0`。
+
 ```text
-input_tokens  = cached_tokens + prompt_tokens
-output_tokens = thoughts_tokens + response_tokens
+input_tokens  = sum(cached_tokens) + sum(prompt_tokens)
+output_tokens = sum(thoughts_tokens) + sum(response_tokens)
 total_tokens  = input_tokens + output_tokens
+tool_calls    = response_tokens.tool
 ```
 
-服务商未报告的计数为 null，应视为零。
+服务商未报告的分桶为 null。`add_modality_counts`（`addModalityCounts`）按键相加两个分桶（null 视为全零），可用于累计多轮的用量。
 
 ## 读取位置
 
