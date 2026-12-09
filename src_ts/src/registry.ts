@@ -12,24 +12,97 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import type { ModalityCounts, UsageMetadata, UsageModality } from "./types";
+
 // "Embed" is an embedding vector, and "Web" the pages a web tool answers with (`webtool.done`)
 export type Modality = "Text" | "Image" | "Video" | "Audio" | "Embed" | "Web";
 export type Currency = "USD" | "CNY";
 
 /**
- * Prices per million tokens for MMSP's usage buckets.
- *
- * Keys mirror `usage_metadata`: `cached_tokens` (cache-hit price, absent when
- * the platform publishes none), `prompt_tokens` (non-cached input), and
- * `response_tokens` (the output price). Thinking has no price of its own: a
- * turn's `thoughts_tokens` are output, billed at `response_tokens`.
- * Values are in the currency requested from listSupportedModels.
+ * The prices of one price set, by modality, keyed like `ModalityCounts`: `text`, `image`, `video`
+ * and `audio` in currency per million tokens, `tool` in currency per billed call. A key a row does
+ * not list is absent; an explicit 0 means free.
+ */
+export interface ModalityPrices {
+  text?: number;
+  image?: number;
+  video?: number;
+  audio?: number;
+  tool?: number;
+}
+
+/**
+ * A row's prices in three sets, keyed like `usage_metadata`'s buckets: `prompt_tokens` (input not
+ * served from cache), `response_tokens` (output; it prices both the `thoughts_tokens` and the
+ * `response_tokens` counts) and the optional `cached_tokens` (input served from cache). Each set
+ * prices by modality; `priceOf` resolves a modality a set does not list, and `computeCost` prices
+ * a turn's usage. Values are in the currency requested from listSupportedModels.
  */
 export interface ModelPricing {
   currency: Currency;
-  prompt_tokens: number;
-  response_tokens: number;
-  cached_tokens?: number;
+  prompt_tokens: ModalityPrices;
+  response_tokens: ModalityPrices;
+  cached_tokens?: ModalityPrices;
+}
+
+/** One of `ModelPricing`'s three price sets. */
+export type PriceSet = "prompt_tokens" | "response_tokens" | "cached_tokens";
+
+const TOKEN_MODALITIES = ["text", "image", "video", "audio"] as const;
+
+/**
+ * The price of one modality in one set, `undefined` where the row prices it nowhere.
+ *
+ * A token modality the prompt or response set does not list costs that set's `text` price. A
+ * cache hit costs the cached set's own price for the modality, else the cached `text` price, else
+ * what the prompt set charges for the modality. `tool` is per call, never per token, so it falls
+ * back to nothing: a row bills calls only where its response set lists `tool`.
+ */
+export function priceOf(
+  pricing: ModelPricing,
+  set: PriceSet,
+  modality: UsageModality,
+): number | undefined {
+  if (modality === "tool") return pricing[set]?.tool;
+  if (set === "cached_tokens") {
+    const cached = pricing.cached_tokens;
+    return (
+      cached?.[modality] ??
+      cached?.text ??
+      priceOf(pricing, "prompt_tokens", modality)
+    );
+  }
+  const prices = pricing[set];
+  return prices[modality] ?? prices.text;
+}
+
+/**
+ * The cost of one turn in `pricing.currency`: every token count times its price over a million,
+ * thinking and the answer both at the response prices, plus each billed tool call at the response
+ * set's per-call `tool` price. A null bucket counts as zero, and so does an unpriced modality.
+ */
+export function computeCost(
+  usage: UsageMetadata,
+  pricing: ModelPricing,
+): number {
+  const count = (
+    bucket: ModalityCounts | null | undefined,
+    m: UsageModality,
+  ): number => bucket?.[m] ?? 0;
+  const price = (set: PriceSet, m: UsageModality): number =>
+    priceOf(pricing, set, m) ?? 0;
+  let tokens = 0;
+  for (const m of TOKEN_MODALITIES) {
+    tokens +=
+      count(usage.cached_tokens, m) * price("cached_tokens", m) +
+      count(usage.prompt_tokens, m) * price("prompt_tokens", m) +
+      (count(usage.thoughts_tokens, m) + count(usage.response_tokens, m)) *
+        price("response_tokens", m);
+  }
+  return (
+    tokens / 1e6 +
+    count(usage.response_tokens, "tool") * price("response_tokens", "tool")
+  );
 }
 
 /**
@@ -37,8 +110,13 @@ export interface ModelPricing {
  *
  * (model, base_url, client) maps directly onto the AutoLLMClient constructor:
  * `new AutoLLMClient({ model, baseUrl: base_url, clientType: client })`.
- * Modalities describe what is usable through that client; `context_window` and
- * `pricing` are omitted where the platform publishes no authoritative value.
+ * Modalities describe what is usable through that client; `context_window` is
+ * omitted where the platform publishes no authoritative value. Every entry has
+ * `pricing`, which prices every modality the row inputs and outputs, directly
+ * or through `text`: a free endpoint stores 0, a model billed per image stores
+ * that price × 1,000 per million `image` response tokens (its client counts
+ * 1,000 an image), and one billed per request stores the request's price as
+ * the response set's per-call `tool` price.
  *
  * `pricing` is the standing price the row's platform publishes, which is not always the model
  * vendor's list price. A vendor's own endpoint stores its list price. A gateway stores the rate it
@@ -55,7 +133,7 @@ export interface SupportedModel {
   input_modalities: Modality[];
   output_modalities: Modality[];
   context_window?: number;
-  pricing?: ModelPricing;
+  pricing: ModelPricing;
 }
 
 const GOOGLE = "https://generativelanguage.googleapis.com";
@@ -91,25 +169,92 @@ const JINA_READER = "https://r.jina.ai";
 // platform's numbers.
 const CNY_PER_USD = 7.0;
 
-function usd(prompt: number, output: number, cached?: number): ModelPricing {
-  return {
-    currency: "USD",
-    prompt_tokens: prompt,
-    response_tokens: output,
-    ...(cached !== undefined ? { cached_tokens: cached } : {}),
+/** A media modality's prices in the three sets, as a row helper takes them. */
+interface MediaPrices {
+  prompt?: number;
+  response?: number;
+  cached?: number;
+}
+
+/** The prices a row states beyond its text input and text output prices. */
+interface PriceExtras {
+  /** The text cache-hit price; without it a cache hit costs the input price. */
+  cached?: number;
+  image?: MediaPrices;
+  video?: MediaPrices;
+  audio?: MediaPrices;
+  /** The price of one billed call, in the response set. */
+  tool?: number;
+}
+
+function usd(
+  prompt: number | null,
+  output: number | null,
+  extras: PriceExtras = {},
+): ModelPricing {
+  // a row states only the prices the platform lists: the text input and output prices (null where
+  // the platform lists none, as on a model that only outputs an image), and each media price and
+  // cache-hit price that differs; priceOf resolves the rest through text and the prompt set
+  const set = (
+    text: number | null | undefined,
+    pick: (m: MediaPrices) => number | undefined,
+    tool?: number,
+  ): ModalityPrices => {
+    const prices: ModalityPrices = {};
+    if (text !== null && text !== undefined) prices.text = text;
+    for (const m of ["image", "video", "audio"] as const) {
+      const media = extras[m];
+      const value = media ? pick(media) : undefined;
+      if (value !== undefined) prices[m] = value;
+    }
+    if (tool !== undefined) prices.tool = tool;
+    return prices;
   };
+  const pricing: ModelPricing = {
+    currency: "USD",
+    prompt_tokens: set(prompt, (m) => m.prompt),
+    response_tokens: set(output, (m) => m.response, extras.tool),
+  };
+  const cached = set(extras.cached, (m) => m.cached);
+  if (Object.keys(cached).length > 0) pricing.cached_tokens = cached;
+  return pricing;
 }
 
 /**
  * Declare a CNY-denominated price; storage stays USD (converted at 7 CNY/USD).
  */
-function cny(prompt: number, output: number, cached?: number): ModelPricing {
-  const rate = (v: number): number => Math.round((v / CNY_PER_USD) * 1e6) / 1e6;
+function cny(
+  prompt: number | null,
+  output: number | null,
+  extras: PriceExtras = {},
+): ModelPricing {
+  const media = (m: MediaPrices | undefined): MediaPrices | undefined =>
+    m && {
+      prompt: m.prompt === undefined ? undefined : toUsd(m.prompt),
+      response: m.response === undefined ? undefined : toUsd(m.response),
+      cached: m.cached === undefined ? undefined : toUsd(m.cached),
+    };
   return usd(
-    rate(prompt),
-    rate(output),
-    cached !== undefined ? rate(cached) : undefined,
+    prompt === null ? null : toUsd(prompt),
+    output === null ? null : toUsd(output),
+    {
+      cached: extras.cached === undefined ? undefined : toUsd(extras.cached),
+      image: media(extras.image),
+      video: media(extras.video),
+      audio: media(extras.audio),
+      tool:
+        extras.tool === undefined ? undefined : toUsd(extras.tool, TOOL_DIGITS),
+    },
   );
+}
+
+// A per-million price keeps 6 decimals through the 7 CNY/USD conversion and a per-call price 9,
+// the same relative precision for a price a thousand to a million times smaller.
+const PRICE_DIGITS = 1e6;
+const TOOL_DIGITS = 1e9;
+
+function toUsd(value: number, digits: number = PRICE_DIGITS): number {
+  return Math.round((value / CNY_PER_USD) * digits) / digits;
 }
 
 // Prices in USD per million tokens (CNY prices pre-converted at 7 CNY/USD).
@@ -129,7 +274,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(3.0, 15.0, 0.15),
+    pricing: usd(3.0, 15.0, { cached: 0.15 }),
   },
   {
     // aistudio.google.com/docs/pricing (read 2026-11-16)
@@ -139,7 +284,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.5, 7.5, 0.075),
+    pricing: usd(1.5, 7.5, { cached: 0.075 }),
   },
   {
     model: "gemini-4-argon",
@@ -148,7 +293,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(4.0, 20.0, 0.2),
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
     // aistudio.google.com/docs/pricing (read 2026-11-10); the introductory price runs through
@@ -159,7 +304,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(4.0, 20.0, 0.2),
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
     model: "gemini-3.8-flash",
@@ -171,7 +316,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     // Google runs a launch discount through 2026-12-31 on this row and on gemini-3.6-flash
     // below; the list price is stored regardless, because applying a running
     // promotion belongs to the consumer, not to the registry.
-    pricing: usd(1.5, 7.5, 0.15),
+    pricing: usd(1.5, 7.5, { cached: 0.15 }),
   },
   {
     model: "gemini-3.6-flash",
@@ -180,7 +325,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.5, 7.5, 0.15),
+    pricing: usd(1.5, 7.5, { cached: 0.15 }),
   },
   {
     model: "gemini-3.5-flash-lite",
@@ -189,7 +334,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.3, 2.5, 0.03),
+    pricing: usd(0.3, 2.5, { cached: 0.03 }),
   },
   {
     // ai.google.dev/gemini-api/docs/pricing (read 2026-10-24), the tier for prompts up to 200K
@@ -200,7 +345,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(2.0, 12.0, 0.2),
+    pricing: usd(2.0, 12.0, { cached: 0.2 }),
   },
   {
     // ai.google.dev/gemini-api/docs/pricing (read 2026-10-24); audio input costs $0.50 and its
@@ -211,7 +356,10 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.25, 1.5, 0.025),
+    pricing: usd(0.25, 1.5, {
+      cached: 0.025,
+      audio: { prompt: 0.5, cached: 0.05 },
+    }),
   },
   {
     // ai.google.dev/gemini-api/docs/pricing (read 2026-10-24); audio input costs $1 and its cache
@@ -222,78 +370,93 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.5, 3.0, 0.05),
+    pricing: usd(0.5, 3.0, {
+      cached: 0.05,
+      audio: { prompt: 1.0, cached: 0.1 },
+    }),
   },
   {
     // aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-3
-    // (read 2026-12-09): $1.50 input, $30.00 image output; thinking is billed as output, at $30.00,
-    // although the page lists text output and thoughts at $7.50
+    // (read 2026-12-09): $1.50 input, $7.50 text output and thinking, $30.00 image output
     model: "gemini-nano-banana-3",
     base_url: GOOGLE,
     client: "google-official",
     input_modalities: ["Text", "Image", "Video"],
     output_modalities: ["Image"],
     context_window: 131072,
-    pricing: usd(1.5, 30.0),
+    pricing: usd(1.5, 7.5, { image: { response: 30.0 } }),
   },
   {
     // aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-2.1
-    // (read 2026-11-19): $1.50 input, $30.00 image output; thinking is billed as output, at $30.00,
-    // although the page lists text output and thoughts at $7.50
+    // (read 2026-11-28): $1.50 input, $7.50 text output and thinking, $30.00 image output
     model: "gemini-nano-banana-2.1",
     base_url: GOOGLE,
     client: "google-official",
     input_modalities: ["Text", "Image", "Video"],
     output_modalities: ["Image"],
     context_window: 131072,
-    pricing: usd(1.5, 30.0),
+    pricing: usd(1.5, 7.5, { image: { response: 30.0 } }),
   },
   {
+    // aistudio.google.com/docs/pricing (read 2026-11-28): $0.25 input, $1.50 text output and thinking,
+    // $30.00 image output
     model: "gemini-3.1-flash-lite-image",
     base_url: GOOGLE,
     client: "google-official",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
+    pricing: usd(0.25, 1.5, { image: { response: 30.0 } }),
   },
   {
+    // aistudio.google.com/docs/pricing (read 2026-11-28): $0.50 input, $3 text output and thinking, $60
+    // image output
     model: "gemini-3.1-flash-image",
     base_url: GOOGLE,
     client: "google-official",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
+    pricing: usd(0.5, 3.0, { image: { response: 60.0 } }),
   },
   {
+    // aistudio.google.com/docs/pricing (read 2026-11-28): $1.00 text input, $18.00 audio output (25
+    // tokens a second); through 2026-12-31 Google bills $0.50 and $9.00
     model: "gemini-3.8-flash-tts",
     base_url: GOOGLE,
     client: "google-official",
     input_modalities: ["Text"],
     output_modalities: ["Audio"],
+    pricing: usd(1.0, null, { audio: { response: 18.0 } }),
   },
   {
+    // aistudio.google.com/docs/pricing (read 2026-11-28): $1.00 text input, $12.00 audio output (25
+    // tokens a second); through 2026-12-31 Google bills $0.50 and $6.00
     model: "gemini-3.8-flash-lite-tts",
     base_url: GOOGLE,
     client: "google-official",
     input_modalities: ["Text"],
     output_modalities: ["Audio"],
+    pricing: usd(1.0, null, { audio: { response: 12.0 } }),
   },
   {
-    // the video is billed per output token (5,792 a second at the default 720p, ~$0.70 for the default
-    // 10 s); thinking is billed as output, at $12, although the page lists text output at $9; context
-    // window = input token limit (pricing page and model page, read 2026-11-06)
+    // aistudio.google.com/docs/pricing (read 2026-11-28): $1.50 input, $9 text output and thinking, $12
+    // video output (5,792 tokens a second at the default 720p, ~$0.70 for the default 10 s); context
+    // window = input token limit (model page, read 2026-11-06)
     model: "gemini-omni-1.2-flash",
     base_url: GOOGLE,
     client: "google-official",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Video"],
     context_window: 131072,
-    pricing: usd(1.5, 12.0),
+    pricing: usd(1.5, 9.0, { video: { response: 12.0 } }),
   },
   {
+    // aistudio.google.com/docs/pricing (read 2026-11-28): $0.20 per 1M text input tokens
     model: "gemini-embedding-2",
     base_url: GOOGLE,
     client: "google-official",
     input_modalities: ["Text"],
     output_modalities: ["Embed"],
+    pricing: usd(0.2, 0.0),
   },
   {
     // cache reads are 2.5% of the input price
@@ -303,7 +466,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(10.0, 50.0, 0.25),
+    pricing: usd(10.0, 50.0, { cached: 0.25 }),
   },
   {
     // cache reads are 5% of the input price
@@ -313,7 +476,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(4.0, 20.0, 0.2),
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
     model: "claude-sonnet-5-5",
@@ -322,7 +485,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.0, 10.0, 0.1),
+    pricing: usd(2.0, 10.0, { cached: 0.1 }),
   },
   {
     model: "claude-haiku-5-5",
@@ -332,7 +495,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     // official list price for prompts up to 100K tokens; every rate is 5x above it
-    pricing: usd(0.1, 0.5, 0.01),
+    pricing: usd(0.1, 0.5, { cached: 0.01 }),
   },
   {
     model: "claude-fable-5",
@@ -341,7 +504,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(10.0, 50.0, 1.0),
+    pricing: usd(10.0, 50.0, { cached: 1.0 }),
   },
   {
     model: "claude-opus-5",
@@ -350,7 +513,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(5.0, 25.0, 0.5),
+    pricing: usd(5.0, 25.0, { cached: 0.5 }),
   },
   {
     model: "claude-sonnet-5",
@@ -359,7 +522,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.0, 10.0, 0.2),
+    pricing: usd(2.0, 10.0, { cached: 0.2 }),
   },
   {
     model: "claude-opus-4-8",
@@ -368,7 +531,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(5.0, 25.0, 0.5),
+    pricing: usd(5.0, 25.0, { cached: 0.5 }),
   },
   {
     // platform.claude.com/docs/en/about-claude/pricing (read 2026-10-24); the 1M window as the
@@ -379,7 +542,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(5.0, 25.0, 0.5),
+    pricing: usd(5.0, 25.0, { cached: 0.5 }),
   },
   {
     model: "claude-sonnet-4-6",
@@ -388,7 +551,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(3.0, 15.0, 0.3),
+    pricing: usd(3.0, 15.0, { cached: 0.3 }),
   },
   {
     // developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-11-18) per 1M tokens: $0.40
@@ -401,7 +564,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(10.0, 40.0, 0.4),
+    pricing: usd(10.0, 40.0, { cached: 0.4 }),
   },
   {
     // developers.openai.com/api/docs/models/gpt-6.2-sol (read 2026-11-18) per 1M tokens: $0.10
@@ -414,7 +577,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(2.5, 10.0, 0.1),
+    pricing: usd(2.5, 10.0, { cached: 0.1 }),
   },
   {
     // official list price per 1M tokens: $0.1 cached input, $2 uncached input, $2.5 cache
@@ -426,7 +589,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(2.5, 10.0, 0.1),
+    pricing: usd(2.5, 10.0, { cached: 0.1 }),
   },
   {
     // developers.openai.com/api/docs/pricing (read 2026-11-02) per 1M tokens: $0.05 cached input,
@@ -439,7 +602,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(1.25, 5.0, 0.05),
+    pricing: usd(1.25, 5.0, { cached: 0.05 }),
   },
   {
     // official list price per 1M tokens: $1 cached input, $10 uncached input, $12.5 cache
@@ -452,7 +615,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(12.5, 50.0, 1.0),
+    pricing: usd(12.5, 50.0, { cached: 1.0 }),
   },
   {
     // Official/OpenRouter base tier, 2026-10-14; prompt includes the cache-write premium.
@@ -462,7 +625,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(0.125, 0.5, 0.01),
+    pricing: usd(0.125, 0.5, { cached: 0.01 }),
   },
   {
     // official standard-tier list price; the bare gpt-5.6 alias also routes here
@@ -472,7 +635,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(5.0, 30.0, 0.5),
+    pricing: usd(5.0, 30.0, { cached: 0.5 }),
   },
   {
     // the bare alias of gpt-5.6-sol, at that row's list price;
@@ -484,7 +647,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(5.0, 30.0, 0.5),
+    pricing: usd(5.0, 30.0, { cached: 0.5 }),
   },
   {
     model: "gpt-5.6-terra",
@@ -493,7 +656,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(2.0, 12.0, 0.2),
+    pricing: usd(2.0, 12.0, { cached: 0.2 }),
   },
   {
     model: "gpt-5.6-luna",
@@ -502,7 +665,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(0.2, 1.2, 0.02),
+    pricing: usd(0.2, 1.2, { cached: 0.02 }),
   },
   {
     model: "gpt-5.5",
@@ -511,7 +674,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(5.0, 30.0, 0.5),
+    pricing: usd(5.0, 30.0, { cached: 0.5 }),
   },
   {
     // developers.openai.com/api/docs/pricing (read 2026-10-24), the tier under 272K context ($60
@@ -533,7 +696,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(2.5, 15.0, 0.25),
+    pricing: usd(2.5, 15.0, { cached: 0.25 }),
   },
   {
     // developers.openai.com/api/docs/pricing (read 2026-10-24), the tier under 272K context ($60
@@ -554,7 +717,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 400000,
-    pricing: usd(0.75, 4.5, 0.075),
+    pricing: usd(0.75, 4.5, { cached: 0.075 }),
   },
   {
     // developers.openai.com/api/docs/pricing (read 2026-10-24)
@@ -564,7 +727,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 400000,
-    pricing: usd(0.2, 1.25, 0.02),
+    pricing: usd(0.2, 1.25, { cached: 0.02 }),
   },
   {
     // official pay-as-you-go list price, one tier (platform.minimax.io/docs/pricing/overview,
@@ -575,7 +738,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.8, 3.1, 0.05),
+    pricing: usd(0.8, 3.1, { cached: 0.05 }),
   },
   {
     model: "MiniMax-M3",
@@ -585,7 +748,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     // official list price for the <=512K-input tier; rates double above it
-    pricing: usd(0.3, 1.2, 0.06),
+    pricing: usd(0.3, 1.2, { cached: 0.06 }),
   },
   {
     // official pay-as-you-go list price, one tier (guides/pricing-paygo, 2026-10-19)
@@ -595,7 +758,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.15, 0.6, 0.015),
+    pricing: usd(0.15, 0.6, { cached: 0.015 }),
   },
   {
     model: "text-embedding-3-large",
@@ -607,58 +770,70 @@ const SUPPORTED_MODELS: SupportedModel[] = [
   },
   {
     // developers.openai.com/api/docs/models/gpt-image-2.6-sunburst (read 2026-11-19): $5 per
-    // million text input tokens, $1.25 cached, $30 per million image output tokens; openai-image
-    // sends no input image, which bills $8
+    // million text input tokens, $1.25 cached; $8 per million image input tokens, $2 cached; $30
+    // per million image output tokens
     model: "gpt-image-2.6-sunburst",
     base_url: OPENAI,
     client: "openai-official",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, 30.0, 1.25),
+    pricing: usd(5.0, null, {
+      cached: 1.25,
+      image: { prompt: 8.0, cached: 2.0, response: 30.0 },
+    }),
   },
   {
     // developers.openai.com/api/docs/models/gpt-image-2.6-flare (read 2026-11-19): $5 per
-    // million text input tokens, $1.25 cached, $30 per million image output tokens; openai-image
-    // sends no input image, which bills $8
+    // million text input tokens, $1.25 cached; $8 per million image input tokens, $2 cached; $30
+    // per million image output tokens
     model: "gpt-image-2.6-flare",
     base_url: OPENAI,
     client: "openai-official",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, 30.0, 1.25),
+    pricing: usd(5.0, null, {
+      cached: 1.25,
+      image: { prompt: 8.0, cached: 2.0, response: 30.0 },
+    }),
   },
   {
     // developers.openai.com/api/docs/models/gpt-image-2.5-sunburst (read 2026-11-19): $5 per
-    // million text input tokens, $1.25 cached, $30 per million image output tokens; openai-image
-    // sends no input image, which bills $8
+    // million text input tokens, $1.25 cached; $8 per million image input tokens, $2 cached; $30
+    // per million image output tokens
     model: "gpt-image-2.5-sunburst",
     base_url: OPENAI,
     client: "openai-official",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, 30.0, 1.25),
+    pricing: usd(5.0, null, {
+      cached: 1.25,
+      image: { prompt: 8.0, cached: 2.0, response: 30.0 },
+    }),
   },
   {
     // developers.openai.com/api/docs/models/gpt-image-2.5-flare (read 2026-11-04): $5 per million
-    // text input tokens, $1.25 cached, $30 per million image output tokens; openai-image sends no
-    // input image, which bills $8
+    // text input tokens, $1.25 cached; $8 per million image input tokens, $2 cached; $30 per
+    // million image output tokens
     model: "gpt-image-2.5-flare",
     base_url: OPENAI,
     client: "openai-official",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, 30.0, 1.25),
+    pricing: usd(5.0, null, {
+      cached: 1.25,
+      image: { prompt: 8.0, cached: 2.0, response: 30.0 },
+    }),
   },
   {
     // developers.openai.com/api/docs/models/gpt-transcribe (read 2026-11-19): $0.0045 per minute
     // of audio ($0.000075 a second), and openai-transcription counts the audio's seconds (rounded
-    // up) as prompt tokens, so $75 per million
+    // up) as audio prompt tokens, so $75 per million
     model: "gpt-transcribe",
     base_url: OPENAI,
     client: "openai-official",
     input_modalities: ["Audio"],
     output_modalities: ["Text"],
-    pricing: usd(75.0, 0.0),
+    pricing: usd(null, 0.0, { audio: { prompt: 75.0 } }),
   },
   {
     // docs.z.ai/guides/overview/pricing and docs.z.ai/guides/llm/glm-5.4 (read 2026-12-09)
@@ -668,7 +843,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(1.4, 4.4, 0.26),
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
   },
   {
     model: "glm-5.3",
@@ -677,7 +852,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(1.4, 4.4, 0.26),
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
   },
   {
     model: "glm-5.3-flash",
@@ -688,7 +863,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     context_window: 1000000,
     // official list price (verified 2026-08-26); a launch discount halves all three rates
     // through 2026-09-09 (UTC+8)
-    pricing: usd(0.15, 0.5, 0.03),
+    pricing: usd(0.15, 0.5, { cached: 0.03 }),
   },
   {
     model: "glm-5.2",
@@ -697,7 +872,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(1.4, 4.4, 0.26),
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
   },
   {
     model: "glm-5.1",
@@ -706,7 +881,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 200000,
-    pricing: usd(1.4, 4.4, 0.26),
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
   },
   {
     // docs.z.ai/guides/overview/pricing (read 2026-10-24); the 200K window from the
@@ -717,7 +892,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 200000,
-    pricing: usd(1.0, 3.2, 0.2),
+    pricing: usd(1.0, 3.2, { cached: 0.2 }),
   },
   {
     // official list price (2026-10-23); the default 5m cache write costs the input price, so
@@ -728,7 +903,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(13.0, 68.0, 1.3),
+    pricing: cny(13.0, 68.0, { cached: 1.3 }),
   },
   {
     // image input verified live 2026-10-23; the cache-hit price is the standard model's
@@ -738,7 +913,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(26.0, 136.0, 1.3),
+    pricing: cny(26.0, 136.0, { cached: 1.3 }),
   },
   {
     model: "kimi-k3",
@@ -747,7 +922,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(20.0, 100.0, 2.0),
+    pricing: cny(20.0, 100.0, { cached: 2.0 }),
   },
   {
     model: "kimi-k2.6",
@@ -756,7 +931,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: cny(6.5, 27.0, 1.1),
+    pricing: cny(6.5, 27.0, { cached: 1.1 }),
   },
   {
     // Moonshot's pricing page (read 2026-10-24) no longer lists K2.5 and closes the K2 series to
@@ -767,7 +942,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: cny(4.0, 21.0, 0.7),
+    pricing: cny(4.0, 21.0, { cached: 0.7 }),
   },
   {
     // DeepSeek-V4.1-Flash-1017 (api-docs.deepseek.com/zh-cn/quick_start/pricing, read
@@ -780,7 +955,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     context_window: 1000000,
     // official off-peak list price; peak-hour rates (Beijing 9:00-12:00, 14:00-18:00,
     // weekdays) are double
-    pricing: cny(1.0, 4.0, 0.02),
+    pricing: cny(1.0, 4.0, { cached: 0.02 }),
   },
   {
     model: "deepseek-v4-pro",
@@ -791,19 +966,19 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     context_window: 1000000,
     // official off-peak list price (verified 2026-08-18); peak-hour rates
     // (Beijing 9:00-12:00, 14:00-18:00) are double
-    pricing: cny(4.5, 13.5, 0.15),
+    pricing: cny(4.5, 13.5, { cached: 0.15 }),
   },
   {
     // deepseek-official serves this row and the next through deepseek-webtool. ¥5 per 1,000
     // successful requests (api-docs.deepseek.com/zh-cn/guides/search, read 2026-11-02), a search
-    // billed only with results and a fetch only with the page's Markdown; a billed request
-    // counts as 1,000 prompt tokens, so ¥5 per million
+    // billed only with results and a fetch only with the page's Markdown; a billed request is one
+    // response tool call at ¥0.005
     model: "deepseek-search",
     base_url: DEEPSEEK,
     client: "deepseek-official",
     input_modalities: ["Text"],
     output_modalities: ["Web"],
-    pricing: cny(5.0, 0.0),
+    pricing: cny(0.0, null, { tool: 0.005 }),
   },
   {
     model: "deepseek-fetch",
@@ -811,41 +986,43 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "deepseek-official",
     input_modalities: ["Text"],
     output_modalities: ["Web"],
-    pricing: cny(5.0, 0.0),
+    pricing: cny(0.0, null, { tool: 0.005 }),
   },
   {
     // ¥3 per 10,000 billed characters, a Han character counting two (api-docs.deepseek.com/zh-cn/
-    // guides/tts, read 2026-11-16); prompt tokens are the characters billed, so ¥300 per million.
+    // guides/tts, read 2026-11-16); text prompt tokens are the characters billed, so ¥300 per million,
+    // and the audio is free.
     // The limited-time 50% discount (¥1.5) is not stored
     model: "deepseek-tts",
     base_url: DEEPSEEK,
     client: "deepseek-official",
     input_modalities: ["Text"],
     output_modalities: ["Audio"],
-    pricing: cny(300.0, 0.0),
+    pricing: cny(300.0, null, { audio: { response: 0.0 } }),
   },
   {
     // ¥0.78 per hour of audio, billed by the second, a fraction rounded up (api-docs.deepseek.com/
-    // zh-cn/guides/asr, read 2026-11-16); prompt tokens are the seconds, so ¥216.67 per million.
+    // zh-cn/guides/asr, read 2026-11-16); audio prompt tokens are the seconds, so ¥216.67 per million.
     // The limited-time 50% discount (¥0.39) is not stored
     model: "deepseek-asr",
     base_url: DEEPSEEK,
     client: "deepseek-official",
     input_modalities: ["Audio"],
     output_modalities: ["Text"],
-    pricing: cny(216.666667, 0.0),
+    pricing: cny(null, 0.0, { audio: { prompt: 216.666667 } }),
   },
   // --- Jina (2 rows; key JINA_API_KEY; Search on https://s.jina.ai and Reader on https://r.jina.ai,
   // the token price from Jina's models API https://api.jina.ai/v1/models, read 2026-11-02). The API
   // lists $0.05 per million tokens for Jina's models, and the client counts the tokens Jina bills as
-  // prompt tokens: a flat 10,000 for a search, the page's tokens for a read.
+  // prompt tokens: a flat 10,000 for a search, the page's tokens for a read. A call costs nothing
+  // beyond them.
   {
     model: "jina-search",
     base_url: JINA_SEARCH,
     client: "jina-webtool",
     input_modalities: ["Text"],
     output_modalities: ["Web"],
-    pricing: usd(0.05, 0.0),
+    pricing: usd(0.05, null, { tool: 0.0 }),
   },
   {
     model: "jina-fetch",
@@ -853,7 +1030,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "jina-webtool",
     input_modalities: ["Text"],
     output_modalities: ["Web"],
-    pricing: usd(0.05, 0.0),
+    pricing: usd(0.05, null, { tool: 0.0 }),
   },
   // --- OpenRouter (146 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
   // from the live models API https://openrouter.ai/api/v1/models and each model's
@@ -871,7 +1048,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.5, 12.5, 0.625),
+    pricing: usd(2.5, 12.5, { cached: 0.625 }),
   },
   {
     model: "amazon/nova-2-lite-v1",
@@ -889,7 +1066,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(10.0, 50.0, 0.25),
+    pricing: usd(10.0, 50.0, { cached: 0.25 }),
   },
   {
     model: "anthropic/claude-opus-5.5",
@@ -898,7 +1075,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(4.0, 20.0, 0.2),
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
     model: "anthropic/claude-sonnet-5.5",
@@ -907,7 +1084,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.0, 10.0, 0.1),
+    pricing: usd(2.0, 10.0, { cached: 0.1 }),
   },
   {
     // rates for prompts up to 100K tokens; the listing bills every rate 5x from 100,000 prompt
@@ -918,7 +1095,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.1, 0.5, 0.01),
+    pricing: usd(0.1, 0.5, { cached: 0.01 }),
   },
   {
     model: "anthropic/claude-fable-5",
@@ -927,7 +1104,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(10.0, 50.0, 1.0),
+    pricing: usd(10.0, 50.0, { cached: 1.0 }),
   },
   {
     model: "anthropic/claude-opus-5",
@@ -936,7 +1113,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(5.0, 25.0, 0.5),
+    pricing: usd(5.0, 25.0, { cached: 0.5 }),
   },
   {
     model: "anthropic/claude-opus-4.8",
@@ -945,7 +1122,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(5.0, 25.0, 0.5),
+    pricing: usd(5.0, 25.0, { cached: 0.5 }),
   },
   {
     model: "anthropic/claude-opus-4.7",
@@ -954,7 +1131,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(5.0, 25.0, 0.5),
+    pricing: usd(5.0, 25.0, { cached: 0.5 }),
   },
   {
     model: "anthropic/claude-opus-4.6",
@@ -963,7 +1140,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(5.0, 25.0, 0.5),
+    pricing: usd(5.0, 25.0, { cached: 0.5 }),
   },
   {
     model: "anthropic/claude-sonnet-5",
@@ -972,7 +1149,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.0, 10.0, 0.2),
+    pricing: usd(2.0, 10.0, { cached: 0.2 }),
   },
   {
     model: "anthropic/claude-haiku-4.5",
@@ -981,7 +1158,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 200000,
-    pricing: usd(1.0, 5.0, 0.1),
+    pricing: usd(1.0, 5.0, { cached: 0.1 }),
   },
   {
     model: "bytedance-seed/seed-2-1-turbo",
@@ -1024,28 +1201,26 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     pricing: usd(0.1, 0.4),
   },
   {
-    // $0.02 per image, $0.035 for the high_resolution variant (its /api/v1/images/models
-    // endpoints list, read 2026-11-16), not a price per token: the stored rate is the image_output
-    // price the models API quotes, which comes to about $0.02 for a 1K image (4,096 completion
-    // tokens) and four times that for a 2K one (16,384)
+    // $0.02 per image, $0.035 for the high_resolution variant, $0.008 per reference image
+    // (/api/v1/images/models/bytedance-seed/seedream-5-5/endpoints, read 2026-11-28); openai-image
+    // counts 1,000 image response tokens an image, so $20 per million
     model: "bytedance-seed/seedream-5-5",
     base_url: OPENROUTER,
     client: "openai-image",
     input_modalities: ["Text"],
     output_modalities: ["Image"],
-    pricing: usd(0.0, 4.790419),
+    pricing: usd(0.0, null, { image: { response: 20.0 } }),
   },
   {
-    // $0.018 per image whatever its size (the model page and /api/v1/images/models, read
-    // 2026-11-04), not a price per token: the stored rate is the image_output price the models API
-    // quotes, which comes to about $0.018 for a 1K image (4,096 completion tokens) and four times
-    // that for a 2K one (16,384)
+    // $0.018 per image whatever its size, a reference image free
+    // (/api/v1/images/models/bytedance-seed/seedream-5-0-flash/endpoints, read 2026-11-28); openai-image
+    // counts 1,000 image response tokens an image, so $18 per million
     model: "bytedance-seed/seedream-5-0-flash",
     base_url: OPENROUTER,
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(0.0, 4.311377),
+    pricing: usd(0.0, null, { image: { response: 18.0 } }),
   },
   {
     model: "cohere/command-a-plus",
@@ -1054,7 +1229,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 192000,
-    pricing: usd(0.3, 1.5, 0.15),
+    pricing: usd(0.3, 1.5, { cached: 0.15 }),
   },
   {
     model: "cohere/command-a",
@@ -1073,7 +1248,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.02, 1.0, 0.015),
+    pricing: usd(0.02, 1.0, { cached: 0.015 }),
   },
   {
     // DeepSeek's own endpoint; its weekday peak hours (UTC 01:00-04:00, 06:00-10:00) cost double
@@ -1083,7 +1258,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.15, 0.6, 0.003),
+    pricing: usd(0.15, 0.6, { cached: 0.003 }),
   },
   {
     // DeepSeek's own endpoint; its weekday peak hours (UTC 01:00-04:00, 06:00-10:00) cost double
@@ -1093,7 +1268,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.66, 1.98, 0.022),
+    pricing: usd(0.66, 1.98, { cached: 0.022 }),
   },
   {
     // the quoted Relace endpoint (fp4), no discount; DeepSeek serves none for this id
@@ -1103,7 +1278,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.0422, 0.1694, 0.028),
+    pricing: usd(0.0422, 0.1694, { cached: 0.028 }),
   },
   {
     // the quoted DeepInfra endpoint runs a 51% discount ($0.2156 input, $0.6468 output); DeepSeek
@@ -1114,7 +1289,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.44, 1.32, 0.014),
+    pricing: usd(0.44, 1.32, { cached: 0.014 }),
   },
   {
     // the quoted GMICloud endpoint runs a 35% discount ($0.091 input, $0.182 output)
@@ -1124,7 +1299,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.14, 0.28, 0.028),
+    pricing: usd(0.14, 0.28, { cached: 0.028 }),
   },
   {
     // the quoted StreamLake endpoint runs an 88% discount ($0.2088 input, $0.4176 output)
@@ -1134,7 +1309,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.74, 3.48, 0.145),
+    pricing: usd(1.74, 3.48, { cached: 0.145 }),
   },
   {
     // deepseek-official sends DeepSeek V4's request shape to every id, so this V3.2 row takes the
@@ -1145,26 +1320,26 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 163840,
-    pricing: usd(0.28, 0.42, 0.028),
+    pricing: usd(0.28, 0.42, { cached: 0.028 }),
   },
   {
-    // prompt tokens are the input's UTF-8 bytes, $10 per million; the endpoint runs an 80% launch
-    // discount ($2, the API's 0.000002 with discount 0.8, read 2026-11-04)
+    // text prompt tokens are the input's UTF-8 bytes, $10 per million, and the audio is free; the
+    // endpoint runs an 80% launch discount ($2, the API's 0.000002 with discount 0.8, read 2026-11-04)
     model: "fish-audio/drama-3",
     base_url: OPENROUTER,
     client: "openai-speech",
     input_modalities: ["Text"],
     output_modalities: ["Audio"],
-    pricing: usd(10.0, 0.0),
+    pricing: usd(10.0, null, { audio: { response: 0.0 } }),
   },
   {
-    // prompt tokens are the audio's seconds, rounded up: $0.0001 a second (read 2026-11-04)
+    // audio prompt tokens are the audio's seconds, rounded up: $0.0001 a second (read 2026-11-04)
     model: "fish-audio/transcribe-1",
     base_url: OPENROUTER,
     client: "openai-transcription",
     input_modalities: ["Audio"],
     output_modalities: ["Text"],
-    pricing: usd(100.0, 0.0),
+    pricing: usd(null, 0.0, { audio: { prompt: 100.0 } }),
   },
   {
     // the API quotes the Google AI Studio list rate, with no discount (read 2026-11-19)
@@ -1174,7 +1349,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(3.0, 15.0, 0.15),
+    pricing: usd(3.0, 15.0, { cached: 0.15 }),
   },
   {
     // Google's introductory 50% off runs on every endpoint through 2026-11-30 (the API quotes $2
@@ -1185,7 +1360,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(4.0, 20.0, 0.2),
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
     // Google's introductory 50% off runs on every endpoint through 2026-11-30 (the API quotes $2
@@ -1196,7 +1371,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(4.0, 20.0, 0.2),
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
     // the API quotes the Google AI Studio list rate, with no discount (read 2026-11-16)
@@ -1206,7 +1381,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.5, 7.5, 0.075),
+    pricing: usd(1.5, 7.5, { cached: 0.075 }),
   },
   {
     // Google's launch discount halves every endpoint through 2026-12-31 (the API quotes the Vertex
@@ -1217,7 +1392,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.5, 7.5, 0.15),
+    pricing: usd(1.5, 7.5, { cached: 0.15 }),
   },
   {
     // the API quotes Google's launch price ($0.75 input, $3.75 output, $0.075 cache read) with no
@@ -1229,7 +1404,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.5, 7.5, 0.15),
+    pricing: usd(1.5, 7.5, { cached: 0.15 }),
   },
   {
     model: "google/gemini-3.5-flash-lite",
@@ -1238,7 +1413,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.3, 2.5, 0.03),
+    pricing: usd(0.3, 2.5, { cached: 0.03 }),
   },
   {
     // rates for prompts up to 200K tokens; above, $4 input, $18 output, $0.40 cache read
@@ -1248,7 +1423,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(2.0, 12.0, 0.2),
+    pricing: usd(2.0, 12.0, { cached: 0.2 }),
   },
   {
     // $1.50 per 1M input tokens and $30.00 per 1M image_output tokens on /api/v1/images
@@ -1258,36 +1433,41 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(1.5, 30.0),
+    pricing: usd(1.5, 7.5, { image: { response: 30.0 } }),
   },
   {
-    // $1.50 per 1M input tokens and $30.00 per 1M image_output tokens on /api/v1/images
-    // (openrouter.ai/api/v1/models/google/gemini-nano-banana-2.1/endpoints, read 2026-11-19)
+    // $1.50 per 1M input tokens, $7.50 per 1M text output and thinking (completion) and $30.00 per 1M
+    // image_output tokens (openrouter.ai/api/v1/models and
+    // /api/v1/images/models/google/gemini-nano-banana-2.1/endpoints, read 2026-11-28)
     model: "google/gemini-nano-banana-2.1",
     base_url: OPENROUTER,
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(1.5, 30.0),
+    pricing: usd(1.5, 7.5, { image: { response: 30.0 } }),
   },
   {
-    // billed by audio output tokens ($9 per 1M, $0.50 text input; read 2026-11-19), which the
-    // raw-audio /api/v1/audio/speech response does not report, so pricing is omitted like on the
-    // official Google TTS rows
+    // Google's list price, $1.00 per 1M text input and $18.00 per 1M audio output tokens; the API quotes
+    // the $0.50 and $9.00 Google bills through 2026-12-31 (/api/v1/models/google/gemini-3.8-flash-tts/
+    // endpoints, read 2026-11-28). The raw-audio /api/v1/audio/speech response reports no usage:
+    // openai-speech counts the input's UTF-8 bytes as text prompt tokens and 25 audio response tokens
+    // a second
     model: "google/gemini-3.8-flash-tts",
     base_url: OPENROUTER,
     client: "openai-speech",
     input_modalities: ["Text"],
     output_modalities: ["Audio"],
+    pricing: usd(1.0, null, { audio: { response: 18.0 } }),
   },
   {
-    // billed by audio output tokens ($6 per 1M, $0.50 text input; read 2026-11-19), omitted like
-    // on the official Google TTS rows
+    // Google's list price, $1.00 per 1M text input and $12.00 per 1M audio output tokens; the API quotes
+    // the $0.50 and $6.00 Google bills through 2026-12-31 (read 2026-11-28), counted as on the row above
     model: "google/gemini-3.8-flash-lite-tts",
     base_url: OPENROUTER,
     client: "openai-speech",
     input_modalities: ["Text"],
     output_modalities: ["Audio"],
+    pricing: usd(1.0, null, { audio: { response: 12.0 } }),
   },
   {
     model: "google/gemma-4-31b-it",
@@ -1326,7 +1506,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.3, 0.9, 0.06),
+    pricing: usd(0.3, 0.9, { cached: 0.06 }),
   },
   {
     model: "inclusionai/ling-3.0-flash-vl",
@@ -1335,7 +1515,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 131072,
-    pricing: usd(0.06, 0.18, 0.012),
+    pricing: usd(0.06, 0.18, { cached: 0.012 }),
   },
   {
     // AtlasCloud's endpoint, the only one, runs a 60% discount ($0.30 input, $1.20 output)
@@ -1345,7 +1525,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048756,
-    pricing: usd(0.75, 3.0, 0.015),
+    pricing: usd(0.75, 3.0, { cached: 0.015 }),
   },
   {
     model: "meta/muse-wonder",
@@ -1354,7 +1534,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(4.0, 20.0, 0.2),
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
     model: "meta/muse-spark-1.3",
@@ -1363,7 +1543,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.25, 4.25, 0.15),
+    pricing: usd(1.25, 4.25, { cached: 0.15 }),
   },
   {
     model: "meta/muse-spark-open",
@@ -1372,7 +1552,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.25, 4.25, 0.15),
+    pricing: usd(1.25, 4.25, { cached: 0.15 }),
   },
   {
     model: "meta/muse-glimmer-30b",
@@ -1381,7 +1561,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 131072,
-    pricing: usd(0.3, 1.2, 0.04),
+    pricing: usd(0.3, 1.2, { cached: 0.04 }),
   },
   {
     model: "meta-llama/llama-4-maverick",
@@ -1390,7 +1570,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 524288,
-    pricing: usd(0.1875, 0.6525, 0.05),
+    pricing: usd(0.1875, 0.6525, { cached: 0.05 }),
   },
   {
     model: "meta-llama/llama-4-scout",
@@ -1409,7 +1589,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.8, 3.1, 0.05),
+    pricing: usd(0.8, 3.1, { cached: 0.05 }),
   },
   {
     // the paid listing; the minimax-m3.1-flash:free slug has no endpoint left
@@ -1419,7 +1599,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.15, 0.6, 0.015),
+    pricing: usd(0.15, 0.6, { cached: 0.015 }),
   },
   {
     model: "minimax/minimax-m3",
@@ -1428,7 +1608,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.3, 1.2, 0.06),
+    pricing: usd(0.3, 1.2, { cached: 0.06 }),
   },
   {
     model: "minimax/minimax-m2.7",
@@ -1437,7 +1617,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 204800,
-    pricing: usd(0.3, 1.2, 0.06),
+    pricing: usd(0.3, 1.2, { cached: 0.06 }),
   },
   {
     model: "minimax/minimax-m2.5",
@@ -1446,7 +1626,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 204800,
-    pricing: usd(0.3, 1.2, 0.03),
+    pricing: usd(0.3, 1.2, { cached: 0.03 }),
   },
   {
     model: "mistralai/mistral-large-4-0",
@@ -1455,7 +1635,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.36, 4.18, 0.14),
+    pricing: usd(1.36, 4.18, { cached: 0.14 }),
   },
   {
     model: "mistralai/mistral-medium-3-5",
@@ -1473,7 +1653,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.15, 0.6, 0.015),
+    pricing: usd(0.15, 0.6, { cached: 0.015 }),
   },
   {
     model: "mistralai/devstral-2512",
@@ -1482,7 +1662,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.4, 2.0, 0.04),
+    pricing: usd(0.4, 2.0, { cached: 0.04 }),
   },
   {
     model: "mistralai/codestral-2508",
@@ -1491,7 +1671,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: usd(0.3, 0.9, 0.03),
+    pricing: usd(0.3, 0.9, { cached: 0.03 }),
   },
   {
     model: "mistralai/ministral-14b-2512",
@@ -1500,7 +1680,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.2, 0.2, 0.02),
+    pricing: usd(0.2, 0.2, { cached: 0.02 }),
   },
   {
     // the slug's `moonshotai/highspeed` endpoint (4/20/0.2) is a provider route, not a model id
@@ -1510,7 +1690,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(2.0, 10.0, 0.2),
+    pricing: usd(2.0, 10.0, { cached: 0.2 }),
   },
   {
     // the quoted InferenceNet endpoint (fp4), no discount; Moonshot AI's own bills $3 input, $15
@@ -1521,7 +1701,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.239, 10.8, 0.21),
+    pricing: usd(0.239, 10.8, { cached: 0.21 }),
   },
   {
     // the quoted Inceptron endpoint (int4), no discount; Moonshot AI's own bills $0.95 input, $4
@@ -1532,7 +1712,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.6712, 3.35, 0.15),
+    pricing: usd(0.6712, 3.35, { cached: 0.15 }),
   },
   {
     model: "moonshotai/kimi-k2.6",
@@ -1541,7 +1721,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.65, 3.41, 0.15),
+    pricing: usd(0.65, 3.41, { cached: 0.15 }),
   },
   {
     // the quoted SiliconFlow endpoint (int4), no discount; Moonshot AI serves none
@@ -1551,7 +1731,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.5, 2.5, 0.15),
+    pricing: usd(0.5, 2.5, { cached: 0.15 }),
   },
   {
     model: "nvidia/nemotron-3.5-super-vl",
@@ -1560,7 +1740,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.15, 0.5, 0.02),
+    pricing: usd(0.15, 0.5, { cached: 0.02 }),
   },
   {
     model: "nvidia/nemotron-3.5-super-vl:free",
@@ -1578,7 +1758,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.07, 0.2, 0.04),
+    pricing: usd(0.07, 0.2, { cached: 0.04 }),
   },
   {
     model: "nvidia/nemotron-3.5-lightning:free",
@@ -1605,7 +1785,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.3, 2.4, 0.15),
+    pricing: usd(0.3, 2.4, { cached: 0.15 }),
   },
   {
     // $8 input, $40 output, $0.4 cache read, $10 cache write; the prompt bucket carries the
@@ -1616,7 +1796,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(10.0, 40.0, 0.4),
+    pricing: usd(10.0, 40.0, { cached: 0.4 }),
   },
   {
     // $2 input, $10 output, $0.1 cache read, $2.5 cache write; the prompt bucket carries the
@@ -1627,7 +1807,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(2.5, 10.0, 0.1),
+    pricing: usd(2.5, 10.0, { cached: 0.1 }),
   },
   {
     // $2 input, $10 output, $0.1 cache read, $2.5 cache write; the prompt bucket carries the
@@ -1638,7 +1818,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(2.5, 10.0, 0.1),
+    pricing: usd(2.5, 10.0, { cached: 0.1 }),
   },
   {
     // $1 input, $5 output, $0.05 cache read, $1.25 cache write; the prompt bucket carries the
@@ -1649,7 +1829,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(1.25, 5.0, 0.05),
+    pricing: usd(1.25, 5.0, { cached: 0.05 }),
   },
   {
     // default OpenAI endpoint, no discount: $10 input, $50 output, $1 cache read, $12.5 cache
@@ -1660,7 +1840,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(12.5, 50.0, 1.0),
+    pricing: usd(12.5, 50.0, { cached: 1.0 }),
   },
   {
     // $0.1 input, $0.5 output, $0.01 cache read, $0.125 cache write; the prompt bucket carries the
@@ -1671,7 +1851,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(0.125, 0.5, 0.01),
+    pricing: usd(0.125, 0.5, { cached: 0.01 }),
   },
   {
     // the API quotes OpenAI's promotional $4 input, $20 output, $0.40 cache read with no discount
@@ -1683,7 +1863,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(5.0, 30.0, 0.5),
+    pricing: usd(5.0, 30.0, { cached: 0.5 }),
   },
   {
     model: "openai/gpt-5.6-terra",
@@ -1692,7 +1872,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(2.0, 12.0, 0.2),
+    pricing: usd(2.0, 12.0, { cached: 0.2 }),
   },
   {
     model: "openai/gpt-5.6-luna",
@@ -1701,7 +1881,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(0.2, 1.2, 0.02),
+    pricing: usd(0.2, 1.2, { cached: 0.02 }),
   },
   {
     model: "openai/gpt-5.5",
@@ -1710,7 +1890,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(5.0, 30.0, 0.5),
+    pricing: usd(5.0, 30.0, { cached: 0.5 }),
   },
   {
     // rates for prompts under 272K tokens ($60 input, $270 output above); no cache price
@@ -1730,7 +1910,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(2.5, 15.0, 0.25),
+    pricing: usd(2.5, 15.0, { cached: 0.25 }),
   },
   {
     // rates for prompts under 272K tokens ($60 input, $270 output above); no cache price
@@ -1749,7 +1929,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 400000,
-    pricing: usd(0.75, 4.5, 0.075),
+    pricing: usd(0.75, 4.5, { cached: 0.075 }),
   },
   {
     model: "openai/gpt-5.4-nano",
@@ -1758,7 +1938,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 400000,
-    pricing: usd(0.2, 1.25, 0.02),
+    pricing: usd(0.2, 1.25, { cached: 0.02 }),
   },
   {
     model: "openai/gpt-5.3-codex",
@@ -1767,7 +1947,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 400000,
-    pricing: usd(1.75, 14.0, 0.175),
+    pricing: usd(1.75, 14.0, { cached: 0.175 }),
   },
   {
     model: "openai/gpt-oss-120b",
@@ -1776,7 +1956,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 131072,
-    pricing: usd(0.15, 0.6, 0.075),
+    pricing: usd(0.15, 0.6, { cached: 0.075 }),
   },
   {
     // $5 per 1M text input tokens and $30 per 1M image_output tokens on /api/v1/images
@@ -1786,7 +1966,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, 30.0),
+    pricing: usd(5.0, null, { image: { response: 30.0 } }),
   },
   {
     model: "openai/gpt-image-2.6-flare",
@@ -1794,7 +1974,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, 30.0),
+    pricing: usd(5.0, null, { image: { response: 30.0 } }),
   },
   {
     model: "openai/gpt-image-2.5-sunburst",
@@ -1802,7 +1982,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, 30.0),
+    pricing: usd(5.0, null, { image: { response: 30.0 } }),
   },
   {
     model: "openai/gpt-image-2.5-flare",
@@ -1810,17 +1990,17 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: usd(5.0, 30.0),
+    pricing: usd(5.0, null, { image: { response: 30.0 } }),
   },
   {
-    // prompt tokens are the audio's seconds, rounded up: $0.000075 a second ($0.0045 a minute;
+    // audio prompt tokens are the audio's seconds, rounded up: $0.000075 a second ($0.0045 a minute;
     // openrouter.ai/api/v1/audio/models, read 2026-11-19)
     model: "openai/gpt-transcribe",
     base_url: OPENROUTER,
     client: "openai-transcription",
     input_modalities: ["Audio"],
     output_modalities: ["Text"],
-    pricing: usd(75.0, 0.0),
+    pricing: usd(null, 0.0, { audio: { prompt: 75.0 } }),
   },
   {
     // the Free Models Router: each request goes to a free model with the features it needs; window
@@ -1841,7 +2021,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 200000,
-    pricing: usd(3.0, 15.0),
+    pricing: usd(3.0, 15.0, { tool: 0.005 }),
   },
   {
     // web search is billed on top, at $5 per 1,000 requests
@@ -1851,7 +2031,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 128000,
-    pricing: usd(2.0, 8.0),
+    pricing: usd(2.0, 8.0, { tool: 0.005 }),
   },
   {
     // web search is billed on top, at $5 per 1,000 requests
@@ -1861,7 +2041,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 127072,
-    pricing: usd(1.0, 1.0),
+    pricing: usd(1.0, 1.0, { tool: 0.005 }),
   },
   {
     // Alibaba's endpoint, the only one, with no discount (read 2026-11-16); the prompt bucket
@@ -1872,7 +2052,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(1.5, 4.5, 0.075),
+    pricing: usd(1.5, 4.5, { cached: 0.075 }),
   },
   {
     // the quoted Darkbloom endpoint (int4), no discount (read 2026-12-09); Alibaba's own bills
@@ -1883,7 +2063,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.024, 0.144, 0.0012),
+    pricing: usd(0.024, 0.144, { cached: 0.0012 }),
   },
   {
     model: "qwen/qwen3.8-max-prime",
@@ -1892,7 +2072,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(4.0, 12.0, 0.5),
+    pricing: usd(4.0, 12.0, { cached: 0.5 }),
   },
   {
     model: "qwen/qwen3.8-max-0902",
@@ -1901,7 +2081,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.0, 6.0, 0.25),
+    pricing: usd(2.0, 6.0, { cached: 0.25 }),
   },
   {
     // not in the models list: OpenRouter resolves the id to qwen/qwen3.8-max-0902, and the window,
@@ -1912,7 +2092,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.0, 6.0, 0.25),
+    pricing: usd(2.0, 6.0, { cached: 0.25 }),
   },
   {
     model: "qwen/qwen3.8-2.4t-a95b",
@@ -1921,7 +2101,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(2.0, 6.0, 0.25),
+    pricing: usd(2.0, 6.0, { cached: 0.25 }),
   },
   {
     model: "qwen/qwen3.8-flash",
@@ -1930,7 +2110,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.15, 0.47, 0.016),
+    pricing: usd(0.15, 0.47, { cached: 0.016 }),
   },
   {
     model: "qwen/qwen3.8-omni-flash",
@@ -1939,7 +2119,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.15, 0.47, 0.016),
+    pricing: usd(0.15, 0.47, { cached: 0.016 }),
   },
   {
     // the quoted ModelRun endpoint (fp4), no discount; Alibaba's own bills $0.425 input, $2.55
@@ -1950,7 +2130,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.2, 2.5, 0.09),
+    pricing: usd(0.2, 2.5, { cached: 0.09 }),
   },
   {
     // rates for prompts up to 256K tokens ($0.96 input, $3.84 output, $0.192 cache read above)
@@ -1960,7 +2140,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.32, 1.28, 0.064),
+    pricing: usd(0.32, 1.28, { cached: 0.064 }),
   },
   {
     // rates for prompts up to 32K tokens; $0.10 / $0.40 / $0.02 to 256K, then $0.20 / $0.80 /
@@ -1971,7 +2151,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.03, 0.13, 0.006),
+    pricing: usd(0.03, 0.13, { cached: 0.006 }),
   },
   {
     model: "qwen/qwen3.6-35b-a3b",
@@ -1980,7 +2160,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.1, 0.95, 0.05),
+    pricing: usd(0.1, 0.95, { cached: 0.05 }),
   },
   {
     model: "qwen/qwen3-coder-next",
@@ -1989,7 +2169,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.12, 0.8, 0.07),
+    pricing: usd(0.12, 0.8, { cached: 0.07 }),
   },
   {
     // absent from the chat-only models API; window and price from its /endpoints list (DeepInfra)
@@ -2017,7 +2197,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.0, 2.7, 0.1),
+    pricing: usd(1.0, 2.7, { cached: 0.1 }),
   },
   {
     // read 2026-12-09: StepFun's own endpoint and Together quote the same price
@@ -2027,7 +2207,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.0, 2.7, 0.1),
+    pricing: usd(1.0, 2.7, { cached: 0.1 }),
   },
   {
     model: "stepfun/step-3.7-flash",
@@ -2036,7 +2216,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.2, 1.15, 0.04),
+    pricing: usd(0.2, 1.15, { cached: 0.04 }),
   },
   {
     model: "stepfun/step-3.5-flash",
@@ -2056,7 +2236,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.834, 2.501, 0.042),
+    pricing: usd(0.834, 2.501, { cached: 0.042 }),
   },
   {
     // Tencent's endpoint, the only one, runs a 50% discount ($0.035 input, $0.1405 output,
@@ -2067,7 +2247,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.07, 0.281, 0.003),
+    pricing: usd(0.07, 0.281, { cached: 0.003 }),
   },
   {
     // Tencent's endpoint at its UTC 16:00-24:00 rate; UTC 00:00-16:00 costs $0.834 input, $2.501
@@ -2078,7 +2258,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.7506, 2.2509, 0.0378),
+    pricing: usd(0.7506, 2.2509, { cached: 0.0378 }),
   },
   {
     // Tencent's endpoint at its UTC 16:00-24:00 rate; UTC 00:00-16:00 costs $0.132 input, $0.528
@@ -2089,7 +2269,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.0825, 0.33, 0.020625),
+    pricing: usd(0.0825, 0.33, { cached: 0.020625 }),
   },
   {
     // Together's endpoint, the only one
@@ -2099,7 +2279,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 524288,
-    pricing: usd(1.0, 4.05, 0.17),
+    pricing: usd(1.0, 4.05, { cached: 0.17 }),
   },
   {
     // rates for prompts under 200K tokens; every rate doubles above
@@ -2109,7 +2289,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 500000,
-    pricing: usd(2.0, 6.0, 0.5),
+    pricing: usd(2.0, 6.0, { cached: 0.5 }),
   },
   {
     // rates for prompts under 200K tokens; every rate doubles above
@@ -2119,7 +2299,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 500000,
-    pricing: usd(2.0, 6.0, 0.5),
+    pricing: usd(2.0, 6.0, { cached: 0.5 }),
   },
   {
     model: "x-ai/grok-4.5",
@@ -2128,7 +2308,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 500000,
-    pricing: usd(2.0, 6.0, 0.3),
+    pricing: usd(2.0, 6.0, { cached: 0.3 }),
   },
   {
     // rates for prompts under 200K tokens; every rate doubles above
@@ -2138,7 +2318,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(1.25, 2.5, 0.2),
+    pricing: usd(1.25, 2.5, { cached: 0.2 }),
   },
   {
     // rates for prompts under 200K tokens; every rate doubles above
@@ -2148,7 +2328,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: usd(1.0, 2.0, 0.2),
+    pricing: usd(1.0, 2.0, { cached: 0.2 }),
   },
   {
     model: "xiaomi/mimo-v2.6-pro",
@@ -2157,7 +2337,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(0.435, 0.87, 0.0036),
+    pricing: usd(0.435, 0.87, { cached: 0.0036 }),
   },
   {
     model: "xiaomi/mimo-v2.6-pro-ultraspeed",
@@ -2166,7 +2346,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(4.35, 8.7, 0.036),
+    pricing: usd(4.35, 8.7, { cached: 0.036 }),
   },
   {
     model: "xiaomi/mimo-v2.6-flash",
@@ -2175,7 +2355,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(0.14, 0.28, 0.0028),
+    pricing: usd(0.14, 0.28, { cached: 0.0028 }),
   },
   {
     // the quoted GMICloud endpoint runs a 30% discount ($0.3045 input, $0.609 output); Xiaomi
@@ -2186,7 +2366,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(0.435, 0.87, 0.004),
+    pricing: usd(0.435, 0.87, { cached: 0.004 }),
   },
   {
     // the quoted GMICloud endpoint runs a 15% discount ($0.119 input, $0.238 output); Xiaomi
@@ -2197,7 +2377,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(0.14, 0.28, 0.003),
+    pricing: usd(0.14, 0.28, { cached: 0.003 }),
   },
   {
     // the quoted endpoint, no discount, at Z.AI's own rates (read 2026-12-09)
@@ -2207,7 +2387,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.4, 4.4, 0.26),
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
   },
   {
     // Alibaba's endpoint, the only one
@@ -2217,7 +2397,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.8, 8.8, 0.56),
+    pricing: usd(2.8, 8.8, { cached: 0.56 }),
   },
   {
     // the quoted Wafer endpoint, no discount; Z.AI's own bills $1.4 input, $4.4 output, $0.26
@@ -2228,7 +2408,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.079, 1.4, 0.078),
+    pricing: usd(0.079, 1.4, { cached: 0.078 }),
   },
   {
     model: "z-ai/glm-5.3-flashx",
@@ -2237,7 +2417,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.37, 1.25, 0.09),
+    pricing: usd(0.37, 1.25, { cached: 0.09 }),
   },
   {
     model: "z-ai/glm-5.3-flash",
@@ -2246,7 +2426,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.15, 0.5, 0.03),
+    pricing: usd(0.15, 0.5, { cached: 0.03 }),
   },
   {
     // the quoted Wafer endpoint, no discount; Z.AI's own bills $1.4 input, $4.4 output, $0.26
@@ -2257,7 +2437,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.0341, 7.0, 0.033),
+    pricing: usd(0.0341, 7.0, { cached: 0.033 }),
   },
   {
     model: "z-ai/glm-5.1",
@@ -2266,7 +2446,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 204800,
-    pricing: usd(1.4, 4.4, 0.26),
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
   },
   {
     model: "z-ai/glm-5",
@@ -2275,7 +2455,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 204800,
-    pricing: usd(1.0, 3.2, 0.2),
+    pricing: usd(1.0, 3.2, { cached: 0.2 }),
   },
   {
     // the quoted Cloudflare endpoint, no discount; no cache price
@@ -2300,7 +2480,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(1.0, 4.0, 0.02),
+    pricing: cny(1.0, 4.0, { cached: 0.02 }),
   },
   {
     // the other 18 hours cost double: 3/9/0.3 CNY
@@ -2310,7 +2490,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(1.5, 4.5, 0.15),
+    pricing: cny(1.5, 4.5, { cached: 0.15 }),
   },
   {
     model: "deepseek-ai/DeepSeek-V4-Pro",
@@ -2319,7 +2499,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(12.0, 24.0, 1.0),
+    pricing: cny(12.0, 24.0, { cached: 1.0 }),
   },
   {
     model: "meituan-longcat/LongCat-2.0",
@@ -2328,7 +2508,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(5.0, 20.0, 0.1),
+    pricing: cny(5.0, 20.0, { cached: 0.1 }),
   },
   {
     model: "moonshotai/Kimi-K2.7-Code",
@@ -2337,7 +2517,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: cny(6.5, 27.0, 1.3),
+    pricing: cny(6.5, 27.0, { cached: 1.3 }),
   },
   {
     model: "zai-org/GLM-5.3",
@@ -2346,7 +2526,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(8.0, 28.0, 2.0),
+    pricing: cny(8.0, 28.0, { cached: 2.0 }),
   },
   {
     model: "zai-org/GLM-5.3-Flash",
@@ -2355,7 +2535,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(0.8, 2.8, 0.23),
+    pricing: cny(0.8, 2.8, { cached: 0.23 }),
   },
   {
     model: "zai-org/GLM-5.2",
@@ -2364,7 +2544,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(8.0, 28.0, 2.0),
+    pricing: cny(8.0, 28.0, { cached: 2.0 }),
   },
   {
     model: "Pro/zai-org/GLM-5.1",
@@ -2374,7 +2554,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 202752,
     // list price for prompts under 32K tokens; from 32K on it is 8/28/2 CNY
-    pricing: cny(6.0, 24.0, 1.3),
+    pricing: cny(6.0, 24.0, { cached: 1.3 }),
   },
   {
     model: "Pro/moonshotai/Kimi-K2.6",
@@ -2383,7 +2563,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: cny(6.5, 27.0, 1.1),
+    pricing: cny(6.5, 27.0, { cached: 1.1 }),
   },
   {
     model: "Qwen/Qwen3.8-27B",
@@ -2401,7 +2581,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(6.0, 18.0, 0.3),
+    pricing: cny(6.0, 18.0, { cached: 0.3 }),
   },
   {
     // added from the penguin-harness catalog: price, window and image input from
@@ -2416,13 +2596,15 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     pricing: cny(1.8, 10.8),
   },
   {
-    // the pricing page's chat table does not list embedding models
+    // ¥0.28 per 1M input tokens (the model record https://siliconflow.cn/pricing embeds, read
+    // 2026-11-28)
     model: "Qwen/Qwen3-Embedding-8B",
     base_url: SILICONFLOW,
     client: "openai-embedding",
     input_modalities: ["Text"],
     output_modalities: ["Embed"],
     context_window: 32768,
+    pricing: cny(0.28, 0.0),
   },
   // --- Google Vertex AI (6 rows; key VERTEX_API_KEY, the service-account JSON; list prices of the
   // global endpoint from https://cloud.google.com/vertex-ai/generative-ai/pricing, read
@@ -2436,7 +2618,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(4.0, 20.0, 0.2),
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
     // the intro price runs through 2026-12-31 on this row and the next: $0.75 input,
@@ -2447,7 +2629,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.5, 7.5, 0.15),
+    pricing: usd(1.5, 7.5, { cached: 0.15 }),
   },
   {
     model: "gemini-3.7-flash",
@@ -2456,23 +2638,27 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.5, 7.5, 0.15),
+    pricing: usd(1.5, 7.5, { cached: 0.15 }),
   },
   {
-    // text and image output are billed apart ($3 and $60 per 1M), which one output rate
-    // cannot carry
+    // global endpoint (read 2026-11-28): $0.50 input, $0.05 cache read, $3 text output and thinking,
+    // $60 image output
     model: "gemini-3.1-flash-image",
     base_url: VERTEX,
     client: "google-genai",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
+    pricing: usd(0.5, 3.0, { cached: 0.05, image: { response: 60.0 } }),
   },
   {
+    // $1.00 text input and $18.00 audio output per 1M (read 2026-11-28); through 2026-12-31 a
+    // promotion credits half of it back
     model: "gemini-3.8-flash-tts",
     base_url: VERTEX,
     client: "google-genai",
     input_modalities: ["Text"],
     output_modalities: ["Audio"],
+    pricing: usd(1.0, null, { audio: { response: 18.0 } }),
   },
   {
     // online text-input rate; output tokens are free
@@ -2494,7 +2680,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(10.0, 50.0, 0.25),
+    pricing: usd(10.0, 50.0, { cached: 0.25 }),
   },
   {
     model: "global.anthropic.claude-opus-5-5",
@@ -2503,7 +2689,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(4.0, 20.0, 0.2),
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
     model: "global.anthropic.claude-sonnet-5-5",
@@ -2512,7 +2698,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.0, 10.0, 0.1),
+    pricing: usd(2.0, 10.0, { cached: 0.1 }),
   },
   {
     model: "global.anthropic.claude-haiku-5-5",
@@ -2522,7 +2708,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     // list price for prompts up to 100K tokens; every rate is 5x above it
-    pricing: usd(0.1, 0.5, 0.01),
+    pricing: usd(0.1, 0.5, { cached: 0.01 }),
   },
   {
     model: "global.anthropic.claude-fable-5",
@@ -2531,7 +2717,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(10.0, 50.0, 1.0),
+    pricing: usd(10.0, 50.0, { cached: 1.0 }),
   },
   {
     model: "global.anthropic.claude-opus-5",
@@ -2540,7 +2726,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(5.0, 25.0, 0.5),
+    pricing: usd(5.0, 25.0, { cached: 0.5 }),
   },
   {
     model: "global.anthropic.claude-sonnet-5",
@@ -2549,7 +2735,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.0, 10.0, 0.2),
+    pricing: usd(2.0, 10.0, { cached: 0.2 }),
   },
   {
     model: "global.anthropic.claude-opus-4-8",
@@ -2558,7 +2744,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(5.0, 25.0, 0.5),
+    pricing: usd(5.0, 25.0, { cached: 0.5 }),
   },
   {
     model: "global.anthropic.claude-sonnet-4-6",
@@ -2567,16 +2753,17 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(3.0, 15.0, 0.3),
+    pricing: usd(3.0, 15.0, { cached: 0.3 }),
   },
-  // --- TokenDance (69 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
-  // catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the row added
-  // 2026-11-16 naming its read date). The `items` rate is what TokenDance bills, below the
+  // --- TokenDance (73 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
+  // catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the rows added or
+  // repriced since naming their read date). The `items` rate is what TokenDance bills, below the
   // `reference` price the catalog shows beside some models. Each row's client speaks a protocol
   // the catalog lists for the model, and its price is that protocol's, at the lowest tier where
   // the catalog tiers it by prompt length. The two web tool rows near the end bill ¥0.005 per
-  // request (TokenDance's console, read 2026-11-02), stored as ¥5 per million prompt tokens,
-  // 1,000 per request that returned a result; the image rows after them bill by the image.
+  // request that returned a result (TokenDance's console, read 2026-11-02), stored as the
+  // per-call tool price; the image rows after them bill by the image, stored per million image
+  // response tokens at 1,000 an image.
   {
     // weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double on this row and the
     // next. This one takes the gateway's Messages path, the catalog pricing Responses for it
@@ -2587,7 +2774,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.8, 3.2, 0.016),
+    pricing: cny(0.8, 3.2, { cached: 0.016 }),
   },
   {
     model: "deepseek-v4.1-flash",
@@ -2596,7 +2783,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.8, 3.2, 0.016),
+    pricing: cny(0.8, 3.2, { cached: 0.016 }),
   },
   {
     // Chat Completions: the catalog also lists Messages but prices Chat Completions only
@@ -2606,7 +2793,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(8.1, 24.3, 0.27),
+    pricing: cny(8.1, 24.3, { cached: 0.27 }),
   },
   {
     // weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are 7.2/21.6/0.24 CNY; Chat
@@ -2617,7 +2804,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(4.5, 13.5, 0.15),
+    pricing: cny(4.5, 13.5, { cached: 0.15 }),
   },
   {
     // weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are 2.4/7.2/0.08 CNY
@@ -2627,7 +2814,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(1.5, 4.5, 0.05),
+    pricing: cny(1.5, 4.5, { cached: 0.05 }),
   },
   {
     // the catalog's Responses rate (read 2026-12-09)
@@ -2637,17 +2824,19 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(5.0, 20.0, 0.3),
+    pricing: cny(5.0, 20.0, { cached: 0.3 }),
   },
   {
-    // the catalog prices this model on Chat Completions and Messages (2.1/8.4 CNY below 512K
-    // input tokens) but not on the Responses protocol minimax-official speaks
+    // the catalog prices this model on Chat Completions and Messages, ¥2.1 input and ¥8.4 output below
+    // 512K input tokens on both (cache hits ¥0.42 and ¥0.21), and lists no rate for the Responses
+    // protocol minimax-official speaks; the Chat Completions rate is stored (read 2026-11-28)
     model: "minimax-m3",
     base_url: TOKENDANCE,
     client: "minimax-official",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
+    pricing: cny(2.1, 8.4, { cached: 0.42 }),
   },
   {
     // its Chat Completions stream ends in a chunk without `delta`, which openai-chat cannot read
@@ -2657,7 +2846,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(1.0, 4.0, 0.1),
+    pricing: cny(1.0, 4.0, { cached: 0.1 }),
   },
   {
     // this row and the next follow minimax-m3.1-flash onto Messages, assuming the gateway's
@@ -2668,7 +2857,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 200000,
-    pricing: cny(1.68, 6.72, 0.336),
+    pricing: cny(1.68, 6.72, { cached: 0.336 }),
   },
   {
     model: "minimax-m2.5",
@@ -2677,7 +2866,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 200000,
-    pricing: cny(1.89, 7.56, 0.189),
+    pricing: cny(1.89, 7.56, { cached: 0.189 }),
   },
   {
     // catalog 2026-10-23, whose context window is 1000000 rather than Moonshot's 1048576
@@ -2687,7 +2876,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(13.0, 68.0, 1.3),
+    pricing: cny(13.0, 68.0, { cached: 1.3 }),
   },
   {
     model: "kimi-k3",
@@ -2696,7 +2885,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(20.0, 100.0, 2.0),
+    pricing: cny(20.0, 100.0, { cached: 2.0 }),
   },
   {
     model: "kimi-k2.7-code",
@@ -2705,7 +2894,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: cny(5.2, 21.6, 1.04),
+    pricing: cny(5.2, 21.6, { cached: 1.04 }),
   },
   {
     model: "kimi-k2.6",
@@ -2714,7 +2903,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: cny(5.2, 21.6, 1.04),
+    pricing: cny(5.2, 21.6, { cached: 1.04 }),
   },
   {
     model: "kimi-k2.5",
@@ -2723,7 +2912,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(4.0, 21.0, 0.8),
+    pricing: cny(4.0, 21.0, { cached: 0.8 }),
   },
   {
     // read 2026-12-09
@@ -2733,7 +2922,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(8.0, 28.0, 2.0),
+    pricing: cny(8.0, 28.0, { cached: 2.0 }),
   },
   {
     model: "glm-5.3",
@@ -2742,7 +2931,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(7.2, 25.2, 1.8),
+    pricing: cny(7.2, 25.2, { cached: 1.8 }),
   },
   {
     model: "glm-5.3-flash",
@@ -2751,7 +2940,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.72, 2.52, 0.207),
+    pricing: cny(0.72, 2.52, { cached: 0.207 }),
   },
   {
     // zai-official sends images for every glm-5.3-flash id, this one included
@@ -2761,7 +2950,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(2.0, 7.0, 0.57),
+    pricing: cny(2.0, 7.0, { cached: 0.57 }),
   },
   {
     model: "glm-5.2",
@@ -2770,7 +2959,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(6.4, 22.4, 1.6),
+    pricing: cny(6.4, 22.4, { cached: 1.6 }),
   },
   {
     model: "glm-5.1",
@@ -2779,7 +2968,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 202752,
-    pricing: cny(7.2, 25.2, 1.8),
+    pricing: cny(7.2, 25.2, { cached: 1.8 }),
   },
   {
     // prompts up to 32K tokens; 6/22/1.2 CNY above
@@ -2789,7 +2978,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 200000,
-    pricing: cny(4.0, 18.0, 0.8),
+    pricing: cny(4.0, 18.0, { cached: 0.8 }),
   },
   {
     // openai-chat, which forwards images, as zai-official does only for glm-5.3-flash ids;
@@ -2800,7 +2989,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 202752,
-    pricing: cny(5.0, 22.0, 1.2),
+    pricing: cny(5.0, 22.0, { cached: 1.2 }),
   },
   {
     // prompts up to 32K tokens; 4/16/0.8 CNY above
@@ -2810,7 +2999,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 200000,
-    pricing: cny(3.0, 14.0, 0.6),
+    pricing: cny(3.0, 14.0, { cached: 0.6 }),
   },
   {
     // openai-chat for its images, as glm-5v-turbo; prompts up to 32K tokens, 2/6/0.4 CNY above
@@ -2820,7 +3009,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 128000,
-    pricing: cny(1.0, 3.0, 0.2),
+    pricing: cny(1.0, 3.0, { cached: 0.2 }),
   },
   {
     // prompts up to 32K tokens; 1.2/8/0.24 CNY above
@@ -2830,7 +3019,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 128000,
-    pricing: cny(0.8, 6.0, 0.16),
+    pricing: cny(0.8, 6.0, { cached: 0.16 }),
   },
   {
     // the catalog's items rate, read 2026-11-16
@@ -2840,7 +3029,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(10.0, 30.0, 0.5),
+    pricing: cny(10.0, 30.0, { cached: 0.5 }),
   },
   {
     model: "qwen3.8-flash",
@@ -2849,7 +3038,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.8, 2.7, 0.1),
+    pricing: cny(0.8, 2.7, { cached: 0.1 }),
   },
   {
     model: "qwen3.8-max",
@@ -2858,7 +3047,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(10.8, 32.4, 1.35),
+    pricing: cny(10.8, 32.4, { cached: 1.35 }),
   },
   {
     model: "qwen3.8-max-0902",
@@ -2867,7 +3056,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(12.0, 36.0, 1.5),
+    pricing: cny(12.0, 36.0, { cached: 1.5 }),
   },
   {
     model: "qwen3.7-max",
@@ -2876,7 +3065,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(9.6, 28.8, 1.92),
+    pricing: cny(9.6, 28.8, { cached: 1.92 }),
   },
   {
     // prompts up to 256K tokens; 4.8/19.2/0.96 CNY above
@@ -2886,7 +3075,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(1.6, 6.4, 0.32),
+    pricing: cny(1.6, 6.4, { cached: 0.32 }),
   },
   {
     // prompts up to 256K tokens, 6.4/38.4/0.64 CNY above; the catalog names the output rate
@@ -2897,7 +3086,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(1.6, 9.6, 0.16),
+    pricing: cny(1.6, 9.6, { cached: 0.16 }),
   },
   {
     // prompts up to 128K tokens; 2/12/0.2 CNY to 256K and 4/24/0.4 above, and cache writes
@@ -2908,7 +3097,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.8, 4.8, 0.08),
+    pricing: cny(0.8, 4.8, { cached: 0.08 }),
   },
   {
     // prompts up to 128K tokens; 0.8/8/0.08 CNY to 256K and 1.2/12/0.12 above
@@ -2918,7 +3107,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.2, 2.0, 0.02),
+    pricing: cny(0.2, 2.0, { cached: 0.02 }),
   },
   {
     // prompts up to 128K tokens; 1.6/12.8 CNY above
@@ -2940,7 +3129,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(1.0, 10.0, 0.2),
+    pricing: cny(1.0, 10.0, { cached: 0.2 }),
   },
   {
     model: "mimo-v2.6-flash",
@@ -2949,7 +3138,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(1.0, 2.0, 0.02),
+    pricing: cny(1.0, 2.0, { cached: 0.02 }),
   },
   {
     model: "mimo-v2.6-pro",
@@ -2958,7 +3147,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(3.0, 6.0, 0.025),
+    pricing: cny(3.0, 6.0, { cached: 0.025 }),
   },
   {
     model: "mimo-v2.6-ultraspeed",
@@ -2967,7 +3156,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(30.0, 60.0, 0.25),
+    pricing: cny(30.0, 60.0, { cached: 0.25 }),
   },
   {
     model: "mimo-v2.5-pro",
@@ -2976,7 +3165,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(3.0, 6.0, 0.025),
+    pricing: cny(3.0, 6.0, { cached: 0.025 }),
   },
   {
     // the Responses price names its output rate `text_output_tokens`; Chat Completions lists
@@ -2987,7 +3176,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(1.0, 2.0, 0.02),
+    pricing: cny(1.0, 2.0, { cached: 0.02 }),
   },
   {
     model: "step-5-preview",
@@ -2996,7 +3185,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(7.0, 20.0, 0.35),
+    pricing: cny(7.0, 20.0, { cached: 0.35 }),
   },
   {
     // the catalog's Messages rate (read 2026-12-09); cache writes (1.6875 CNY) are not stored.
@@ -3008,7 +3197,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(1.35, 8.1, 0.135),
+    pricing: cny(1.35, 8.1, { cached: 0.135 }),
   },
   {
     model: "step-3.5-flash",
@@ -3017,7 +3206,17 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(0.7, 2.1, 0.14),
+    pricing: cny(0.7, 2.1, { cached: 0.14 }),
+  },
+  {
+    // the catalog's items rate, half the reference ¥0.5/¥2/¥0.02 (read 2026-11-28)
+    model: "hy4-flash",
+    base_url: TOKENDANCE,
+    client: "openai-responses",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: cny(0.25, 1.0, { cached: 0.01 }),
   },
   {
     model: "hy4",
@@ -3026,7 +3225,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1024000,
-    pricing: cny(3.0, 9.0, 0.15),
+    pricing: cny(3.0, 9.0, { cached: 0.15 }),
   },
   {
     model: "hy4-preview",
@@ -3035,7 +3234,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1024000,
-    pricing: cny(6.0, 18.0, 0.3),
+    pricing: cny(6.0, 18.0, { cached: 0.3 }),
   },
   {
     model: "hy3",
@@ -3044,7 +3243,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(1.0, 4.0, 0.25),
+    pricing: cny(1.0, 4.0, { cached: 0.25 }),
   },
   {
     // the catalog's Messages rate for prompts up to 16K tokens; 1.6/6.4/0.16 CNY to 32K and
@@ -3055,7 +3254,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(1.2, 4.0, 0.12),
+    pricing: cny(1.2, 4.0, { cached: 0.12 }),
   },
   {
     // the catalog serves it on Chat Completions only; its 08:00-22:00 (Beijing) rates are 1/4/0.1 CNY
@@ -3065,7 +3264,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.5, 2.0, 0.05),
+    pricing: cny(0.5, 2.0, { cached: 0.05 }),
   },
   {
     model: "seed-2.1-pro",
@@ -3074,7 +3273,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(3.0, 15.0, 0.6),
+    pricing: cny(3.0, 15.0, { cached: 0.6 }),
   },
   {
     model: "seed-2.1-turbo",
@@ -3083,7 +3282,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(1.5, 7.5, 0.3),
+    pricing: cny(1.5, 7.5, { cached: 0.3 }),
   },
   {
     // prompts up to 32K tokens on this row and the next; 2.4/12/0.48 CNY to 128K and
@@ -3094,7 +3293,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(1.6, 8.0, 0.32),
+    pricing: cny(1.6, 8.0, { cached: 0.32 }),
   },
   {
     model: "seed-2.0-code",
@@ -3103,7 +3302,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(1.6, 8.0, 0.32),
+    pricing: cny(1.6, 8.0, { cached: 0.32 }),
   },
   {
     // prompts up to 32K tokens; 0.45/2.7/0.09 CNY to 128K and 0.9/5.4/0.18 above
@@ -3113,7 +3312,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(0.3, 1.8, 0.06),
+    pricing: cny(0.3, 1.8, { cached: 0.06 }),
   },
   {
     // prompts up to 32K tokens; 0.2/2/0.04 CNY to 128K and 0.4/4/0.08 above
@@ -3123,7 +3322,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(0.1, 1.0, 0.02),
+    pricing: cny(0.1, 1.0, { cached: 0.02 }),
   },
   {
     model: "seed-evolving",
@@ -3132,7 +3331,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(3.0, 15.0, 0.6),
+    pricing: cny(3.0, 15.0, { cached: 0.6 }),
   },
   {
     model: "longcat-2.0",
@@ -3141,7 +3340,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(2.0, 8.0, 0.04),
+    pricing: cny(2.0, 8.0, { cached: 0.04 }),
   },
   {
     model: "ling-3.1-flash",
@@ -3150,7 +3349,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.5, 1.5, 0.1),
+    pricing: cny(0.5, 1.5, { cached: 0.1 }),
   },
   {
     // Chat Completions: the catalog also lists Messages but prices Chat Completions only
@@ -3160,7 +3359,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: cny(0.14, 0.42, 0.028),
+    pricing: cny(0.14, 0.42, { cached: 0.028 }),
   },
   {
     model: "spark-x2.5-4b",
@@ -3169,7 +3368,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.0, 0.0, 0.0),
+    pricing: cny(0.0, 0.0, { cached: 0.0 }),
   },
   {
     model: "spark-x2.5-1.7b",
@@ -3178,7 +3377,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.0, 0.0, 0.0),
+    pricing: cny(0.0, 0.0, { cached: 0.0 }),
   },
   {
     // Chat Completions: the gateway's Messages path rejected every request (2026-12-09)
@@ -3188,7 +3387,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 512000,
-    pricing: cny(0.0, 0.0, 0.0),
+    pricing: cny(0.0, 0.0, { cached: 0.0 }),
   },
   {
     model: "qwen3.7-text-embedding",
@@ -3214,7 +3413,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "deepseek-webtool",
     input_modalities: ["Text"],
     output_modalities: ["Web"],
-    pricing: cny(5.0, 0.0),
+    pricing: cny(0.0, null, { tool: 0.005 }),
   },
   {
     model: "deepseek-fetch",
@@ -3222,59 +3421,70 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     client: "deepseek-webtool",
     input_modalities: ["Text"],
     output_modalities: ["Web"],
-    pricing: cny(5.0, 0.0),
+    pricing: cny(0.0, null, { tool: 0.005 }),
+  },
+  {
+    // ¥0.15 per 1,000 billed characters (the catalog's items rate, below reference ¥0.3; read
+    // 2026-11-28); text prompt tokens are the characters billed, so ¥150 per million, and the audio
+    // is free
+    model: "deepseek-tts",
+    base_url: TOKENDANCE_DEEPSEEK,
+    client: "deepseek-speech",
+    input_modalities: ["Text"],
+    output_modalities: ["Audio"],
+    pricing: cny(150.0, null, { audio: { response: 0.0 } }),
   },
   {
     // ¥0.00011 per second of audio (the catalog's items rate, below reference ¥0.00022; read
-    // 2026-11-19); prompt tokens are the audio's seconds (rounded up), so ¥110 per million
+    // 2026-11-19); audio prompt tokens are the audio's seconds (rounded up), so ¥110 per million
     model: "deepseek-asr",
     base_url: TOKENDANCE_DEEPSEEK,
     client: "deepseek-transcription",
     input_modalities: ["Audio"],
     output_modalities: ["Text"],
-    pricing: cny(110.0, 0.0),
+    pricing: cny(null, 0.0, { audio: { prompt: 110.0 } }),
   },
   {
-    // ¥0.22 per image (the catalog's items rate, read 2026-11-04), not a price per token: stored
-    // over the 16,384 output tokens of a 2048x2048 image, the smallest square TokenDance takes and
-    // its default; a larger image bills the same ¥0.22 over more tokens
+    // ¥0.22 per image (the catalog's items rate, read 2026-11-28); openai-image counts 1,000 image
+    // response tokens an image, so ¥220 per million
     model: "seedream-5.0-lite",
     base_url: TOKENDANCE,
     client: "openai-image",
     input_modalities: ["Text"],
     output_modalities: ["Image"],
-    pricing: cny(0.0, 13.427734),
+    pricing: cny(0.0, null, { image: { response: 220.0 } }),
   },
   {
     // ¥0.1 per image, the `openai:image-generations:images` rate of
     // https://tokendance.space/portal/api/models/all (read 2026-11-28), stored as ¥100 per million
-    // response tokens: openai-image counts 1,000 per generated image and no input
+    // image response tokens: openai-image counts 1,000 per generated image and no input
     model: "qwen-image-2.1-turbo",
     base_url: TOKENDANCE,
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: cny(0.0, 100.0),
+    pricing: cny(0.0, null, { image: { response: 100.0 } }),
   },
   {
     // ¥0.25 per image, the `openai:image-generations:images` rate of
     // https://tokendance.space/portal/api/models/all (read 2026-11-28), stored as ¥250 per million
-    // response tokens: openai-image counts 1,000 per generated image and no input
+    // image response tokens: openai-image counts 1,000 per generated image and no input
     model: "qwen-image-2.1-pro",
     base_url: TOKENDANCE,
     client: "openai-image",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
-    pricing: cny(0.0, 250.0),
+    pricing: cny(0.0, null, { image: { response: 250.0 } }),
   },
-  // --- OpenCode Go (28 rows; key OPENCODE_API_KEY; ids and each row's protocol from the endpoints
+  // --- OpenCode Go (34 rows; key OPENCODE_API_KEY; ids and each row's protocol from the endpoints
   // table of https://opencode.ai/v2/docs/console/go/, USD per-token rates from its usage-limits
   // table, and context windows and input modalities from models.dev's `opencode-go` provider
-  // (https://models.dev/api.json), all read 2026-10-24; unverified: no live call was made, for
-  // want of a key). A subscription gateway: a rate is what a request draws from the Go ($10) or
-  // Go Plus ($40) monthly allowance, the same on both plans. Rows on the Messages protocol, like
-  // the vendors' own rows, keep the input rate in the prompt bucket; the docs price their cache
-  // writes apart.
+  // (https://models.dev/api.json), all read 2026-10-24, and the six rows added 2026-11-28 from the
+  // public models endpoint https://opencode.ai/inference/go/v1/models; unverified: no live call was
+  // made, for want of a key). A subscription gateway: a rate is what a request draws from the Go
+  // ($10) or Go Plus ($40) monthly allowance, the same on both plans. Rows on the Messages
+  // protocol, like the vendors' own rows, keep the input rate in the prompt bucket; the docs price
+  // their cache writes apart.
   {
     // base tier for prompts up to 200K tokens; every rate doubles above it
     model: "grok-4.7",
@@ -3283,7 +3493,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 500000,
-    pricing: usd(2.0, 6.0, 0.5),
+    pricing: usd(2.0, 6.0, { cached: 0.5 }),
   },
   {
     model: "glm-5.3-flash",
@@ -3292,7 +3502,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.15, 0.5, 0.03),
+    pricing: usd(0.15, 0.5, { cached: 0.03 }),
   },
   {
     model: "glm-5.3",
@@ -3301,7 +3511,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(1.4, 4.4, 0.26),
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
   },
   {
     model: "glm-5.2",
@@ -3310,7 +3520,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(1.4, 4.4, 0.26),
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
   },
   {
     // base tier up to 272K input tokens (0.2/0.75/0.02 above it); as on the official row, the
@@ -3321,7 +3531,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(0.125, 0.5, 0.01),
+    pricing: usd(0.125, 0.5, { cached: 0.01 }),
   },
   {
     // base tier up to 272K input tokens (0.4/1.8/0.04 above it); as on the official row, the
@@ -3332,7 +3542,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(0.2, 1.2, 0.02),
+    pricing: usd(0.2, 1.2, { cached: 0.02 }),
   },
   {
     // base tier for prompts up to 100K tokens; every rate is 5x above it
@@ -3342,7 +3552,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.1, 0.5, 0.01),
+    pricing: usd(0.1, 0.5, { cached: 0.01 }),
   },
   {
     // list price; the docs' 50% discount through 2026-11-30 is not recorded
@@ -3352,7 +3562,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image", "Video", "Audio"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(4.0, 20.0, 0.2),
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
     model: "kimi-k3.1-pro",
@@ -3361,7 +3571,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(2.0, 10.0, 0.2),
+    pricing: usd(2.0, 10.0, { cached: 0.2 }),
   },
   {
     model: "kimi-k3",
@@ -3370,7 +3580,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(3.0, 15.0, 0.3),
+    pricing: usd(3.0, 15.0, { cached: 0.3 }),
   },
   {
     model: "kimi-k2.7-code",
@@ -3379,7 +3589,17 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.95, 4.0, 0.19),
+    pricing: usd(0.95, 4.0, { cached: 0.19 }),
+  },
+  {
+    // hosted in China, it needs Global among the workspace's allowed regions
+    model: "longcat-2.5",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(0.3, 1.2, { cached: 0.006 }),
   },
   {
     model: "longcat-2.0",
@@ -3388,7 +3608,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.3, 1.2, 0.006),
+    pricing: usd(0.3, 1.2, { cached: 0.006 }),
   },
   {
     model: "step-5-preview",
@@ -3397,7 +3617,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(1.0, 2.7, 0.1),
+    pricing: usd(1.0, 2.7, { cached: 0.1 }),
   },
   {
     model: "mimo-v2.6-flash",
@@ -3406,7 +3626,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.14, 0.28, 0.0028),
+    pricing: usd(0.14, 0.28, { cached: 0.0028 }),
   },
   {
     model: "mimo-v2.6-pro",
@@ -3415,7 +3635,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.435, 0.87, 0.003625),
+    pricing: usd(0.435, 0.87, { cached: 0.003625 }),
   },
   {
     model: "mimo-v2.5",
@@ -3424,7 +3644,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.14, 0.28, 0.0028),
+    pricing: usd(0.14, 0.28, { cached: 0.0028 }),
   },
   {
     model: "mimo-v2.5-pro",
@@ -3433,7 +3653,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.435, 0.87, 0.003625),
+    pricing: usd(0.435, 0.87, { cached: 0.003625 }),
   },
   {
     model: "minimax-m3.1-flash",
@@ -3442,7 +3662,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.15, 0.6, 0.015),
+    pricing: usd(0.15, 0.6, { cached: 0.015 }),
   },
   {
     // the docs list one rate; models.dev adds a 2x tier above 512K input tokens
@@ -3452,7 +3672,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.3, 1.2, 0.06),
+    pricing: usd(0.3, 1.2, { cached: 0.06 }),
   },
   {
     // this row and the next need the workspace privacy setting that allows paid endpoints
@@ -3463,7 +3683,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.1, 0.2, 0.002),
+    pricing: usd(0.1, 0.2, { cached: 0.002 }),
   },
   {
     model: "muse-spark-1.2-contributor",
@@ -3472,7 +3692,17 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.1, 0.2, 0.002),
+    pricing: usd(0.1, 0.2, { cached: 0.002 }),
+  },
+  {
+    // cache writes cost $1.875 (5 minutes) and $3 (1 hour)
+    model: "qwen4-max",
+    base_url: OPENCODE_GO_ANTHROPIC,
+    client: "ant-messages",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(1.5, 4.5, { cached: 0.075 }),
   },
   {
     model: "qwen3.8-max",
@@ -3481,7 +3711,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.0, 6.0, 0.25),
+    pricing: usd(2.0, 6.0, { cached: 0.25 }),
   },
   {
     model: "qwen3.8-flash",
@@ -3490,7 +3720,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.15, 0.47, 0.016),
+    pricing: usd(0.15, 0.47, { cached: 0.016 }),
   },
   {
     // base tier for prompts up to 256K tokens; every rate is 3x above it
@@ -3500,7 +3730,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.4, 1.6, 0.04),
+    pricing: usd(0.4, 1.6, { cached: 0.04 }),
   },
   {
     // off-peak rate for this row and the next; weekday peak hours (UTC 01:00-04:00,
@@ -3512,7 +3742,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.15, 0.6, 0.003),
+    pricing: usd(0.15, 0.6, { cached: 0.003 }),
   },
   {
     model: "deepseek-v4-pro",
@@ -3521,7 +3751,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(0.66, 1.98, 0.022),
+    pricing: usd(0.66, 1.98, { cached: 0.022 }),
+  },
+  {
+    model: "hy4",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.834, 2.501, { cached: 0.042 }),
   },
   {
     model: "hy4-preview",
@@ -3530,7 +3769,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1024000,
-    pricing: usd(0.834, 2.501, 0.042),
+    pricing: usd(0.834, 2.501, { cached: 0.042 }),
   },
   {
     // models.dev caps its input at 192,000 tokens of the 256,000-token window
@@ -3540,7 +3779,37 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 256000,
-    pricing: usd(0.14, 0.58, 0.035),
+    pricing: usd(0.14, 0.58, { cached: 0.035 }),
+  },
+  {
+    // free for a limited time, as are the next two rows
+    model: "hy4-flash-free",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.0, 0.0),
+  },
+  {
+    // not served in some countries
+    model: "beam-free",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.0, 0.0),
+  },
+  {
+    // free in exchange for the right to train on the prompts and completions
+    model: "iceman-contributor-free",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text"],
+    output_modalities: ["Text"],
+    context_window: 262144,
+    pricing: usd(0.0, 0.0),
   },
   // --- Fireworks AI (13 rows; key FIREWORKS_API_KEY; ids, client and base URL from the
   // penguin-harness catalog, and USD serverless prices, context windows and image input from each
@@ -3556,7 +3825,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.3, 1.2, 0.006),
+    pricing: usd(0.3, 1.2, { cached: 0.006 }),
   },
   {
     // on-demand only; the harness catalog's price
@@ -3566,7 +3835,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.14, 0.28, 0.028),
+    pricing: usd(0.14, 0.28, { cached: 0.028 }),
   },
   {
     // on-demand only; the harness catalog's price
@@ -3576,7 +3845,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.14, 0.28, 0.03),
+    pricing: usd(0.14, 0.28, { cached: 0.03 }),
   },
   {
     // on-demand only; the harness catalog's price
@@ -3586,7 +3855,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.32, 3.96, 0.044),
+    pricing: usd(1.32, 3.96, { cached: 0.044 }),
   },
   {
     // on-demand only; the harness catalog's price
@@ -3596,7 +3865,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.74, 3.48, 0.15),
+    pricing: usd(1.74, 3.48, { cached: 0.15 }),
   },
   {
     model: "accounts/fireworks/models/glm-5p3",
@@ -3605,7 +3874,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.4, 4.4, 0.26),
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
   },
   {
     model: "accounts/fireworks/models/glm-5p3-flash",
@@ -3614,7 +3883,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.15, 0.5, 0.03),
+    pricing: usd(0.15, 0.5, { cached: 0.03 }),
   },
   {
     // on-demand only; the harness catalog's price
@@ -3624,7 +3893,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.4, 4.4, 0.14),
+    pricing: usd(1.4, 4.4, { cached: 0.14 }),
   },
   {
     // the page also lists audio input, which openai-chat does not send
@@ -3634,7 +3903,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.0, 4.05, 0.17),
+    pricing: usd(1.0, 4.05, { cached: 0.17 }),
   },
   {
     model: "accounts/fireworks/models/kimi-k3",
@@ -3643,7 +3912,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(3.0, 15.0, 0.3),
+    pricing: usd(3.0, 15.0, { cached: 0.3 }),
   },
   {
     // on-demand only; the harness catalog's price, and its 262,144-token window for the
@@ -3654,7 +3923,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
-    pricing: usd(0.95, 4.0, 0.19),
+    pricing: usd(0.95, 4.0, { cached: 0.19 }),
   },
   {
     // the page serves a 512K window, below the model's native 1,048,576 (512,000 on
@@ -3665,7 +3934,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 512000,
-    pricing: usd(0.3, 1.2, 0.06),
+    pricing: usd(0.3, 1.2, { cached: 0.06 }),
   },
   {
     // the page gives no context length; the window is the harness catalog's, the vendor's
@@ -3676,7 +3945,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: usd(2.0, 6.0, 0.25),
+    pricing: usd(2.0, 6.0, { cached: 0.25 }),
   },
   // --- DashScope (11 rows; key DASHSCOPE_API_KEY; ids, client and base URL from the
   // penguin-harness catalog, and CNY list prices and input modalities from each model's page at
@@ -3693,7 +3962,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(1.0, 4.0, 0.1),
+    pricing: cny(1.0, 4.0, { cached: 0.1 }),
   },
   {
     model: "kimi/kimi-k3",
@@ -3702,7 +3971,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(20.0, 100.0, 2.0),
+    pricing: cny(20.0, 100.0, { cached: 2.0 }),
   },
   {
     model: "kimi/kimi-k2.8-preview",
@@ -3711,7 +3980,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(6.5, 27.0, 1.7),
+    pricing: cny(6.5, 27.0, { cached: 1.7 }),
   },
   {
     // id, list price and input modalities from https://www.qianwenai.com/models/qwen4-max (read
@@ -3722,7 +3991,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(10.0, 30.0, 0.5),
+    pricing: cny(10.0, 30.0, { cached: 0.5 }),
   },
   {
     model: "qwen3.8-flash",
@@ -3731,7 +4000,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.8, 2.7, 0.1),
+    pricing: cny(0.8, 2.7, { cached: 0.1 }),
   },
   {
     model: "qwen3.8-max",
@@ -3740,7 +4009,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(12.0, 36.0, 1.5),
+    pricing: cny(12.0, 36.0, { cached: 1.5 }),
   },
   {
     // list price for prompts up to 256K tokens; a limited-time 20% discount is not
@@ -3751,7 +4020,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(2.0, 8.0, 0.4),
+    pricing: cny(2.0, 8.0, { cached: 0.4 }),
   },
   {
     model: "ZHIPU/GLM-5.3-Flash",
@@ -3760,7 +4029,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.8, 2.8, 0.23),
+    pricing: cny(0.8, 2.8, { cached: 0.23 }),
   },
   {
     // this row and the next two: ids exactly as Qianwen lists them, and CNY list prices, windows and
@@ -3774,7 +4043,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(8.0, 28.0, 2.0),
+    pricing: cny(8.0, 28.0, { cached: 2.0 }),
   },
   {
     model: "MiniMax/MiniMax-M4",
@@ -3783,7 +4052,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(5.0, 20.0, 0.3),
+    pricing: cny(5.0, 20.0, { cached: 0.3 }),
   },
   {
     model: "stepfun/step-5",
@@ -3792,7 +4061,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(7.0, 20.0, 0.7),
+    pricing: cny(7.0, 20.0, { cached: 0.7 }),
   },
   // --- Qwen Token Plan (7 rows; key QWEN_TOKEN_PLAN_API_KEY; ids, client and base URL from the
   // penguin-harness catalog, all seven on the plan's model list at
@@ -3812,7 +4081,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(1.0, 4.0, 0.1),
+    pricing: cny(1.0, 4.0, { cached: 0.1 }),
   },
   {
     model: "deepseek-v4-pro-0813",
@@ -3821,7 +4090,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(4.5, 13.5, 0.45),
+    pricing: cny(4.5, 13.5, { cached: 0.45 }),
   },
   {
     model: "glm-5.3",
@@ -3830,7 +4099,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: cny(8.0, 28.0, 2.0),
+    pricing: cny(8.0, 28.0, { cached: 2.0 }),
   },
   {
     // id from the plan's model list, and the pay-as-you-go list price and input modalities from
@@ -3841,7 +4110,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(10.0, 30.0, 0.5),
+    pricing: cny(10.0, 30.0, { cached: 0.5 }),
   },
   {
     model: "qwen3.8-flash",
@@ -3850,7 +4119,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(0.8, 2.7, 0.1),
+    pricing: cny(0.8, 2.7, { cached: 0.1 }),
   },
   {
     model: "qwen3.8-max",
@@ -3859,7 +4128,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(12.0, 36.0, 1.5),
+    pricing: cny(12.0, 36.0, { cached: 1.5 }),
   },
   {
     // list price for prompts up to 256K tokens; a limited-time 20% discount is not
@@ -3870,7 +4139,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(2.0, 8.0, 0.4),
+    pricing: cny(2.0, 8.0, { cached: 0.4 }),
   },
   // --- Atlas Cloud (3 rows; key ATLASCLOUD_API_KEY; ids, client and base URL from the
   // penguin-harness catalog, USD prices, context windows and input modalities from the public
@@ -3884,7 +4153,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.3, 1.2, 0.03),
+    pricing: usd(0.3, 1.2, { cached: 0.03 }),
   },
   {
     model: "deepseek-ai/deepseek-v4-pro-0813",
@@ -3893,7 +4162,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(1.32, 3.96, 0.132),
+    pricing: usd(1.32, 3.96, { cached: 0.132 }),
   },
   {
     // list price; a 25% model discount bills 0.186/1.11375, and no cache-read price is
@@ -3906,12 +4175,13 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     context_window: 262144,
     pricing: usd(0.248, 1.485),
   },
-  // --- Penguin Go (8 rows; key PENGUIN_GO_API_KEY; ids, context windows, image input and the
+  // --- Penguin Go (16 rows; key PENGUIN_GO_API_KEY; ids, context windows, image input and the
   // relay's list prices from the penguin-harness catalog, which carries the owner-confirmed relay
-  // prices of 2026-10-14, read 2026-10-24; unverified: no live call was made, for want of a key).
-  // Prism Shadow's MMSP relay, reached through the mmsp client; it lists its models only to a key
-  // holder. The DeepSeek rows store the off-peak rate, half the peak price billed in DeepSeek's
-  // weekday windows (Beijing 9:00-12:00, 14:00-18:00).
+  // prices of 2026-10-14, read 2026-10-24, the eight rows added 2026-11-28 read that day;
+  // unverified: no live call was made, for want of a key). Prism Shadow's MMSP relay, reached
+  // through the mmsp client; it lists its models only to a key holder. The DeepSeek chat rows store
+  // the off-peak rate, half the peak price billed in DeepSeek's weekday windows (Beijing
+  // 9:00-12:00, 14:00-18:00).
   {
     // the relay's list price for this row and the next two is Google's introductory rate
     model: "gemini-4-argon",
@@ -3920,7 +4190,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(2.0, 10.0, 0.1),
+    pricing: usd(2.0, 10.0, { cached: 0.1 }),
   },
   {
     model: "gemini-3.8-flash",
@@ -3929,7 +4199,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.75, 3.75, 0.075),
+    pricing: usd(0.75, 3.75, { cached: 0.075 }),
   },
   {
     model: "gemini-3.6-flash",
@@ -3938,7 +4208,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.75, 3.75, 0.075),
+    pricing: usd(0.75, 3.75, { cached: 0.075 }),
+  },
+  {
+    model: "gemini-4-hydrogen",
+    base_url: PENGUIN_GO,
+    client: "mmsp",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(1.5, 7.5, { cached: 0.075 }),
   },
   {
     model: "gemini-3.5-flash-lite",
@@ -3947,7 +4226,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.3, 2.5, 0.03),
+    pricing: usd(0.3, 2.5, { cached: 0.03 }),
   },
   {
     model: "gemini-3.1-flash-lite",
@@ -3956,7 +4235,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(0.25, 1.5, 0.025),
+    pricing: usd(0.25, 1.5, { cached: 0.025 }),
   },
   {
     model: "gemini-3.1-pro-preview",
@@ -3965,7 +4244,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1048576,
-    pricing: usd(2.0, 12.0, 0.2),
+    pricing: usd(2.0, 12.0, { cached: 0.2 }),
   },
   {
     model: "deepseek-flash",
@@ -3974,7 +4253,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(1.0, 4.0, 0.02),
+    pricing: cny(1.0, 4.0, { cached: 0.02 }),
   },
   {
     model: "deepseek-v4-pro",
@@ -3983,15 +4262,78 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1000000,
-    pricing: cny(4.5, 13.5, 0.15),
+    pricing: cny(4.5, 13.5, { cached: 0.15 }),
+  },
+  {
+    // $1.50 input, $7.50 text output and thinking, $30 image output
+    model: "gemini-nano-banana-2.1",
+    base_url: PENGUIN_GO,
+    client: "mmsp",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Image"],
+    context_window: 131072,
+    pricing: usd(1.5, 7.5, { image: { response: 30.0 } }),
+  },
+  {
+    // the catalog carries one output rate, for text, thinking and video alike
+    model: "gemini-omni-1.2-flash",
+    base_url: PENGUIN_GO,
+    client: "mmsp",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Video"],
+    pricing: usd(1.5, 12.0),
+  },
+  {
+    model: "gemini-3.8-flash-tts",
+    base_url: PENGUIN_GO,
+    client: "mmsp",
+    input_modalities: ["Text"],
+    output_modalities: ["Audio"],
+    pricing: usd(0.5, null, { audio: { response: 9.0 } }),
+  },
+  {
+    // the relay counts the billed characters as text prompt tokens, and the billed audio seconds on the
+    // next row as audio prompt tokens
+    model: "deepseek-tts",
+    base_url: PENGUIN_GO,
+    client: "mmsp",
+    input_modalities: ["Text"],
+    output_modalities: ["Audio"],
+    pricing: cny(300.0, null, { audio: { response: 0.0 } }),
+  },
+  {
+    model: "deepseek-asr",
+    base_url: PENGUIN_GO,
+    client: "mmsp",
+    input_modalities: ["Audio"],
+    output_modalities: ["Text"],
+    pricing: cny(null, 0.0, { audio: { prompt: 216.666667 } }),
+  },
+  {
+    // the relay counts one response tool call for each ¥0.005 search or fetch that returned a result
+    model: "deepseek-search",
+    base_url: PENGUIN_GO,
+    client: "mmsp",
+    input_modalities: ["Text"],
+    output_modalities: ["Web"],
+    pricing: cny(0.0, null, { tool: 0.005 }),
+  },
+  {
+    model: "deepseek-fetch",
+    base_url: PENGUIN_GO,
+    client: "mmsp",
+    input_modalities: ["Text"],
+    output_modalities: ["Web"],
+    pricing: cny(0.0, null, { tool: 0.005 }),
   },
   // --- ModelScope API-Inference (3 rows; key MODELSCOPE_API_KEY, the account's access token; ids,
   // client and base URL from the penguin-harness catalog, all three listed by the public
   // https://api-inference.modelscope.cn/v1/models, and context windows and image input from each
   // model's card through the public model API, https://www.modelscope.cn/api/v1/models/<id>, read
   // 2026-10-24; unverified: no live call was made, for want of a key). The windows are the cards'
-  // native lengths. ModelScope publishes no per-token price for API-Inference, so the rows carry
-  // none.
+  // native lengths. API-Inference is free within the limits ModelScope sets
+  // (https://www.modelscope.cn/docs/model-service/API-Inference/limits, read 2026-11-28), so the
+  // rows store 0.
   {
     // the card states contexts of up to one million tokens
     model: "deepseek-ai/DeepSeek-V4.1-Flash",
@@ -4000,6 +4342,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
+    pricing: usd(0.0, 0.0),
   },
   {
     model: "Qwen/Qwen3.8-27B",
@@ -4008,6 +4351,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
+    pricing: usd(0.0, 0.0),
   },
   {
     model: "Qwen/Qwen3.8-Flash-Next",
@@ -4016,6 +4360,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 262144,
+    pricing: usd(0.0, 0.0),
   },
   // --- vLLM (8 rows; key VLLM_API_KEY, only when the server is started with one; ids, native
   // context windows and image input from the penguin-harness catalog, which reads them from
@@ -4101,19 +4446,26 @@ function convertPricing(
   pricing: ModelPricing,
   currency: Currency,
 ): ModelPricing {
-  if (currency === "USD") {
-    return { ...pricing };
-  }
-
-  const round = (v: number): number => Math.round(v * CNY_PER_USD * 1e6) / 1e6;
-  return {
-    currency: "CNY",
-    prompt_tokens: round(pricing.prompt_tokens),
-    response_tokens: round(pricing.response_tokens),
-    ...(pricing.cached_tokens !== undefined
-      ? { cached_tokens: round(pricing.cached_tokens) }
-      : {}),
+  const convert = (prices: ModalityPrices): ModalityPrices => {
+    const out: ModalityPrices = {};
+    for (const [m, v] of Object.entries(prices) as [
+      keyof ModalityPrices,
+      number,
+    ][]) {
+      const digits = m === "tool" ? TOOL_DIGITS : PRICE_DIGITS;
+      out[m] =
+        currency === "USD" ? v : Math.round(v * CNY_PER_USD * digits) / digits;
+    }
+    return out;
   };
+  const converted: ModelPricing = {
+    currency,
+    prompt_tokens: convert(pricing.prompt_tokens),
+    response_tokens: convert(pricing.response_tokens),
+  };
+  if (pricing.cached_tokens)
+    converted.cached_tokens = convert(pricing.cached_tokens);
+  return converted;
 }
 
 /**
@@ -4124,11 +4476,10 @@ function convertPricing(
  * Vertex AI, Amazon Bedrock, TokenDance, OpenCode Go, Fireworks AI, DashScope,
  * Qwen Token Plan, Atlas Cloud, Penguin Go, ModelScope and a local vLLM server;
  * `client` is the `clientType` token that routes the model to its protocol
- * client. Prices are per million tokens for MMSP's usage buckets
- * (cached_tokens, prompt_tokens, response_tokens; thoughts_tokens are billed at
- * the response_tokens price), stored in USD and converted to `currency` at
- * 7 CNY/USD on request; `SupportedModel` says which price each platform's rows
- * store.
+ * client. Every entry is priced by modality in three sets (prompt_tokens,
+ * response_tokens and the optional cached_tokens; see `ModelPricing`), stored
+ * in USD and converted to `currency` at 7 CNY/USD on request; `SupportedModel`
+ * says which price each platform's rows store, and `computeCost` prices a turn.
  */
 export function listSupportedModels(
   currency: Currency = "USD",
@@ -4137,8 +4488,6 @@ export function listSupportedModels(
     ...entry,
     input_modalities: [...entry.input_modalities],
     output_modalities: [...entry.output_modalities],
-    ...(entry.pricing
-      ? { pricing: convertPricing(entry.pricing, currency) }
-      : {}),
+    pricing: convertPricing(entry.pricing, currency),
   }));
 }

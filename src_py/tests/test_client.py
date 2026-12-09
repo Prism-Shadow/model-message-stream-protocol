@@ -493,9 +493,9 @@ async def test_list_supported_models():
     # stored in USD (official CNY prices pre-converted at 7 CNY/USD)
     assert kimi["pricing"] == {
         "currency": "USD",
-        "prompt_tokens": 2.857143,
-        "response_tokens": 14.285714,
-        "cached_tokens": 0.285714,
+        "prompt_tokens": {"text": 2.857143},
+        "response_tokens": {"text": 14.285714},
+        "cached_tokens": {"text": 0.285714},
     }
 
     # Pricing is always the list price: Google's launch discount on the two Gemini flash
@@ -503,15 +503,15 @@ async def test_list_supported_models():
     for model in ("gemini-3.8-flash", "gemini-3.6-flash"):
         gemini = next(entry for entry in entries if entry["model"] == model)
         assert gemini["client"] == "google-official"
-        assert gemini["pricing"]["prompt_tokens"] == 1.5
-        assert gemini["pricing"]["response_tokens"] == 7.5
-        assert gemini["pricing"]["cached_tokens"] == 0.15
+        assert gemini["pricing"]["prompt_tokens"] == {"text": 1.5}
+        assert gemini["pricing"]["response_tokens"] == {"text": 7.5}
+        assert gemini["pricing"]["cached_tokens"] == {"text": 0.15}
 
     kimi_cny = next(entry for entry in list_supported_models(currency="CNY") if entry["model"] == "kimi-k3")
     assert kimi_cny["pricing"]["currency"] == "CNY"
-    assert kimi_cny["pricing"]["prompt_tokens"] == pytest.approx(20.0, abs=1e-4)
-    assert kimi_cny["pricing"]["response_tokens"] == pytest.approx(100.0, abs=1e-4)
-    assert kimi_cny["pricing"]["cached_tokens"] == pytest.approx(2.0, abs=1e-4)
+    assert kimi_cny["pricing"]["prompt_tokens"]["text"] == pytest.approx(20.0, abs=1e-4)
+    assert kimi_cny["pricing"]["response_tokens"]["text"] == pytest.approx(100.0, abs=1e-4)
+    assert kimi_cny["pricing"]["cached_tokens"]["text"] == pytest.approx(2.0, abs=1e-4)
 
     glm_5_2 = next(entry for entry in entries if entry["model"] == "z-ai/glm-5.2")
     assert glm_5_2["base_url"] == "https://openrouter.ai/api/v1"
@@ -526,22 +526,6 @@ async def test_list_supported_models():
             client_type=entry["client"],
         )
         assert client._client is not None
-
-
-def test_thinking_tokens_are_billed_at_the_output_price():
-    """A turn's thoughts_tokens are output: no row, in either currency, stores a price for them apart."""
-    buckets = {"currency", "cached_tokens", "prompt_tokens", "response_tokens"}
-    for currency in ("USD", "CNY"):
-        priced_apart = [
-            entry["model"]
-            for entry in list_supported_models(currency=currency)
-            if "pricing" in entry and not set(entry["pricing"]) <= buckets
-        ]
-        assert priced_apart == []
-
-    # Google lists Gemini Omni's text output at $9 beside its $12 video; its thinking costs the $12
-    omni = next(entry for entry in list_supported_models() if entry["model"] == "gemini-omni-1.2-flash")
-    assert omni["pricing"] == {"currency": "USD", "prompt_tokens": 1.5, "response_tokens": 12.0}
 
 
 @pytest.mark.asyncio
