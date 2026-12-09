@@ -19,7 +19,7 @@
 
 ## 各端点的参考图
 
-2026-11-28 以一张 512x512 参考图实测。`ModalityCounts` 各列列出每个桶中非零的键；`None` 表示该桶为 null。
+2026-11-28 以一张 512x512 参考图实测，2026-12-09 在 Seedream 5.5 上以两张参考图实测。`ModalityCounts` 各列列出每个桶中非零的键；`None` 表示该桶为 null。
 
 | 端点 | 请求 | 端点报告的用量 | `cached_tokens` | `prompt_tokens` | `thoughts_tokens` | `response_tokens` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -27,6 +27,7 @@
 | OpenRouter，`openai/gpt-image-2.6-flare` | `/images/generations`，`input_references` | 提示 1,071，补全 824（图像 824） | `None` | 文本 1,071 | `None` | 图像 824 |
 | OpenRouter，`google/gemini-nano-banana-2.1` | `/images/generations`，`input_references` | 提示 1,152（缓存 0），补全 1,290（图像 1,120，推理 55） | 文本 0 | 文本 1,152 | 文本 55 | 文本 115，图像 1,120 |
 | OpenRouter，`bytedance-seed/seedream-5-0-flash` | `/images/generations`，`input_references` | 提示 37，补全 4,096，$0.018 | `None` | 图像 1,000 | `None` | 图像 1,000 |
+| OpenRouter，`bytedance-seed/seedream-5-5` | `/images/generations`，`input_references` | 提示 29，补全 4,096（图像 4,096），$0.036：提示 $0.016，补全 $0.02 | `None` | 图像 2,000 | `None` | 图像 1,000 |
 | TokenDance，`qwen-image-2.1-turbo` 与 `qwen-image-2.1-pro` | `/images/generations`，`image` | `width`、`height`、`image_count` 1 | `None` | 全为 0 | `None` | 图像 1,000 |
 
 ## 注册表元数据

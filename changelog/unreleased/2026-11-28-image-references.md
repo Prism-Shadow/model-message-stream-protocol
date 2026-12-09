@@ -19,7 +19,7 @@
 
 ## Reference images by endpoint
 
-Probed live on 2026-11-28 with one 512x512 reference image. The `ModalityCounts` columns list the non-zero keys of each bucket; `None` is a null bucket.
+Probed live on 2026-11-28 with one 512x512 reference image, and on 2026-12-09 with two on Seedream 5.5. The `ModalityCounts` columns list the non-zero keys of each bucket; `None` is a null bucket.
 
 | Endpoint | Request | Usage reported | `cached_tokens` | `prompt_tokens` | `thoughts_tokens` | `response_tokens` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -27,6 +27,7 @@ Probed live on 2026-11-28 with one 512x512 reference image. The `ModalityCounts`
 | OpenRouter, `openai/gpt-image-2.6-flare` | `/images/generations`, `input_references` | prompt 1,071, completion 824 (image 824) | `None` | text 1,071 | `None` | image 824 |
 | OpenRouter, `google/gemini-nano-banana-2.1` | `/images/generations`, `input_references` | prompt 1,152 (cached 0), completion 1,290 (image 1,120, reasoning 55) | text 0 | text 1,152 | text 55 | text 115, image 1,120 |
 | OpenRouter, `bytedance-seed/seedream-5-0-flash` | `/images/generations`, `input_references` | prompt 37, completion 4,096, $0.018 | `None` | image 1,000 | `None` | image 1,000 |
+| OpenRouter, `bytedance-seed/seedream-5-5` | `/images/generations`, `input_references` | prompt 29, completion 4,096 (image 4,096), $0.036: prompt $0.016, completion $0.02 | `None` | image 2,000 | `None` | image 1,000 |
 | TokenDance, `qwen-image-2.1-turbo` and `qwen-image-2.1-pro` | `/images/generations`, `image` | `width`, `height`, `image_count` 1 | `None` | all zero | `None` | image 1,000 |
 
 ## Registry metadata
