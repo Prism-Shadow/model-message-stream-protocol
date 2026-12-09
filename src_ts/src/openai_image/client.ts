@@ -269,10 +269,11 @@ export class OpenaiImageClient extends LLMClient {
    *
    * OpenAI reports input and output tokens, OpenRouter prompt and completion tokens. The input's
    * `cached_tokens` are the cached bucket and its `image_tokens` the prompt's images, the rest of
-   * the input its text; the output's `image_tokens` are the response's images, its
-   * `reasoning_tokens` the thoughts, and the rest of the output the response's text. A split larger
-   * than the total it is part of is not read: the total is text alone. A bucket the answer reports
-   * nothing for is null (MMSP-RFC-0012 §3).
+   * the input its text; the output's `reasoning_tokens` are the thoughts, its `image_tokens` the
+   * response's images and the rest of the output the response's text. An output that names no
+   * `image_tokens` is images, all an image endpoint answers with. A split larger than the total it
+   * is part of is not read: the total is text alone. A bucket the answer reports nothing for is
+   * null (MMSP-RFC-0012 §3).
    */
   private _usage(answer: ImageAnswer): UsageMetadata {
     const usage = answer.usage ?? {};
@@ -308,10 +309,10 @@ export class OpenaiImageClient extends LLMClient {
     if (output !== undefined && output !== null) {
       const details =
         usage.output_tokens_details ?? usage.completion_tokens_details ?? {};
-      let image = details.image_tokens ?? 0;
-      if (image > output) image = 0;
       let reasoning = details.reasoning_tokens ?? 0;
-      if (reasoning > output - image) reasoning = 0;
+      if (reasoning > output) reasoning = 0;
+      let image = details.image_tokens ?? output - reasoning;
+      if (image > output - reasoning) image = 0;
       if (
         details.reasoning_tokens !== undefined &&
         details.reasoning_tokens !== null

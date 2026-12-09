@@ -15,7 +15,13 @@
 // Client plugins: where they are enabled and where their hooks run (MMSP-RFC-0009 §9).
 
 import { expect, describe, test } from "@jest/globals";
-import { AutoLLMClient, UniConfig, UniEvent, UniMessage } from "../src";
+import {
+  AutoLLMClient,
+  textCounts,
+  UniConfig,
+  UniEvent,
+  UniMessage,
+} from "../src";
 import { ClientPlugin, enabledPlugins, type PluginClass } from "../src/plugin";
 import { assertStreamGrammar } from "./streamGrammar";
 
@@ -223,8 +229,8 @@ describe("plugin hooks", () => {
       });
       install(client, [chunk("hi"), chunk(null, "stop", usage(4, 6))], []);
       const events = await collect(client);
-      expect(events[events.length - 1].usage_metadata?.response_tokens).toBe(
-        expected,
+      expect(events[events.length - 1].usage_metadata?.response_tokens).toEqual(
+        textCounts(expected),
       );
     },
   );

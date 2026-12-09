@@ -35,8 +35,9 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import openai_client_options, prompt_cache_key, resolve_credentials
+from ..utils import openai_client_options, prompt_cache_key, resolve_credentials, split_modality_counts
 from .plugins import PLUGINS
 
 
@@ -394,13 +395,17 @@ class OpenaiChatClient(LLMClient):
         if model_output.usage:
             event_type = "stop"
 
-            if model_output.usage.prompt_tokens_details:
-                cached_tokens = model_output.usage.prompt_tokens_details.cached_tokens
+            # OpenAI details the audio of either side, OpenRouter also the video of the prompt and the images of the
+            # completion; the details hold no cached media
+            prompt_details = model_output.usage.prompt_tokens_details
+            completion_details = model_output.usage.completion_tokens_details
+            if prompt_details:
+                cached_tokens = prompt_details.cached_tokens
             else:
                 cached_tokens = None
 
-            if model_output.usage.completion_tokens_details:
-                reasoning_tokens = model_output.usage.completion_tokens_details.reasoning_tokens
+            if completion_details:
+                reasoning_tokens = completion_details.reasoning_tokens
             else:
                 reasoning_tokens = None
 
@@ -415,10 +420,18 @@ class OpenaiChatClient(LLMClient):
                 response_tokens = model_output.usage.completion_tokens
 
             usage_metadata = {
-                "cached_tokens": cached_tokens,
-                "prompt_tokens": prompt_tokens,
-                "thoughts_tokens": reasoning_tokens,
-                "response_tokens": response_tokens,
+                "cached_tokens": text_counts(cached_tokens) if cached_tokens is not None else None,
+                "prompt_tokens": split_modality_counts(
+                    prompt_tokens,
+                    video=getattr(prompt_details, "video_tokens", None),
+                    audio=getattr(prompt_details, "audio_tokens", None),
+                ),
+                "thoughts_tokens": text_counts(reasoning_tokens) if reasoning_tokens is not None else None,
+                "response_tokens": split_modality_counts(
+                    response_tokens,
+                    image=getattr(completion_details, "image_tokens", None),
+                    audio=getattr(completion_details, "audio_tokens", None),
+                ),
             }
 
         return {

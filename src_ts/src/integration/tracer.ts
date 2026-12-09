@@ -24,7 +24,12 @@ import * as path from "path";
 import express, { Express, Request, Response } from "express";
 import { UnsupportedParameterError } from "../errors";
 import { normalizeLegacyMessages } from "../legacy";
-import { UniConfig, UniMessage } from "../types";
+import {
+  ModalityCounts,
+  sumModalityCounts,
+  UniConfig,
+  UniMessage,
+} from "../types";
 
 // The head every tracer page shares: the playground's tokens, fonts and light and dark themes.
 const TRACER_HEAD = `
@@ -1571,24 +1576,29 @@ export class Tracer {
       if (message.usage_metadata) {
         const metadata = message.usage_metadata;
         lines.push("\nUsage Metadata:");
-        if (metadata.cached_tokens !== null) {
-          lines.push(`  Cached Tokens: ${metadata.cached_tokens}`);
+        const buckets: [string, ModalityCounts | null][] = [
+          ["Cached Tokens", metadata.cached_tokens],
+          ["Prompt Tokens", metadata.prompt_tokens],
+          ["Thoughts Tokens", metadata.thoughts_tokens],
+          ["Response Tokens", metadata.response_tokens],
+        ];
+        for (const [label, counts] of buckets) {
+          if (counts !== null) {
+            const modalities = this._formatModalities(counts, String);
+            lines.push(
+              `  ${label}: ${sumModalityCounts(counts)}${modalities ? ` (${modalities})` : ""}`,
+            );
+          }
         }
-        if (metadata.prompt_tokens !== null) {
-          lines.push(`  Prompt Tokens: ${metadata.prompt_tokens}`);
-        }
-        if (metadata.thoughts_tokens !== null) {
-          lines.push(`  Thoughts Tokens: ${metadata.thoughts_tokens}`);
-        }
-        if (metadata.response_tokens !== null) {
-          lines.push(`  Response Tokens: ${metadata.response_tokens}`);
+        if (metadata.response_tokens?.tool) {
+          lines.push(`  Tool Calls: ${metadata.response_tokens.tool}`);
         }
 
-        const inputTokens =
-          (metadata.cached_tokens || 0) + (metadata.prompt_tokens || 0);
-        const outputTokens =
-          (metadata.thoughts_tokens || 0) + (metadata.response_tokens || 0);
-        const totalTokens = inputTokens + outputTokens;
+        // the tokens of the four buckets; tool calls are not tokens
+        const totalTokens = buckets.reduce(
+          (sum, [, counts]) => sum + sumModalityCounts(counts),
+          0,
+        );
         lines.push(`  Total Tokens: ${totalTokens}`);
       }
 
@@ -1800,10 +1810,20 @@ export class Tracer {
                 const usage = msg.usage_metadata;
                 if (usage) {
                   const parts: string[] = [];
-                  const add = (label: string, value?: number | null) => {
-                    if (value) {
+                  const add = (
+                    label: string,
+                    counts: ModalityCounts | null,
+                  ) => {
+                    const value = sumModalityCounts(counts);
+                    if (counts && value) {
+                      const modalities = this._formatModalities(counts, (n) =>
+                        this._formatCount(n),
+                      );
+                      const title = modalities
+                        ? ` title="${esc(modalities)}"`
+                        : "";
                       parts.push(
-                        `<span>${label} <b>${this._formatCount(value)}</b></span>`,
+                        `<span${title}>${label} <b>${this._formatCount(value)}</b></span>`,
                       );
                     }
                   };
@@ -1811,11 +1831,16 @@ export class Tracer {
                   add("Prompt", usage.prompt_tokens);
                   add("Thoughts", usage.thoughts_tokens);
                   add("Response", usage.response_tokens);
+                  if (usage.response_tokens?.tool) {
+                    parts.push(
+                      `<span>Tool calls <b>${this._formatCount(usage.response_tokens.tool)}</b></span>`,
+                    );
+                  }
                   const total =
-                    (usage.cached_tokens || 0) +
-                    (usage.prompt_tokens || 0) +
-                    (usage.thoughts_tokens || 0) +
-                    (usage.response_tokens || 0);
+                    sumModalityCounts(usage.cached_tokens) +
+                    sumModalityCounts(usage.prompt_tokens) +
+                    sumModalityCounts(usage.thoughts_tokens) +
+                    sumModalityCounts(usage.response_tokens);
                   parts.push(
                     `<span>Total <b>${this._formatCount(total)}</b></span>`,
                   );
@@ -2067,6 +2092,26 @@ export class Tracer {
    */
   private _formatCount(value: number): string {
     return value.toLocaleString("en-US");
+  }
+
+  /**
+   * List the token modalities of a usage bucket that holds media, as "text 130, image 1,120".
+   *
+   * @param counts - The usage bucket
+   * @param format - Formats one count
+   * @returns The non-zero token modalities, or "" for a bucket of text alone
+   */
+  private _formatModalities(
+    counts: ModalityCounts,
+    format: (value: number) => string,
+  ): string {
+    if (!counts.image && !counts.video && !counts.audio) {
+      return "";
+    }
+    return (["text", "image", "video", "audio"] as const)
+      .filter((modality) => counts[modality])
+      .map((modality) => `${modality} ${format(counts[modality])}`)
+      .join(", ");
   }
 
   /**

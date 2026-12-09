@@ -32,6 +32,7 @@ import {
   FinishReason,
   PromptCaching,
   ThinkingLevel,
+  textCounts,
   ToolChoice,
   UniConfig,
   UniEvent,
@@ -548,8 +549,11 @@ export class AnthropicOfficialClient extends LLMClient {
       if (usage) {
         const cacheCreationTokens = usage.cache_creation_input_tokens || 0;
         usageMetadata = {
-          cached_tokens: usage.cache_read_input_tokens ?? null,
-          prompt_tokens: usage.input_tokens + cacheCreationTokens,
+          cached_tokens:
+            usage.cache_read_input_tokens != null
+              ? textCounts(usage.cache_read_input_tokens)
+              : null,
+          prompt_tokens: textCounts(usage.input_tokens + cacheCreationTokens),
           thoughts_tokens: null,
           response_tokens: null,
         };
@@ -568,12 +572,17 @@ export class AnthropicOfficialClient extends LLMClient {
       }
 
       if (modelOutput.usage) {
-        // message_delta reports the output tokens; the input side came with message_start
+        // message_delta reports the output tokens, thinking included, and the server tool calls of
+        // the turn; the input side came with message_start. A web search is billed per call, a web
+        // fetch only by its tokens
         usageMetadata = {
           cached_tokens: null,
           prompt_tokens: null,
           thoughts_tokens: null,
-          response_tokens: modelOutput.usage.output_tokens,
+          response_tokens: {
+            ...textCounts(modelOutput.usage.output_tokens),
+            tool: modelOutput.usage.server_tool_use?.web_search_requests ?? 0,
+          },
         };
       }
     } else if (

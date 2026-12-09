@@ -20,7 +20,7 @@ import pytest
 
 from mmsp.abort_signal import AbortSignal, run_with_abort
 from mmsp.base_client import LLMClient
-from mmsp.types import UniConfig, UniEvent, UniMessage
+from mmsp.types import UniConfig, UniEvent, UniMessage, text_counts
 
 
 class SlowStreamingClient(LLMClient):
@@ -106,9 +106,9 @@ class MultiEventStreamingClient(LLMClient):
             "content_items": [],
             "usage_metadata": {
                 "cached_tokens": None,
-                "prompt_tokens": 1,
+                "prompt_tokens": text_counts(1),
                 "thoughts_tokens": None,
-                "response_tokens": 2,
+                "response_tokens": text_counts(2),
             },
             "finish_reason": "stop",
         }

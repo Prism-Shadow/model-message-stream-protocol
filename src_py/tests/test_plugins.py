@@ -23,6 +23,7 @@ from stream_grammar import assert_stream_grammar
 
 from mmsp import AutoLLMClient
 from mmsp.plugin import ClientPlugin, enabled_plugins
+from mmsp.types import text_counts
 
 
 class _Hosts(ClientPlugin):
@@ -196,7 +197,7 @@ async def test_openrouter_completion_tokens_without_the_reasoning_are_corrected(
             messages=[{"role": "user", "content_items": [{"type": "text.done", "text": "Hello"}]}], config={}
         )
     ]
-    assert events[-1]["usage_metadata"]["response_tokens"] == expected
+    assert events[-1]["usage_metadata"]["response_tokens"] == text_counts(expected)
 
 
 @pytest.mark.asyncio

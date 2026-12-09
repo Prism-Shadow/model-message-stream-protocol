@@ -183,10 +183,11 @@ class OpenaiImageClient(LLMClient):
 
         OpenAI reports input and output tokens, OpenRouter prompt and completion tokens. The input's
         `cached_tokens` are the cached bucket and its `image_tokens` the prompt's images, the rest of
-        the input its text; the output's `image_tokens` are the response's images, its
-        `reasoning_tokens` the thoughts, and the rest of the output the response's text. A split
-        larger than the total it is part of is not read: the total is text alone. A bucket the
-        answer reports nothing for is None (MMSP-RFC-0012 §3).
+        the input its text; the output's `reasoning_tokens` are the thoughts, its `image_tokens` the
+        response's images and the rest of the output the response's text. An output that names no
+        `image_tokens` is images, all an image endpoint answers with. A split larger than the total
+        it is part of is not read: the total is text alone. A bucket the answer reports nothing for
+        is None (MMSP-RFC-0012 §3).
         """
         usage = answer.get("usage") or {}
         counted: UsageMetadata = {
@@ -220,12 +221,14 @@ class OpenaiImageClient(LLMClient):
             output_count = usage.get("completion_tokens")
         if output_count is not None:
             details = usage.get("output_tokens_details") or usage.get("completion_tokens_details") or {}
-            image = details.get("image_tokens") or 0
-            if image > output_count:
-                image = 0
             reasoning = details.get("reasoning_tokens") or 0
-            if reasoning > output_count - image:
+            if reasoning > output_count:
                 reasoning = 0
+            image = details.get("image_tokens")
+            if image is None:
+                image = output_count - reasoning
+            if image > output_count - reasoning:
+                image = 0
             if details.get("reasoning_tokens") is not None:
                 counted["thoughts_tokens"] = text_counts(reasoning)
             counted["response_tokens"] = {

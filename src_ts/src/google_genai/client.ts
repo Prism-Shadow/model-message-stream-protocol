@@ -35,6 +35,8 @@ import {
   FunctionResponse,
   VoiceConfig,
   EmbedContentConfig,
+  MediaModality,
+  ModalityTokenCount,
 } from "@google/genai";
 import * as path from "path";
 import { LLMClient } from "../baseClient";
@@ -49,6 +51,7 @@ import {
   EventType,
   FinishReason,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -56,7 +59,12 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import { isDebugEnabled, resolveCredentials, speakerTurns } from "../utils";
+import {
+  isDebugEnabled,
+  resolveCredentials,
+  speakerTurns,
+  splitModalityCounts,
+} from "../utils";
 
 /**
  * Split a message's parts into consecutive runs of functionResponse and
@@ -776,28 +784,49 @@ export class GoogleGenaiClient extends LLMClient {
     const usage = modelOutput.usageMetadata;
     if (usage?.promptTokenCount != null) {
       eventType = "stop";
-      usageMetadata = {
-        cached_tokens: usage.cachedContentTokenCount ?? null,
-        prompt_tokens:
-          (usage.promptTokenCount || 0) - (usage.cachedContentTokenCount || 0),
-        thoughts_tokens: usage.thoughtsTokenCount ?? null,
-        response_tokens: usage.candidatesTokenCount ?? null,
+      // Each count is split by the modality details beside it (MMSP-RFC-0012 §3): the image,
+      // video and audio tokens in their own keys and the rest, text and documents, in text.
+      // promptTokenCount and promptTokensDetails include the cached tokens.
+      const media = (details: ModalityTokenCount[] | undefined) => {
+        const tokens = (modality: MediaModality) =>
+          (details ?? [])
+            .filter((detail) => detail.modality === modality)
+            .reduce((sum, detail) => sum + (detail.tokenCount ?? 0), 0);
+        return {
+          image: tokens(MediaModality.IMAGE),
+          video: tokens(MediaModality.VIDEO),
+          audio: tokens(MediaModality.AUDIO),
+        };
       };
-      // Output priced by modality (MMSP-RFC-0012 §5): the image, video or audio tokens of the
-      // details are the response, and the rest of candidatesTokenCount, the text, is counted with
-      // the thoughts, whose price it shares
-      const mediaTokens = (usage.candidatesTokensDetails ?? [])
-        .filter((detail) =>
-          ["IMAGE", "VIDEO", "AUDIO"].includes(detail.modality ?? ""),
-        )
-        .reduce((sum, detail) => sum + (detail.tokenCount ?? 0), 0);
-      if (mediaTokens) {
-        usageMetadata.thoughts_tokens =
-          (usage.thoughtsTokenCount ?? 0) +
-          (usage.candidatesTokenCount ?? 0) -
-          mediaTokens;
-        usageMetadata.response_tokens = mediaTokens;
-      }
+      const cachedMedia = media(usage.cacheTokensDetails);
+      const promptMedia = media(usage.promptTokensDetails);
+      const responseMedia = media(usage.candidatesTokensDetails);
+      usageMetadata = {
+        cached_tokens:
+          usage.cachedContentTokenCount != null
+            ? splitModalityCounts(usage.cachedContentTokenCount, cachedMedia)
+            : null,
+        prompt_tokens: splitModalityCounts(
+          (usage.promptTokenCount || 0) - (usage.cachedContentTokenCount || 0),
+          {
+            image: Math.max(promptMedia.image - cachedMedia.image, 0),
+            video: Math.max(promptMedia.video - cachedMedia.video, 0),
+            audio: Math.max(promptMedia.audio - cachedMedia.audio, 0),
+          },
+        ),
+        thoughts_tokens:
+          usage.thoughtsTokenCount != null
+            ? textCounts(usage.thoughtsTokenCount)
+            : null,
+        response_tokens:
+          usage.candidatesTokenCount != null ||
+          responseMedia.image + responseMedia.video + responseMedia.audio > 0
+            ? splitModalityCounts(
+                usage.candidatesTokenCount ?? 0,
+                responseMedia,
+              )
+            : null,
+      };
     }
 
     return {
@@ -889,7 +918,7 @@ export class GoogleGenaiClient extends LLMClient {
       content_items: [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: promptTokens,
+        prompt_tokens: promptTokens !== null ? textCounts(promptTokens) : null,
         thoughts_tokens: null,
         response_tokens: null,
       },

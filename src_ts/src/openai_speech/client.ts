@@ -21,7 +21,13 @@ import {
   UnsupportedParameterError,
 } from "../errors";
 import { enabledPlugins } from "../plugin";
-import { UniConfig, UniEvent, UniMessage } from "../types";
+import {
+  emptyModalityCounts,
+  textCounts,
+  UniConfig,
+  UniEvent,
+  UniMessage,
+} from "../types";
 import { openaiClientOptions, resolveCredentials } from "../utils";
 import { PLUGINS } from "./plugins";
 
@@ -245,7 +251,8 @@ export class OpenaiSpeechClient extends LLMClient {
       }
       // The endpoint reports no usage, so each response is counted here: the input's UTF-8 bytes, as
       // Fish Audio bills them, and no output, which a plugin counts for a model billed by its audio
-      // from the audio the response returned (MMSP-RFC-0012 §6)
+      // from the audio the response returned (MMSP-RFC-0012 §6); the bytes are text input and the
+      // counted output is audio
       const usage = {
         content_type: contentType,
         audio_bytes: audioBytes,
@@ -265,9 +272,9 @@ export class OpenaiSpeechClient extends LLMClient {
       content_items: [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: promptTokens,
+        prompt_tokens: textCounts(promptTokens),
         thoughts_tokens: null,
-        response_tokens: responseTokens,
+        response_tokens: { ...emptyModalityCounts(), audio: responseTokens },
       },
       finish_reason: "stop",
     };

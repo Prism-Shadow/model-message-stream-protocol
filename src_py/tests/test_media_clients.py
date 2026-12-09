@@ -352,10 +352,10 @@ async def test_an_image_takes_its_media_type_and_openrouters_prompt_and_completi
 
     assert "size" not in _MediaServer.requests[0]["body"]
     assert [(item["data"], item["mime_type"]) for item in _done(events, "inline_data.done")] == [(_JPEG, "image/jpeg")]
-    # totals without a split by modality are text
+    # an input total without a split is text, an output total the images'
     assert (events[-1]["usage_metadata"]["prompt_tokens"], events[-1]["usage_metadata"]["response_tokens"]) == (
         text_counts(15),
-        text_counts(4096),
+        {**empty_modality_counts(), "image": 4096},
     )
 
 
@@ -379,7 +379,7 @@ async def test_a_linked_image_is_downloaded_without_any_credential_and_typed_by_
     # TokenDance reports its output tokens alone
     assert (events[-1]["usage_metadata"]["prompt_tokens"], events[-1]["usage_metadata"]["response_tokens"]) == (
         None,
-        text_counts(16384),
+        {**empty_modality_counts(), "image": 16384},
     )
 
 
@@ -608,9 +608,9 @@ async def test_speech_streams_its_pcm_as_one_item_per_message_and_counts_the_inp
     # 15 + 18 UTF-8 bytes, as Fish Audio bills them
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 33,
+        "prompt_tokens": text_counts(33),
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
 
 
@@ -691,9 +691,9 @@ async def test_gemini_speech_counts_25_audio_tokens_a_second_of_each_answer_roun
     # input is still counted in UTF-8 bytes, 2 + 6
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 8,
+        "prompt_tokens": text_counts(8),
         "thoughts_tokens": None,
-        "response_tokens": 4,
+        "response_tokens": {**empty_modality_counts(), "audio": 4},
     }
 
 
@@ -857,9 +857,9 @@ async def test_a_transcription_uploads_the_audio_as_it_is_and_counts_its_seconds
     assert [item["text"] for item in _done(events, "text.done")] == ["Hello.", "Hello."]
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 16,
+        "prompt_tokens": {**empty_modality_counts(), "audio": 16},
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
 
 
@@ -971,9 +971,9 @@ async def test_deepseek_speech_streams_its_pcm_as_one_item_per_message_and_count
     # 13 characters, then 4 Han characters and 2 others, then 4 Han characters and a space
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 13 + 10 + 9,
+        "prompt_tokens": text_counts(13 + 10 + 9),
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
     assert events[-1]["finish_reason"] == "stop"
 
@@ -1035,9 +1035,9 @@ async def test_deepseek_transcription_uploads_the_file_alone_and_counts_its_seco
     # 5,720 ms is billed as 6 seconds, for each request
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 12,
+        "prompt_tokens": {**empty_modality_counts(), "audio": 12},
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
     assert events[-1]["finish_reason"] == "stop"
 

@@ -30,6 +30,7 @@ import {
   EventType,
   FinishReason,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -410,12 +411,18 @@ export class MiniMaxOfficialClient extends LLMClient {
           response.usage.input_tokens_details?.cached_tokens ?? null;
         const reasoningTokens =
           response.usage.output_tokens_details?.reasoning_tokens ?? null;
+        // the details split the input by cache and the output by reasoning, never by modality
         usageMetadata = {
-          cached_tokens: cachedTokens,
-          prompt_tokens: response.usage.input_tokens - (cachedTokens ?? 0),
-          thoughts_tokens: reasoningTokens,
-          response_tokens:
+          cached_tokens:
+            cachedTokens !== null ? textCounts(cachedTokens) : null,
+          prompt_tokens: textCounts(
+            response.usage.input_tokens - (cachedTokens ?? 0),
+          ),
+          thoughts_tokens:
+            reasoningTokens !== null ? textCounts(reasoningTokens) : null,
+          response_tokens: textCounts(
             response.usage.output_tokens - (reasoningTokens ?? 0),
+          ),
         };
       }
     } else if (

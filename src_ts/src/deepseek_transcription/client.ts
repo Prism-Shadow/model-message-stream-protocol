@@ -22,7 +22,7 @@ import {
   UnsupportedOperationError,
   UnsupportedParameterError,
 } from "../errors";
-import { UniConfig, UniEvent, UniMessage } from "../types";
+import { emptyModalityCounts, UniConfig, UniEvent, UniMessage } from "../types";
 import { openaiClientOptions, resolveCredentials } from "../utils";
 
 /** What DeepSeek's speech to text answers. */
@@ -279,9 +279,12 @@ export class DeepSeekTranscriptionClient extends LLMClient {
       content_items: [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: promptTokens,
+        prompt_tokens:
+          promptTokens === null
+            ? null
+            : { ...emptyModalityCounts(), audio: promptTokens },
         thoughts_tokens: null,
-        response_tokens: 0,
+        response_tokens: emptyModalityCounts(),
       },
       finish_reason: "stop",
     };
