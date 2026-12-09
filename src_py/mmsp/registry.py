@@ -14,28 +14,94 @@
 
 from typing import Literal, NotRequired, TypedDict
 
+from .types import ModalityCounts, UsageMetadata, UsageModality
+
 
 # "Embed" is an embedding vector, and "Web" the pages a web tool answers with (`webtool.done`)
 Modality = Literal["Text", "Image", "Video", "Audio", "Embed", "Web"]
 Currency = Literal["USD", "CNY"]
+PriceSet = Literal["prompt_tokens", "response_tokens", "cached_tokens"]
+
+
+class ModalityPrices(TypedDict, total=False):
+    """The prices of one price set, by modality, keyed like ``ModalityCounts``.
+
+    ``text``, ``image``, ``video`` and ``audio`` are in currency per million tokens, ``tool`` in
+    currency per billed call. A key a row does not list is absent; an explicit 0 means free.
+    """
+
+    text: float
+    image: float
+    video: float
+    audio: float
+    tool: float
 
 
 class ModelPricing(TypedDict):
-    """Prices per million tokens for MMSP's four usage buckets, every one of them always set.
+    """A row's prices in three sets, keyed like ``usage_metadata``'s buckets.
 
-    Keys mirror ``usage_metadata``: ``cached_tokens`` (a cache hit; the input price where the
-    platform publishes none), ``prompt_tokens`` (non-cached input), ``thoughts_tokens`` (thinking,
-    and on a model whose output is priced by modality the text output that shares its rate) and
-    ``response_tokens`` (the output: the answer, or the image, video or audio alone where text is
-    priced apart). The cost of a turn is the sum of each count times its price, over a million.
-    Values are in the currency requested from ``list_supported_models``.
+    ``prompt_tokens`` prices input not served from cache, ``response_tokens`` the output (both the
+    ``thoughts_tokens`` and the ``response_tokens`` counts) and the optional ``cached_tokens``
+    input served from cache. Each set prices by modality; ``price_of`` resolves a modality a set
+    does not list, and ``compute_cost`` prices a turn's usage. Values are in the currency
+    requested from ``list_supported_models``.
     """
 
     currency: Currency
-    cached_tokens: float
-    prompt_tokens: float
-    thoughts_tokens: float
-    response_tokens: float
+    prompt_tokens: ModalityPrices
+    response_tokens: ModalityPrices
+    cached_tokens: NotRequired[ModalityPrices]
+
+
+_TOKEN_MODALITIES: tuple[UsageModality, ...] = ("text", "image", "video", "audio")
+
+
+def price_of(pricing: ModelPricing, price_set: PriceSet, modality: UsageModality) -> float | None:
+    """The price of one modality in one set, ``None`` where the row prices it nowhere.
+
+    A token modality the prompt or response set does not list costs that set's ``text`` price. A
+    cache hit costs the cached set's own price for the modality, else the cached ``text`` price,
+    else what the prompt set charges for the modality. ``tool`` is per call, never per token, so
+    it falls back to nothing: a row bills calls only where its response set lists ``tool``.
+    """
+    if modality == "tool":
+        return pricing.get(price_set, {}).get("tool")
+    if price_set == "cached_tokens":
+        cached = pricing.get("cached_tokens") or {}
+        if modality in cached:
+            return cached[modality]
+        if "text" in cached:
+            return cached["text"]
+        return price_of(pricing, "prompt_tokens", modality)
+    prices = pricing[price_set]
+    return prices.get(modality, prices.get("text"))
+
+
+def compute_cost(usage: UsageMetadata, pricing: ModelPricing) -> float:
+    """The cost of one turn in ``pricing["currency"]``.
+
+    Every token count times its price over a million, thinking and the answer both at the
+    response prices, plus each billed tool call at the response set's per-call ``tool`` price. A
+    null bucket counts as zero, and so does an unpriced modality.
+    """
+
+    def count(bucket: ModalityCounts | None, modality: UsageModality) -> int:
+        return bucket.get(modality, 0) if bucket else 0
+
+    def price(price_set: PriceSet, modality: UsageModality) -> float:
+        value = price_of(pricing, price_set, modality)
+        return 0.0 if value is None else value
+
+    cached, prompt = usage.get("cached_tokens"), usage.get("prompt_tokens")
+    thoughts, response = usage.get("thoughts_tokens"), usage.get("response_tokens")
+    tokens = 0.0
+    for m in _TOKEN_MODALITIES:
+        tokens += (
+            count(cached, m) * price("cached_tokens", m)
+            + count(prompt, m) * price("prompt_tokens", m)
+            + (count(thoughts, m) + count(response, m)) * price("response_tokens", m)
+        )
+    return tokens / 1e6 + count(response, "tool") * price("response_tokens", "tool")
 
 
 class SupportedModel(TypedDict):
@@ -44,9 +110,11 @@ class SupportedModel(TypedDict):
     (model, base_url, client) maps directly onto the AutoLLMClient constructor:
     ``AutoLLMClient(model=entry["model"], base_url=entry["base_url"], client_type=entry["client"])``.
     Modalities describe what is usable through that client; ``context_window`` is omitted where
-    the platform publishes no authoritative value. Every entry has ``pricing``: a free endpoint
-    stores 0, and a model billed per image or per request stores that price over the tokens its
-    client counts for one (1,000 an image, 1,000 a billed web-tool request).
+    the platform publishes no authoritative value. Every entry has ``pricing``, which prices every
+    modality the row inputs and outputs, directly or through ``text``: a free endpoint stores 0, a
+    model billed per image stores that price × 1,000 per million ``image`` response tokens (its
+    client counts 1,000 an image), and one billed per request stores the request's price as the
+    response set's per-call ``tool`` price.
 
     ``pricing`` is the standing price the row's platform publishes, which is not always the
     model vendor's list price. A vendor's own endpoint stores its list price. A gateway stores
@@ -98,29 +166,86 @@ _JINA_READER = "https://r.jina.ai"
 _CNY_PER_USD = 7.0
 
 
-def _usd(prompt: float, output: float, cached: float | None = None, thoughts: float | None = None) -> ModelPricing:
-    # a row states only the prices that differ: a cache hit costs the input price where the
-    # platform publishes none, and thinking the output price where the vendor lists no rate of its own
-    return {
+class _MediaPrices(TypedDict, total=False):
+    """A media modality's prices in the three sets, as a row helper takes them."""
+
+    prompt: float
+    response: float
+    cached: float
+
+
+def _usd(
+    prompt: float | None,
+    output: float | None,
+    *,
+    cached: float | None = None,
+    image: _MediaPrices | None = None,
+    video: _MediaPrices | None = None,
+    audio: _MediaPrices | None = None,
+    tool: float | None = None,
+) -> ModelPricing:
+    # a row states only the prices the platform lists: the text input and output prices (None where
+    # the platform lists none, as on a model that only outputs an image), and each media price and
+    # cache-hit price that differs; price_of resolves the rest through text and the prompt set
+    media = {"image": image, "video": video, "audio": audio}
+
+    def price_set(text: float | None, key: str, per_call: float | None = None) -> ModalityPrices:
+        prices: ModalityPrices = {}
+        if text is not None:
+            prices["text"] = text
+        for name, values in media.items():
+            if values is not None and key in values:
+                prices[name] = values[key]
+        if per_call is not None:
+            prices["tool"] = per_call
+        return prices
+
+    pricing: ModelPricing = {
         "currency": "USD",
-        "cached_tokens": prompt if cached is None else cached,
-        "prompt_tokens": prompt,
-        "thoughts_tokens": output if thoughts is None else thoughts,
-        "response_tokens": output,
+        "prompt_tokens": price_set(prompt, "prompt"),
+        "response_tokens": price_set(output, "response", tool),
     }
+    cached_prices = price_set(cached, "cached")
+    if cached_prices:
+        pricing["cached_tokens"] = cached_prices
+    return pricing
 
 
-def _cny(prompt: float, output: float, cached: float | None = None, thoughts: float | None = None) -> ModelPricing:
+# A per-million price keeps 6 decimals through the 7 CNY/USD conversion and a per-call price 9,
+# the same relative precision for a price a thousand to a million times smaller.
+_PRICE_DIGITS = 6
+_TOOL_DIGITS = 9
+
+
+def _to_usd(value: float | None, digits: int = _PRICE_DIGITS) -> float | None:
+    return None if value is None else round(value / _CNY_PER_USD, digits)
+
+
+def _cny(
+    prompt: float | None,
+    output: float | None,
+    *,
+    cached: float | None = None,
+    image: _MediaPrices | None = None,
+    video: _MediaPrices | None = None,
+    audio: _MediaPrices | None = None,
+    tool: float | None = None,
+) -> ModelPricing:
     """Declare a CNY-denominated price; storage stays USD (converted at 7 CNY/USD)."""
 
-    def rate(value: float) -> float:
-        return round(value / _CNY_PER_USD, 6)
+    def media(values: _MediaPrices | None) -> _MediaPrices | None:
+        if values is None:
+            return None
+        return {key: _to_usd(value) for key, value in values.items()}  # type: ignore[misc]
 
     return _usd(
-        rate(prompt),
-        rate(output),
-        rate(cached) if cached is not None else None,
-        rate(thoughts) if thoughts is not None else None,
+        _to_usd(prompt),
+        _to_usd(output),
+        cached=_to_usd(cached),
+        image=media(image),
+        video=media(video),
+        audio=media(audio),
+        tool=_to_usd(tool, _TOOL_DIGITS),
     )
 
 
@@ -222,7 +347,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.25, 1.5, cached=0.025),
+        "pricing": _usd(0.25, 1.5, cached=0.025, audio={"prompt": 0.5, "cached": 0.05}),
     },
     {
         # ai.google.dev/gemini-api/docs/pricing (read 2026-10-24); audio input costs $1 and its cache
@@ -233,19 +358,18 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.5, 3.0, cached=0.05),
+        "pricing": _usd(0.5, 3.0, cached=0.05, audio={"prompt": 1.0, "cached": 0.1}),
     },
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-3
-        # (read 2026-12-09): $1.50 input, $30.00 image output; thinking is billed as output, at $30.00,
-        # although the page lists text output and thoughts at $7.50
+        # (read 2026-12-09): $1.50 input, $7.50 text output and thinking, $30.00 image output
         "model": "gemini-nano-banana-3",
         "base_url": _GOOGLE,
         "client": "google-official",
         "input_modalities": ["Text", "Image", "Video"],
         "output_modalities": ["Image"],
         "context_window": 131072,
-        "pricing": _usd(1.5, 30.0),
+        "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
     },
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-2.1
@@ -256,7 +380,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video"],
         "output_modalities": ["Image"],
         "context_window": 131072,
-        "pricing": _usd(1.5, 30.0, thoughts=7.5),
+        "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $0.25 input, $1.50 text output and thinking,
@@ -266,7 +390,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "google-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(0.25, 30.0, thoughts=1.5),
+        "pricing": _usd(0.25, 1.5, image={"response": 30.0}),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $0.50 input, $3 text output and thinking, $60
@@ -276,7 +400,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "google-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(0.5, 60.0, thoughts=3.0),
+        "pricing": _usd(0.5, 3.0, image={"response": 60.0}),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $1.00 text input, $18.00 audio output (25
@@ -286,7 +410,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "google-official",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _usd(1.0, 18.0),
+        "pricing": _usd(1.0, None, audio={"response": 18.0}),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $1.00 text input, $12.00 audio output (25
@@ -296,7 +420,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "google-official",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _usd(1.0, 12.0),
+        "pricing": _usd(1.0, None, audio={"response": 12.0}),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $1.50 input, $9 text output and thinking, $12
@@ -308,7 +432,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Video"],
         "context_window": 131072,
-        "pricing": _usd(1.5, 12.0, thoughts=9.0),
+        "pricing": _usd(1.5, 9.0, video={"response": 12.0}),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $0.20 per 1M text input tokens
@@ -631,58 +755,58 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     },
     {
         # developers.openai.com/api/docs/models/gpt-image-2.6-sunburst (read 2026-11-19): $5 per
-        # million text input tokens, $1.25 cached, $30 per million image output tokens; openai-image
-        # sends no input image, which bills $8
+        # million text input tokens, $1.25 cached; $8 per million image input tokens, $2 cached; $30
+        # per million image output tokens
         "model": "gpt-image-2.6-sunburst",
         "base_url": _OPENAI,
         "client": "openai-official",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, 30.0, cached=1.25),
+        "pricing": _usd(5.0, None, cached=1.25, image={"prompt": 8.0, "cached": 2.0, "response": 30.0}),
     },
     {
         # developers.openai.com/api/docs/models/gpt-image-2.6-flare (read 2026-11-19): $5 per
-        # million text input tokens, $1.25 cached, $30 per million image output tokens; openai-image
-        # sends no input image, which bills $8
+        # million text input tokens, $1.25 cached; $8 per million image input tokens, $2 cached; $30
+        # per million image output tokens
         "model": "gpt-image-2.6-flare",
         "base_url": _OPENAI,
         "client": "openai-official",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, 30.0, cached=1.25),
+        "pricing": _usd(5.0, None, cached=1.25, image={"prompt": 8.0, "cached": 2.0, "response": 30.0}),
     },
     {
         # developers.openai.com/api/docs/models/gpt-image-2.5-sunburst (read 2026-11-19): $5 per
-        # million text input tokens, $1.25 cached, $30 per million image output tokens; openai-image
-        # sends no input image, which bills $8
+        # million text input tokens, $1.25 cached; $8 per million image input tokens, $2 cached; $30
+        # per million image output tokens
         "model": "gpt-image-2.5-sunburst",
         "base_url": _OPENAI,
         "client": "openai-official",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, 30.0, cached=1.25),
+        "pricing": _usd(5.0, None, cached=1.25, image={"prompt": 8.0, "cached": 2.0, "response": 30.0}),
     },
     {
         # developers.openai.com/api/docs/models/gpt-image-2.5-flare (read 2026-11-04): $5 per million
-        # text input tokens, $1.25 cached, $30 per million image output tokens; openai-image sends no
-        # input image, which bills $8
+        # text input tokens, $1.25 cached; $8 per million image input tokens, $2 cached; $30 per
+        # million image output tokens
         "model": "gpt-image-2.5-flare",
         "base_url": _OPENAI,
         "client": "openai-official",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, 30.0, cached=1.25),
+        "pricing": _usd(5.0, None, cached=1.25, image={"prompt": 8.0, "cached": 2.0, "response": 30.0}),
     },
     {
         # developers.openai.com/api/docs/models/gpt-transcribe (read 2026-11-19): $0.0045 per minute
         # of audio ($0.000075 a second), and openai-transcription counts the audio's seconds (rounded
-        # up) as prompt tokens, so $75 per million
+        # up) as audio prompt tokens, so $75 per million
         "model": "gpt-transcribe",
         "base_url": _OPENAI,
         "client": "openai-official",
         "input_modalities": ["Audio"],
         "output_modalities": ["Text"],
-        "pricing": _usd(75.0, 0.0),
+        "pricing": _usd(None, 0.0, audio={"prompt": 75.0}),
     },
     {
         # docs.z.ai/guides/overview/pricing and docs.z.ai/guides/llm/glm-5.4 (read 2026-12-09)
@@ -820,14 +944,14 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     {
         # deepseek-official serves this row and the next through deepseek-webtool. ¥5 per 1,000
         # successful requests (api-docs.deepseek.com/zh-cn/guides/search, read 2026-11-02), a search
-        # billed only with results and a fetch only with the page's Markdown; a billed request
-        # counts as 1,000 prompt tokens, so ¥5 per million
+        # billed only with results and a fetch only with the page's Markdown; a billed request is one
+        # response tool call at ¥0.005
         "model": "deepseek-search",
         "base_url": _DEEPSEEK,
         "client": "deepseek-official",
         "input_modalities": ["Text"],
         "output_modalities": ["Web"],
-        "pricing": _cny(5.0, 0.0),
+        "pricing": _cny(0.0, None, tool=0.005),
     },
     {
         "model": "deepseek-fetch",
@@ -835,41 +959,43 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "deepseek-official",
         "input_modalities": ["Text"],
         "output_modalities": ["Web"],
-        "pricing": _cny(5.0, 0.0),
+        "pricing": _cny(0.0, None, tool=0.005),
     },
     {
         # ¥3 per 10,000 billed characters, a Han character counting two (api-docs.deepseek.com/zh-cn/
-        # guides/tts, read 2026-11-16); prompt tokens are the characters billed, so ¥300 per million.
+        # guides/tts, read 2026-11-16); text prompt tokens are the characters billed, so ¥300 per million,
+        # and the audio is free.
         # The limited-time 50% discount (¥1.5) is not stored
         "model": "deepseek-tts",
         "base_url": _DEEPSEEK,
         "client": "deepseek-official",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _cny(300.0, 0.0),
+        "pricing": _cny(300.0, None, audio={"response": 0.0}),
     },
     {
         # ¥0.78 per hour of audio, billed by the second, a fraction rounded up (api-docs.deepseek.com/
-        # zh-cn/guides/asr, read 2026-11-16); prompt tokens are the seconds, so ¥216.67 per million.
+        # zh-cn/guides/asr, read 2026-11-16); audio prompt tokens are the seconds, so ¥216.67 per million.
         # The limited-time 50% discount (¥0.39) is not stored
         "model": "deepseek-asr",
         "base_url": _DEEPSEEK,
         "client": "deepseek-official",
         "input_modalities": ["Audio"],
         "output_modalities": ["Text"],
-        "pricing": _cny(216.666667, 0.0),
+        "pricing": _cny(None, 0.0, audio={"prompt": 216.666667}),
     },
     # --- Jina (2 rows; key JINA_API_KEY; Search on https://s.jina.ai and Reader on https://r.jina.ai,
     # the token price from Jina's models API https://api.jina.ai/v1/models, read 2026-11-02). The API
     # lists $0.05 per million tokens for Jina's models, and the client counts the tokens Jina bills as
-    # prompt tokens: a flat 10,000 for a search, the page's tokens for a read.
+    # prompt tokens: a flat 10,000 for a search, the page's tokens for a read. A call costs nothing
+    # beyond them.
     {
         "model": "jina-search",
         "base_url": _JINA_SEARCH,
         "client": "jina-webtool",
         "input_modalities": ["Text"],
         "output_modalities": ["Web"],
-        "pricing": _usd(0.05, 0.0),
+        "pricing": _usd(0.05, None, tool=0.0),
     },
     {
         "model": "jina-fetch",
@@ -877,7 +1003,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "jina-webtool",
         "input_modalities": ["Text"],
         "output_modalities": ["Web"],
-        "pricing": _usd(0.05, 0.0),
+        "pricing": _usd(0.05, None, tool=0.0),
     },
     # --- OpenRouter (146 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
     # from the live models API https://openrouter.ai/api/v1/models and each model's
@@ -1050,24 +1176,24 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     {
         # $0.02 per image, $0.035 for the high_resolution variant, $0.008 per reference image
         # (/api/v1/images/models/bytedance-seed/seedream-5-5/endpoints, read 2026-11-28); openai-image
-        # counts 1,000 response tokens an image, so $20 per million
+        # counts 1,000 image response tokens an image, so $20 per million
         "model": "bytedance-seed/seedream-5-5",
         "base_url": _OPENROUTER,
         "client": "openai-image",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(0.0, 20.0),
+        "pricing": _usd(0.0, None, image={"response": 20.0}),
     },
     {
         # $0.018 per image whatever its size, a reference image free
         # (/api/v1/images/models/bytedance-seed/seedream-5-0-flash/endpoints, read 2026-11-28); openai-image
-        # counts 1,000 response tokens an image, so $18 per million
+        # counts 1,000 image response tokens an image, so $18 per million
         "model": "bytedance-seed/seedream-5-0-flash",
         "base_url": _OPENROUTER,
         "client": "openai-image",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(0.0, 18.0),
+        "pricing": _usd(0.0, None, image={"response": 18.0}),
     },
     {
         "model": "cohere/command-a-plus",
@@ -1170,23 +1296,23 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _usd(0.28, 0.42, cached=0.028),
     },
     {
-        # prompt tokens are the input's UTF-8 bytes, $10 per million; the endpoint runs an 80% launch
-        # discount ($2, the API's 0.000002 with discount 0.8, read 2026-11-04)
+        # text prompt tokens are the input's UTF-8 bytes, $10 per million, and the audio is free; the
+        # endpoint runs an 80% launch discount ($2, the API's 0.000002 with discount 0.8, read 2026-11-04)
         "model": "fish-audio/drama-3",
         "base_url": _OPENROUTER,
         "client": "openai-speech",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _usd(10.0, 0.0),
+        "pricing": _usd(10.0, None, audio={"response": 0.0}),
     },
     {
-        # prompt tokens are the audio's seconds, rounded up: $0.0001 a second (read 2026-11-04)
+        # audio prompt tokens are the audio's seconds, rounded up: $0.0001 a second (read 2026-11-04)
         "model": "fish-audio/transcribe-1",
         "base_url": _OPENROUTER,
         "client": "openai-transcription",
         "input_modalities": ["Audio"],
         "output_modalities": ["Text"],
-        "pricing": _usd(100.0, 0.0),
+        "pricing": _usd(None, 0.0, audio={"prompt": 100.0}),
     },
     {
         # the API quotes the Google AI Studio list rate, with no discount (read 2026-11-19)
@@ -1280,7 +1406,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "openai-image",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(1.5, 30.0),
+        "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
     },
     {
         # $1.50 per 1M input tokens, $7.50 per 1M text output and thinking (completion) and $30.00 per 1M
@@ -1291,19 +1417,20 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "openai-image",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(1.5, 30.0, thoughts=7.5),
+        "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
     },
     {
         # Google's list price, $1.00 per 1M text input and $18.00 per 1M audio output tokens; the API quotes
         # the $0.50 and $9.00 Google bills through 2026-12-31 (/api/v1/models/google/gemini-3.8-flash-tts/
         # endpoints, read 2026-11-28). The raw-audio /api/v1/audio/speech response reports no usage:
-        # openai-speech counts the input's UTF-8 bytes as prompt tokens and 25 response tokens a second
+        # openai-speech counts the input's UTF-8 bytes as text prompt tokens and 25 audio response tokens
+        # a second
         "model": "google/gemini-3.8-flash-tts",
         "base_url": _OPENROUTER,
         "client": "openai-speech",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _usd(1.0, 18.0),
+        "pricing": _usd(1.0, None, audio={"response": 18.0}),
     },
     {
         # Google's list price, $1.00 per 1M text input and $12.00 per 1M audio output tokens; the API quotes
@@ -1313,7 +1440,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "openai-speech",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _usd(1.0, 12.0),
+        "pricing": _usd(1.0, None, audio={"response": 12.0}),
     },
     {
         "model": "google/gemma-4-31b-it",
@@ -1812,7 +1939,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "openai-image",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, 30.0),
+        "pricing": _usd(5.0, None, image={"response": 30.0}),
     },
     {
         "model": "openai/gpt-image-2.6-flare",
@@ -1820,7 +1947,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "openai-image",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, 30.0),
+        "pricing": _usd(5.0, None, image={"response": 30.0}),
     },
     {
         "model": "openai/gpt-image-2.5-sunburst",
@@ -1828,7 +1955,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "openai-image",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, 30.0),
+        "pricing": _usd(5.0, None, image={"response": 30.0}),
     },
     {
         "model": "openai/gpt-image-2.5-flare",
@@ -1836,17 +1963,17 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "openai-image",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _usd(5.0, 30.0),
+        "pricing": _usd(5.0, None, image={"response": 30.0}),
     },
     {
-        # prompt tokens are the audio's seconds, rounded up: $0.000075 a second ($0.0045 a minute;
+        # audio prompt tokens are the audio's seconds, rounded up: $0.000075 a second ($0.0045 a minute;
         # openrouter.ai/api/v1/audio/models, read 2026-11-19)
         "model": "openai/gpt-transcribe",
         "base_url": _OPENROUTER,
         "client": "openai-transcription",
         "input_modalities": ["Audio"],
         "output_modalities": ["Text"],
-        "pricing": _usd(75.0, 0.0),
+        "pricing": _usd(None, 0.0, audio={"prompt": 75.0}),
     },
     {
         # the Free Models Router: each request goes to a free model with the features it needs; window
@@ -1867,7 +1994,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 200000,
-        "pricing": _usd(3.0, 15.0),
+        "pricing": _usd(3.0, 15.0, tool=0.005),
     },
     {
         # web search is billed on top, at $5 per 1,000 requests
@@ -1877,7 +2004,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 128000,
-        "pricing": _usd(2.0, 8.0),
+        "pricing": _usd(2.0, 8.0, tool=0.005),
     },
     {
         # web search is billed on top, at $5 per 1,000 requests
@@ -1887,7 +2014,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 127072,
-        "pricing": _usd(1.0, 1.0),
+        "pricing": _usd(1.0, 1.0, tool=0.005),
     },
     {
         # Alibaba's endpoint, the only one, with no discount (read 2026-11-16); the prompt bucket
@@ -2494,7 +2621,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "google-genai",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(0.5, 60.0, cached=0.05, thoughts=3.0),
+        "pricing": _usd(0.5, 3.0, cached=0.05, image={"response": 60.0}),
     },
     {
         # $1.00 text input and $18.00 audio output per 1M (read 2026-11-28); through 2026-12-31 a
@@ -2504,7 +2631,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "google-genai",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _usd(1.0, 18.0),
+        "pricing": _usd(1.0, None, audio={"response": 18.0}),
     },
     {
         # online text-input rate; output tokens are free
@@ -2601,15 +2728,15 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "context_window": 1000000,
         "pricing": _usd(3.0, 15.0, cached=0.3),
     },
-    # --- TokenDance (70 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
+    # --- TokenDance (71 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
     # catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the rows added or
     # repriced since naming their read date). The `items` rate is what TokenDance bills, below the
     # `reference` price the catalog shows beside some models. Each row's client speaks a protocol
     # the catalog lists for the model, and its price is that protocol's, at the lowest tier where
     # the catalog tiers it by prompt length. The two web tool rows near the end bill ¥0.005 per
-    # request (TokenDance's console, read 2026-11-02), stored as ¥5 per million prompt tokens,
-    # 1,000 per request that returned a result; the image row after them bills ¥0.22 an image,
-    # stored as ¥220 per million response tokens, 1,000 an image.
+    # request that returned a result (TokenDance's console, read 2026-11-02), stored as the
+    # per-call tool price; the image row after them bills ¥0.22 an image, stored as ¥220 per million
+    # image response tokens, 1,000 an image.
     {
         # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double on this row and the
         # next. This one takes the gateway's Messages path, the catalog pricing Responses for it
@@ -3259,7 +3386,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "deepseek-webtool",
         "input_modalities": ["Text"],
         "output_modalities": ["Web"],
-        "pricing": _cny(5.0, 0.0),
+        "pricing": _cny(0.0, None, tool=0.005),
     },
     {
         "model": "deepseek-fetch",
@@ -3267,37 +3394,38 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "deepseek-webtool",
         "input_modalities": ["Text"],
         "output_modalities": ["Web"],
-        "pricing": _cny(5.0, 0.0),
+        "pricing": _cny(0.0, None, tool=0.005),
     },
     {
         # ¥0.15 per 1,000 billed characters (the catalog's items rate, below reference ¥0.3; read
-        # 2026-11-28); prompt tokens are the characters billed, so ¥150 per million
+        # 2026-11-28); text prompt tokens are the characters billed, so ¥150 per million, and the audio
+        # is free
         "model": "deepseek-tts",
         "base_url": _TOKENDANCE_DEEPSEEK,
         "client": "deepseek-speech",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _cny(150.0, 0.0),
+        "pricing": _cny(150.0, None, audio={"response": 0.0}),
     },
     {
         # ¥0.00011 per second of audio (the catalog's items rate, below reference ¥0.00022; read
-        # 2026-11-19); prompt tokens are the audio's seconds (rounded up), so ¥110 per million
+        # 2026-11-19); audio prompt tokens are the audio's seconds (rounded up), so ¥110 per million
         "model": "deepseek-asr",
         "base_url": _TOKENDANCE_DEEPSEEK,
         "client": "deepseek-transcription",
         "input_modalities": ["Audio"],
         "output_modalities": ["Text"],
-        "pricing": _cny(110.0, 0.0),
+        "pricing": _cny(None, 0.0, audio={"prompt": 110.0}),
     },
     {
-        # ¥0.22 per image (the catalog's items rate, read 2026-11-28); openai-image counts 1,000 response
-        # tokens an image, so ¥220 per million
+        # ¥0.22 per image (the catalog's items rate, read 2026-11-28); openai-image counts 1,000 image
+        # response tokens an image, so ¥220 per million
         "model": "seedream-5.0-lite",
         "base_url": _TOKENDANCE,
         "client": "openai-image",
         "input_modalities": ["Text"],
         "output_modalities": ["Image"],
-        "pricing": _cny(0.0, 220.0),
+        "pricing": _cny(0.0, None, image={"response": 220.0}),
     },
     # --- OpenCode Go (34 rows; key OPENCODE_API_KEY; ids and each row's protocol from the endpoints
     # table of https://opencode.ai/v2/docs/console/go/, USD per-token rates from its usage-limits
@@ -4095,10 +4223,10 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "context_window": 131072,
-        "pricing": _usd(1.5, 30.0, thoughts=7.5),
+        "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
     },
     {
-        # the catalog carries one output rate, for thinking and video alike
+        # the catalog carries one output rate, for text, thinking and video alike
         "model": "gemini-omni-1.2-flash",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
@@ -4112,16 +4240,17 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "mmsp",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _usd(0.5, 9.0),
+        "pricing": _usd(0.5, None, audio={"response": 9.0}),
     },
     {
-        # the relay counts the billed characters as prompt tokens, and the billed audio seconds on the next row
+        # the relay counts the billed characters as text prompt tokens, and the billed audio seconds on the
+        # next row as audio prompt tokens
         "model": "deepseek-tts",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _cny(300.0, 0.0),
+        "pricing": _cny(300.0, None, audio={"response": 0.0}),
     },
     {
         "model": "deepseek-asr",
@@ -4129,16 +4258,16 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "mmsp",
         "input_modalities": ["Audio"],
         "output_modalities": ["Text"],
-        "pricing": _cny(216.666667, 0.0),
+        "pricing": _cny(None, 0.0, audio={"prompt": 216.666667}),
     },
     {
-        # the relay counts one prompt token for each ¥0.005 search or fetch that returned a result
+        # the relay counts one response tool call for each ¥0.005 search or fetch that returned a result
         "model": "deepseek-search",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text"],
         "output_modalities": ["Web"],
-        "pricing": _cny(5000.0, 0.0),
+        "pricing": _cny(0.0, None, tool=0.005),
     },
     {
         "model": "deepseek-fetch",
@@ -4146,7 +4275,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "mmsp",
         "input_modalities": ["Text"],
         "output_modalities": ["Web"],
-        "pricing": _cny(5000.0, 0.0),
+        "pricing": _cny(0.0, None, tool=0.005),
     },
     # --- ModelScope API-Inference (3 rows; key MODELSCOPE_API_KEY, the account's access token; ids,
     # client and base URL from the penguin-harness catalog, all three listed by the public
@@ -4266,16 +4395,21 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
 
 
 def _convert_pricing(pricing: ModelPricing, currency: Currency) -> ModelPricing:
-    if currency == "USD":
-        return dict(pricing)
+    def convert(prices: ModalityPrices) -> ModalityPrices:
+        if currency == "USD":
+            return dict(prices)  # type: ignore[return-value]
+        return {  # type: ignore[return-value]
+            m: round(v * _CNY_PER_USD, _TOOL_DIGITS if m == "tool" else _PRICE_DIGITS) for m, v in prices.items()
+        }
 
-    return {
-        "currency": "CNY",
-        "cached_tokens": round(pricing["cached_tokens"] * _CNY_PER_USD, 6),
-        "prompt_tokens": round(pricing["prompt_tokens"] * _CNY_PER_USD, 6),
-        "thoughts_tokens": round(pricing["thoughts_tokens"] * _CNY_PER_USD, 6),
-        "response_tokens": round(pricing["response_tokens"] * _CNY_PER_USD, 6),
+    converted: ModelPricing = {
+        "currency": currency,
+        "prompt_tokens": convert(pricing["prompt_tokens"]),
+        "response_tokens": convert(pricing["response_tokens"]),
     }
+    if "cached_tokens" in pricing:
+        converted["cached_tokens"] = convert(pricing["cached_tokens"])
+    return converted
 
 
 def list_supported_models(currency: Currency = "USD") -> list[SupportedModel]:
@@ -4284,10 +4418,10 @@ def list_supported_models(currency: Currency = "USD") -> list[SupportedModel]:
     Covers the official vendor endpoints plus OpenRouter, SiliconFlow, Google Vertex AI, Amazon
     Bedrock, TokenDance, OpenCode Go, Fireworks AI, DashScope, Qwen Token Plan, Atlas Cloud,
     Penguin Go, ModelScope and a local vLLM server; ``client`` is the ``client_type`` token that
-    routes the model to its protocol client. Every entry is priced per million tokens for each of
-    MMSP's four usage buckets (cached_tokens, prompt_tokens, thoughts_tokens, response_tokens),
-    stored in USD and converted to ``currency`` at 7 CNY/USD on request; ``SupportedModel`` says
-    which price each platform's rows store.
+    routes the model to its protocol client. Every entry is priced by modality in three sets
+    (prompt_tokens, response_tokens and the optional cached_tokens; see ``ModelPricing``), stored
+    in USD and converted to ``currency`` at 7 CNY/USD on request; ``SupportedModel`` says which
+    price each platform's rows store, and ``compute_cost`` prices a turn.
     """
     entries: list[SupportedModel] = []
     for entry in _SUPPORTED_MODELS:

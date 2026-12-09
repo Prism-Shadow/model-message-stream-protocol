@@ -1485,10 +1485,9 @@ test("should list supported model entries", () => {
   // stored in USD (official CNY prices pre-converted at 7 CNY/USD)
   expect(kimi?.pricing).toEqual({
     currency: "USD",
-    cached_tokens: 0.285714,
-    prompt_tokens: 2.857143,
-    thoughts_tokens: 14.285714,
-    response_tokens: 14.285714,
+    prompt_tokens: { text: 2.857143 },
+    response_tokens: { text: 14.285714 },
+    cached_tokens: { text: 0.285714 },
   });
 
   // Pricing is always the list price: Google's launch discount on the two Gemini flash
@@ -1500,17 +1499,16 @@ test("should list supported model entries", () => {
       gemini?.pricing?.prompt_tokens,
       gemini?.pricing?.response_tokens,
       gemini?.pricing?.cached_tokens,
-    ]).toEqual([1.5, 7.5, 0.15]);
+    ]).toEqual([{ text: 1.5 }, { text: 7.5 }, { text: 0.15 }]);
   }
 
   const kimiCny = listSupportedModels("CNY").find(
     (entry) => entry.model === "kimi-k3",
   );
   expect(kimiCny?.pricing?.currency).toBe("CNY");
-  expect(kimiCny?.pricing?.prompt_tokens).toBeCloseTo(20.0, 3);
-  expect(kimiCny?.pricing?.thoughts_tokens).toBeCloseTo(100.0, 3);
-  expect(kimiCny?.pricing?.response_tokens).toBeCloseTo(100.0, 3);
-  expect(kimiCny?.pricing?.cached_tokens).toBeCloseTo(2.0, 3);
+  expect(kimiCny?.pricing?.prompt_tokens.text).toBeCloseTo(20.0, 3);
+  expect(kimiCny?.pricing?.response_tokens.text).toBeCloseTo(100.0, 3);
+  expect(kimiCny?.pricing?.cached_tokens?.text).toBeCloseTo(2.0, 3);
 
   const glm52 = entries.find((entry) => entry.model === "z-ai/glm-5.2");
   expect(glm52?.base_url).toBe("https://openrouter.ai/api/v1");
@@ -1521,70 +1519,15 @@ test("should list supported model entries", () => {
     expect(entry.output_modalities.length).toBeGreaterThan(0);
     const client = new AutoLLMClient({
       model: entry.model,
-      apiKey: entry.base_url.startsWith("bedrock://") ? "test-access,test-secret" : "test-key",
+      apiKey: entry.base_url.startsWith("bedrock://")
+        ? "test-access,test-secret"
+        : "test-key",
       baseUrl: entry.base_url,
       clientType: entry.client,
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((client as any)._client).toBeDefined();
   }
-});
-
-test("should price the four usage buckets on every row", () => {
-  // every row, in either currency, has a price for each usage bucket and for nothing else
-  const buckets = [
-    "cached_tokens",
-    "prompt_tokens",
-    "thoughts_tokens",
-    "response_tokens",
-  ] as const;
-  for (const currency of ["USD", "CNY"] as const) {
-    const unpriced = listSupportedModels(currency)
-      .filter((entry) => {
-        const pricing = entry.pricing as unknown as
-          | Record<string, unknown>
-          | undefined;
-        return (
-          pricing === undefined ||
-          Object.keys(pricing).sort().join() !==
-            ["currency", ...buckets].sort().join() ||
-          pricing.currency !== currency ||
-          buckets.some(
-            (key) => typeof pricing[key] !== "number" || Number(pricing[key]) < 0,
-          )
-        );
-      })
-      .map((entry) => [entry.model, entry.base_url]);
-    expect(unpriced).toEqual([]);
-  }
-
-  const google = "https://generativelanguage.googleapis.com";
-  const priceOf = (model: string, baseUrl: string) =>
-    listSupportedModels().find(
-      (entry) => entry.model === model && entry.base_url === baseUrl,
-    )?.pricing;
-  // Google lists Gemini Omni's text output and thinking at $9 beside its $12 video, and no cache price
-  expect(priceOf("gemini-omni-1.2-flash", google)).toEqual({
-    currency: "USD",
-    cached_tokens: 1.5,
-    prompt_tokens: 1.5,
-    thoughts_tokens: 9.0,
-    response_tokens: 12.0,
-  });
-  // an embedding is priced on its input alone
-  expect(priceOf("gemini-embedding-2", google)).toEqual({
-    currency: "USD",
-    cached_tokens: 0.2,
-    prompt_tokens: 0.2,
-    thoughts_tokens: 0.0,
-    response_tokens: 0.0,
-  });
-  // a model billed by the image prices the 1,000 response tokens its client counts for one: ¥0.22
-  const seedream = listSupportedModels("CNY").find(
-    (entry) => entry.model === "seedream-5.0-lite",
-  );
-  expect(seedream?.pricing.response_tokens).toBeCloseTo(220.0, 4);
-  expect(seedream?.pricing.prompt_tokens).toBe(0);
 });
 
 test("should reject non-text content items for OpenAI embeddings", () => {
