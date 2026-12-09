@@ -9,8 +9,8 @@ Use exact model IDs, and pass the model's client type as `client_type`. If a mod
 | Gemini 3 | Official / Vertex AI | `gemini-3.1-pro-preview`, `gemini-3.1-flash-lite` | `google-official` (Vertex AI: `google-genai`) | `GEMINI_API_KEY` (Vertex AI: the service-account JSON as the key) | `GEMINI_BASE_URL` |
 | Gemini 3.6 | Official / Vertex AI | `gemini-3.6-flash`, `gemini-3.5-flash-lite` | `google-official` (Vertex AI: `google-genai`) | `GEMINI_API_KEY` (Vertex AI: the service-account JSON as the key) | `GEMINI_BASE_URL` |
 | Gemini 3.8 | Official / Vertex AI | `gemini-3.8-flash` | `google-official` (Vertex AI: `google-genai`) | `GEMINI_API_KEY` (Vertex AI: the service-account JSON as the key) | `GEMINI_BASE_URL` |
-| Gemini Image | Official / Vertex AI | `gemini-nano-banana-2.1`, `gemini-3.1-flash-image`, `gemini-3.1-flash-lite-image`, `gemini-3-pro-image` | `google-official` (Vertex AI: `google-genai`) | `GEMINI_API_KEY` (Vertex AI: the service-account JSON as the key) | `GEMINI_BASE_URL` |
-| Gemini Image | OpenRouter | `google/gemini-nano-banana-2.1` | `openai-image` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
+| Gemini Image | Official / Vertex AI | `gemini-nano-banana-3`, `gemini-nano-banana-2.1`, `gemini-3.1-flash-image`, `gemini-3.1-flash-lite-image`, `gemini-3-pro-image` | `google-official` (Vertex AI: `google-genai`) | `GEMINI_API_KEY` (Vertex AI: the service-account JSON as the key) | `GEMINI_BASE_URL` |
+| Gemini Image | OpenRouter | `google/gemini-nano-banana-3`, `google/gemini-nano-banana-2.1` | `openai-image` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 | Gemini 3.8 TTS | Official / Vertex AI | `gemini-3.8-flash-tts`, `gemini-3.8-flash-lite-tts` | `google-official` (Vertex AI: `google-genai`, `gemini-3.8-flash-tts`) | `GEMINI_API_KEY` (Vertex AI: the service-account JSON as the key) | `GEMINI_BASE_URL` |
 | Gemini 3.8 TTS | OpenRouter | `google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts` | `openai-speech` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 | Gemini Omni | Official | `gemini-omni-1.2-flash` (video generation) | `google-official` | `GEMINI_API_KEY` | `GEMINI_BASE_URL` |
@@ -57,6 +57,12 @@ Use exact model IDs, and pass the model's client type as `client_type`. If a mod
 | GLM-5.3 | OpenRouter | `z-ai/glm-5.3` | `zai-official` | `ZAI_API_KEY` | `ZAI_BASE_URL` |
 | GLM-5.3 | SiliconFlow | `zai-org/GLM-5.3`, `zai-org/GLM-5.3-Flash` | `zai-official` | `ZAI_API_KEY` | `ZAI_BASE_URL` |
 | GLM-5.3 | TokenDance | `glm-5.3`, `glm-5.3-flash` | `zai-official` | `ZAI_API_KEY` | `ZAI_BASE_URL` (`https://tokendance.space/gateway/v1`) |
+| GLM-5.4 | Official | `glm-5.4` | `zai-official` | `ZAI_API_KEY` | `ZAI_BASE_URL` |
+| GLM-5.4 | OpenRouter | `z-ai/glm-5.4` | `zai-official` | `ZAI_API_KEY` | `ZAI_BASE_URL` |
+| GLM-5.4 | TokenDance | `glm-5.4` | `zai-official` | `ZAI_API_KEY` | `ZAI_BASE_URL` (`https://tokendance.space/gateway/v1`) |
+| MiniMax-M4 | Official | `MiniMax-M4` | `minimax-official` | `MINIMAX_API_KEY` | `MINIMAX_BASE_URL` |
+| MiniMax-M4 | OpenRouter | `minimax/minimax-m4` | `openai-responses` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
+| MiniMax-M4 | TokenDance | `minimax-m4` | `minimax-official` | `MINIMAX_API_KEY` | `MINIMAX_BASE_URL` (`https://tokendance.space/gateway/v1`) |
 | MiniMax-M3.1 | Official | `MiniMax-M3.1-Flash` | `minimax-official` | `MINIMAX_API_KEY` | `MINIMAX_BASE_URL` |
 | MiniMax-M3.1 | OpenRouter | `minimax/minimax-m3.1-flash` | `openai-responses` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 | MiniMax-M3 | Official | `MiniMax-M3` | `minimax-official` | `MINIMAX_API_KEY` | `MINIMAX_BASE_URL` |

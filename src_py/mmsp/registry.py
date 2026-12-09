@@ -119,7 +119,7 @@ def _cny(prompt: float, output: float, cached: float | None = None) -> ModelPric
 # its notes. Gateway rows list only the input modalities their client can send: the
 # OpenAI-protocol clients carry text and images, not video, and audio only to a transcription.
 _SUPPORTED_MODELS: list[SupportedModel] = [
-    # --- Official vendor endpoints (65 rows; each vendor's own key variable; list prices from each
+    # --- Official vendor endpoints (70 rows; each vendor's own key variable; list prices from each
     # vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-4-neon
@@ -224,6 +224,18 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 1048576,
         "pricing": _usd(0.5, 3.0, cached=0.05),
+    },
+    {
+        # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-3
+        # (read 2026-12-09): $1.50 input, $30.00 image output; thinking is billed as output, at $30.00,
+        # although the page lists text output and thoughts at $7.50
+        "model": "gemini-nano-banana-3",
+        "base_url": _GOOGLE,
+        "client": "google-official",
+        "input_modalities": ["Text", "Image", "Video"],
+        "output_modalities": ["Image"],
+        "context_window": 131072,
+        "pricing": _usd(1.5, 30.0),
     },
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-2.1
@@ -556,6 +568,17 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _usd(0.2, 1.25, cached=0.02),
     },
     {
+        # official pay-as-you-go list price, one tier (platform.minimax.io/docs/pricing/overview,
+        # read 2026-12-09)
+        "model": "MiniMax-M4",
+        "base_url": _MINIMAX,
+        "client": "minimax-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _usd(0.8, 3.1, cached=0.05),
+    },
+    {
         "model": "MiniMax-M3",
         "base_url": _MINIMAX,
         "client": "minimax-official",
@@ -637,6 +660,16 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Audio"],
         "output_modalities": ["Text"],
         "pricing": _usd(75.0, 0.0),
+    },
+    {
+        # docs.z.ai/guides/overview/pricing and docs.z.ai/guides/llm/glm-5.4 (read 2026-12-09)
+        "model": "glm-5.4",
+        "base_url": _ZAI,
+        "client": "zai-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _usd(1.4, 4.4, cached=0.26),
     },
     {
         "model": "glm-5.3",
@@ -823,7 +856,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Web"],
         "pricing": _usd(0.05, 0.0),
     },
-    # --- OpenRouter (139 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
+    # --- OpenRouter (145 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
     # from the live models API https://openrouter.ai/api/v1/models and each model's
     # /api/v1/models/{slug}/endpoints list, read 2026-10-24, the rows added 2026-11-16 naming their
     # read date). The API quotes one endpoint per model; where that endpoint runs a promotion (a
@@ -1220,6 +1253,16 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     },
     {
         # $1.50 per 1M input tokens and $30.00 per 1M image_output tokens on /api/v1/images
+        # (openrouter.ai/api/v1/models/google/gemini-nano-banana-3/endpoints, read 2026-12-09)
+        "model": "google/gemini-nano-banana-3",
+        "base_url": _OPENROUTER,
+        "client": "openai-image",
+        "input_modalities": ["Text"],
+        "output_modalities": ["Image"],
+        "pricing": _usd(1.5, 30.0),
+    },
+    {
+        # $1.50 per 1M input tokens and $30.00 per 1M image_output tokens on /api/v1/images
         # (openrouter.ai/api/v1/models/google/gemini-nano-banana-2.1/endpoints, read 2026-11-19)
         "model": "google/gemini-nano-banana-2.1",
         "base_url": _OPENROUTER,
@@ -1358,6 +1401,16 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 1310720,
         "pricing": _usd(0.1, 0.3),
+    },
+    {
+        # MiniMax's endpoint, the only one, with no discount (read 2026-12-09)
+        "model": "minimax/minimax-m4",
+        "base_url": _OPENROUTER,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _usd(0.8, 3.1, cached=0.05),
     },
     {
         # the paid listing; the minimax-m3.1-flash:free slug has no endpoint left
@@ -1823,6 +1876,17 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _usd(1.5, 4.5, cached=0.075),
     },
     {
+        # the quoted Darkbloom endpoint (int4), no discount (read 2026-12-09); Alibaba's own bills
+        # $0.06 input, $0.36 output, $0.003 cache read
+        "model": "qwen/qwen4-35b-a3b",
+        "base_url": _OPENROUTER,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(0.024, 0.144, cached=0.0012),
+    },
+    {
         "model": "qwen/qwen3.8-max-prime",
         "base_url": _OPENROUTER,
         "client": "openai-responses",
@@ -2125,6 +2189,16 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 1050000,
         "pricing": _usd(0.14, 0.28, cached=0.003),
+    },
+    {
+        # the quoted endpoint, no discount, at Z.AI's own rates (read 2026-12-09)
+        "model": "z-ai/glm-5.4",
+        "base_url": _OPENROUTER,
+        "client": "zai-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(1.4, 4.4, cached=0.26),
     },
     {
         # Alibaba's endpoint, the only one
@@ -2486,7 +2560,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "context_window": 1000000,
         "pricing": _usd(3.0, 15.0, cached=0.3),
     },
-    # --- TokenDance (67 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
+    # --- TokenDance (69 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
     # catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the row added
     # 2026-11-16 naming its read date). The `items` rate is what TokenDance bills, below the
     # `reference` price the catalog shows beside some models. Each row's client speaks a protocol
@@ -2543,6 +2617,16 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 1048576,
         "pricing": _cny(1.5, 4.5, cached=0.05),
+    },
+    {
+        # the catalog's Responses rate (read 2026-12-09)
+        "model": "minimax-m4",
+        "base_url": _TOKENDANCE,
+        "client": "minimax-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _cny(5.0, 20.0, cached=0.3),
     },
     {
         # the catalog prices this model on Chat Completions and Messages (2.1/8.4 CNY below 512K
@@ -2629,6 +2713,16 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 256000,
         "pricing": _cny(4.0, 21.0, cached=0.8),
+    },
+    {
+        # read 2026-12-09
+        "model": "glm-5.4",
+        "base_url": _TOKENDANCE,
+        "client": "zai-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _cny(8.0, 28.0, cached=2.0),
     },
     {
         "model": "glm-5.3",

@@ -22,185 +22,181 @@ Scenarios that meet the above conditions can effectively save token consumption 
 
 # Code Examples
 
-<Tabs>
-  <Tab title="Anthropic SDK Example">
-    **Install SDK**
+> [tab] Anthropic SDK Example
+>
+> **Install SDK**
+>
+> ```bash theme={null} theme={null}
+> pip install anthropic
+> ```
+>
+> **Environment Variable Setup**
+>
+> ```bash theme={null} theme={null}
+> export ANTHROPIC_BASE_URL=https://api.minimax.io/anthropic
+> export ANTHROPIC_API_KEY=${YOUR_API_KEY}
+> ```
+>
+> See [Configure Environment Variables](https://platform.minimax.io/docs/guides/quickstart-preparation.md#env-vars).
+>
+> **First Request - Establish Cache**
+>
+> ```python theme={null} theme={null}
+> import anthropic
+>
+> client = anthropic.Anthropic()
+>
+> response1 = client.messages.create(
+>     model="MiniMax-M4",
+>     system="You are an AI assistant tasked with analyzing literary works. Your goal is to provide insightful commentary on themes, characters, and writing style.\n",
+>     messages=[
+>         {
+>             "role": "user",
+>             "content": [
+>                 {
+>                     "type": "text",
+>                     "text": "<the entire contents of 'Pride and Prejudice'>"
+>                 }
+>             ]
+>         },
+>     ],
+>     max_tokens=10240,
+> )
+>
+> print("First request result:")
+> for block in response1.content:
+>     if block.type == "thinking":
+>         print(f"Thinking:\n{block.thinking}\n")
+>     elif block.type == "text":
+>         print(f"Output:\n{block.text}\n")
+> print(f"Input Tokens: {response1.usage.input_tokens}")
+> print(f"Output Tokens: {response1.usage.output_tokens}")
+> print(f"Cache Hit Tokens: {response1.usage.cache_read_input_tokens}")
+>
+> ```
+>
+> **Second Request - Reuse Cache**
+>
+> ```python theme={null} theme={null}
+> response2 = client.messages.create(
+>     model="MiniMax-M4",
+>     system="You are an AI assistant tasked with analyzing literary works. Your goal is to provide insightful commentary on themes, characters, and writing style.\n",
+>     messages=[
+>         {
+>             "role": "user",
+>             "content": [
+>                 {
+>                     "type": "text",
+>                     "text": "<the entire contents of 'Pride and Prejudice'>"
+>                 }
+>             ]
+>         },
+>     ],
+>     max_tokens=10240,
+> )
+>
+> print("\nSecond request result:")
+> for block in response2.content:
+>     if block.type == "thinking":
+>         print(f"Thinking:\n{block.thinking}\n")
+>     elif block.type == "text":
+>         print(f"Output:\n{block.text}\n")
+> print(f"Input Tokens: {response2.usage.input_tokens}")
+> print(f"Output Tokens: {response2.usage.output_tokens}")
+> print(f"Cache Hit Tokens: {response2.usage.cache_read_input_tokens}")
+> ```
+>
+> **Response includes context cache token usage information:**
+>
+> ```json theme={null} theme={null}
+> {
+>     "usage": {
+>         "input_tokens": 108,
+>         "output_tokens": 91,
+>         "cache_creation_input_tokens": 0,
+>         "cache_read_input_tokens": 14813
+>     }
+> }
+> ```
 
-    ```bash theme={null} theme={null}
-    pip install anthropic
-    ```
-
-    **Environment Variable Setup**
-
-    ```bash theme={null} theme={null}
-    export ANTHROPIC_BASE_URL=https://api.minimax.io/anthropic
-    export ANTHROPIC_API_KEY=${YOUR_API_KEY}
-    ```
-
-    **First Request - Establish Cache**
-
-    ```python theme={null} theme={null}
-      import anthropic
-
-      client = anthropic.Anthropic()
-
-    response1 = client.messages.create(
-          model="MiniMax-M3.1-Flash",
-        system="You are an AI assistant tasked with analyzing literary works. Your goal is to provide insightful commentary on themes, characters, and writing style.\n",
-          messages=[
-              {
-                  "role": "user",
-                  "content": [
-                      {
-                          "type": "text",
-                        "text": "<the entire contents of 'Pride and Prejudice'>"
-                    }
-                ]
-            },
-        ],
-        max_tokens=10240,
-    )
-
-    print("First request result:")
-    for block in response1.content:
-        if block.type == "thinking":
-            print(f"Thinking:\n{block.thinking}\n")
-        elif block.type == "text":
-            print(f"Output:\n{block.text}\n")
-    print(f"Input Tokens: {response1.usage.input_tokens}")
-    print(f"Output Tokens: {response1.usage.output_tokens}")
-    print(f"Cache Hit Tokens: {response1.usage.cache_read_input_tokens}")
-
-    ```
-
-    **Second Request - Reuse Cache**
-
-    ```python theme={null} theme={null}
-    response2 = client.messages.create(
-        model="MiniMax-M3.1-Flash",
-        system="You are an AI assistant tasked with analyzing literary works. Your goal is to provide insightful commentary on themes, characters, and writing style.\n",
-        messages=[
-              {
-                  "role": "user",
-                  "content": [
-                      {
-                          "type": "text",
-                        "text": "<the entire contents of 'Pride and Prejudice'>"
-                    }
-                ]
-            },
-        ],
-        max_tokens=10240,
-    )
-
-    print("\nSecond request result:")
-    for block in response2.content:
-        if block.type == "thinking":
-            print(f"Thinking:\n{block.thinking}\n")
-        elif block.type == "text":
-            print(f"Output:\n{block.text}\n")
-    print(f"Input Tokens: {response2.usage.input_tokens}")
-    print(f"Output Tokens: {response2.usage.output_tokens}")
-    print(f"Cache Hit Tokens: {response2.usage.cache_read_input_tokens}")
-    ```
-
-    **Response includes context cache token usage information:**
-
-    ```json theme={null} theme={null}
-    {
-        "usage": {
-            "input_tokens": 108,
-            "output_tokens": 91,
-            "cache_creation_input_tokens": 0,
-            "cache_read_input_tokens": 14813
-        }
-    }
-    ```
-  </Tab>
-
-  <Tab title="OpenAI SDK Example">
-    **Install SDK**
-
-    ```bash theme={null} theme={null}
-    pip install openai
-    ```
-
-    **Environment Variable Setup**
-
-    ```bash theme={null} theme={null}
-    export OPENAI_BASE_URL=https://api.minimax.io/v1
-    export OPENAI_API_KEY=${YOUR_API_KEY}
-    ```
-
-    **First Request - Establish Cache**
-
-    ```python theme={null} theme={null}
-    from openai import OpenAI
-
-    client = OpenAI()
-
-    response1 = client.chat.completions.create(
-        model="MiniMax-M3.1-Flash",
-        messages=[
-            {"role": "system", "content": "You are an AI assistant tasked with analyzing literary works. Your goal is to provide insightful commentary on themes, characters, and writing style.\n"},
-            {"role": "user", "content": "<the entire contents of 'Pride and Prejudice'>"},
-        ],
-        # Set reasoning_split=True to separate thinking content into reasoning_details field
-        extra_body={"reasoning_split": True},
-    )
-
-    print("First request result:")
-    print(f"Response: {response1.choices[0].message.content}")
-    print(f"Total Tokens: {response1.usage.total_tokens}")
-    print(f"Cached Tokens: {response1.usage.prompt_tokens_details.cached_tokens if hasattr(response1.usage, 'prompt_tokens_details') else 0}")
-
-    ```
-
-    **Second Request - Reuse Cache**
-
-    ```python theme={null} theme={null}
-    response2 = client.chat.completions.create(
-        model="MiniMax-M3.1-Flash",
-        messages=[
-            {"role": "system", "content": "You are an AI assistant tasked with analyzing literary works. Your goal is to provide insightful commentary on themes, characters, and writing style.\n"},
-            {"role": "user", "content": "<the entire contents of 'Pride and Prejudice'>"},
-        ],
-        # Set reasoning_split=True to separate thinking content into reasoning_details field
-        extra_body={"reasoning_split": True},
-    )
-
-    print("\nSecond request result:")
-    print(f"Response: {response2.choices[0].message.content}")
-    print(f"Total Tokens: {response2.usage.total_tokens}")
-    print(f"Cached Tokens: {response2.usage.prompt_tokens_details.cached_tokens if hasattr(response2.usage, 'prompt_tokens_details') else 0}")
-    ```
-
-    **Response includes context cache token usage information:**
-
-    ```json theme={null} theme={null}
-    {
-        "usage": {
-            "prompt_tokens": 1200,
-            "completion_tokens": 300,
-            "total_tokens": 1500,
-            "prompt_tokens_details": {
-                "cached_tokens": 800
-            }
-        }
-    }
-    ```
-  </Tab>
-</Tabs>
+> [tab] OpenAI SDK Example
+>
+> **Install SDK**
+>
+> ```bash theme={null} theme={null}
+> pip install openai
+> ```
+>
+> **Environment Variable Setup**
+>
+> ```bash theme={null} theme={null}
+> export OPENAI_BASE_URL=https://api.minimax.io/v1
+> export OPENAI_API_KEY=${YOUR_API_KEY}
+> ```
+>
+> See [Configure Environment Variables](https://platform.minimax.io/docs/guides/quickstart-preparation.md#env-vars).
+>
+> **First Request - Establish Cache**
+>
+> ```python theme={null} theme={null}
+> from openai import OpenAI
+>
+> client = OpenAI()
+>
+> response1 = client.chat.completions.create(
+>     model="MiniMax-M4",
+>     messages=[
+>         {"role": "system", "content": "You are an AI assistant tasked with analyzing literary works. Your goal is to provide insightful commentary on themes, characters, and writing style.\n"},
+>         {"role": "user", "content": "<the entire contents of 'Pride and Prejudice'>"},
+>     ],
+> )
+>
+> print("First request result:")
+> print(f"Response: {response1.choices[0].message.content}")
+> print(f"Total Tokens: {response1.usage.total_tokens}")
+> print(f"Cached Tokens: {response1.usage.prompt_tokens_details.cached_tokens if hasattr(response1.usage, 'prompt_tokens_details') else 0}")
+>
+> ```
+>
+> **Second Request - Reuse Cache**
+>
+> ```python theme={null} theme={null}
+> response2 = client.chat.completions.create(
+>     model="MiniMax-M4",
+>     messages=[
+>         {"role": "system", "content": "You are an AI assistant tasked with analyzing literary works. Your goal is to provide insightful commentary on themes, characters, and writing style.\n"},
+>         {"role": "user", "content": "<the entire contents of 'Pride and Prejudice'>"},
+>     ],
+> )
+>
+> print("\nSecond request result:")
+> print(f"Response: {response2.choices[0].message.content}")
+> print(f"Total Tokens: {response2.usage.total_tokens}")
+> print(f"Cached Tokens: {response2.usage.prompt_tokens_details.cached_tokens if hasattr(response2.usage, 'prompt_tokens_details') else 0}")
+> ```
+>
+> **Response includes context cache token usage information:**
+>
+> ```json theme={null} theme={null}
+> {
+>     "usage": {
+>         "prompt_tokens": 1200,
+>         "completion_tokens": 300,
+>         "total_tokens": 1500,
+>         "prompt_tokens_details": {
+>             "cached_tokens": 800
+>         }
+>     }
+> }
+> ```
 
 # Important Notes
 
-* Caching applies to API calls with 512 or more input tokens
-* Caching uses prefix matching, constructed in the order of "tool list → system prompts → user messages". Changes to any module's content may affect caching effectiveness
-* Supported models: MiniMax-M3.1-Flash, MiniMax-M3, MiniMax-M2.7 series, MiniMax-M2.5 series, MiniMax-M2.1 series
+* Caching uses prefix matching, constructed in the order of "system prompts → tool list → user messages". Changes to any module's content may affect caching effectiveness
 
 # Best Practices
 
-* Place static or repeated content (including tool list, system prompts, user messages) at the beginning of the conversation, and put dynamic user information at the end of the conversation to maximize cache utilization
+* Place static or repeated content (including system prompts, tool list, user messages) at the beginning of the conversation, and put dynamic user information at the end of the conversation to maximize cache utilization
 * Monitor cache performance through the usage tokens returned by the API, and regularly analyze to optimize your usage strategy
 
 # Pricing
@@ -211,18 +207,26 @@ Prompt caching uses differentiated pricing:
 * New input tokens: Billed at standard input price
 * Output tokens: Billed at standard output price
 
-> See the [Pay as You Go pricing](https://platform.minimax.io/docs/pricing/overview#models/text) page for details.
+> See the [Pay as You Go pricing](https://platform.minimax.io/docs/pricing/overview.md#models/text) page for details.
 
 Pricing formula:
 
 ```
-Cost per request = New input tokens × Input price
-                 + Cache hit tokens × Cache hit price
-                 + Output tokens × Output price
+Cost per request ($) = ( New input tokens × Input price
+                       + Cache hit tokens × Cache hit price
+                       + Output tokens × Output price ) ÷ 1,000,000
 
 Where:
 - New input tokens = Total input tokens − Cache hit tokens
 - Prices are per 1M tokens; see the Pay as You Go pricing page for the actual values
+```
+
+For example, with `MiniMax-M3.1-Flash` (input \$0.15, cache read \$0.015, output \$0.60, all per 1M tokens), a request with 1,200 total input tokens, of which 800 hit the cache, and 300 output tokens costs:
+
+```
+Cost = ( 400 × 0.15 + 800 × 0.015 + 300 × 0.60 ) ÷ 1,000,000
+     = ( 60 + 12 + 180 ) ÷ 1,000,000
+     = $0.000252
 ```
 
 Cache hit tokens are returned in the response `usage`:
