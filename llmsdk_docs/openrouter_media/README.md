@@ -1,6 +1,6 @@
 # OpenRouter Media APIs Documentation
 
-OpenRouter's image generation, text-to-speech and speech-to-text APIs under `https://openrouter.ai/api/v1`, with the records of `google/gemini-nano-banana-2.1`, `openai/gpt-image-2.6-sunburst`, `openai/gpt-image-2.6-flare`, `openai/gpt-image-2.5-sunburst`, `openai/gpt-image-2.5-flare`, `bytedance-seed/seedream-5-0-flash`, `google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts`, `fish-audio/drama-3`, `openai/gpt-transcribe` and `fish-audio/transcribe-1`.
+OpenRouter's image generation, text-to-speech and speech-to-text APIs under `https://openrouter.ai/api/v1`, with the records of `google/gemini-nano-banana-3`, `google/gemini-nano-banana-2.1`, `openai/gpt-image-2.6-sunburst`, `openai/gpt-image-2.6-flare`, `openai/gpt-image-2.5-sunburst`, `openai/gpt-image-2.5-flare`, `bytedance-seed/seedream-5-0-flash`, `google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts`, `fish-audio/drama-3`, `openai/gpt-transcribe` and `fish-audio/transcribe-1`.
 
 ## Documentation
 

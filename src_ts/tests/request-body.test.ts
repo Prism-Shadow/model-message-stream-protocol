@@ -874,3 +874,46 @@ describe("tts_config on the Gemini speech models", () => {
     },
   );
 });
+
+describe("MiniMax M4 and M3.1-Flash", () => {
+  // Both answer a priority request at the standard tier and call tools under "none", so the
+  // client refuses either before a request goes out, wherever the client is pointed.
+  test.each([
+    ["MiniMax-M4", undefined],
+    ["MiniMax-M3.1-Flash", undefined],
+    ["minimax-m4", "https://gateway.example.test/v1"],
+  ] as const)("%s at %s refuses fast_mode and tool_choice none", (model, baseUrl) => {
+    const client = new AutoLLMClient({
+      model,
+      apiKey: "test-key",
+      baseUrl,
+      clientType: "minimax-official",
+    });
+
+    for (const [parameter, config] of [
+      ["fast_mode", { fast_mode: true }],
+      ["tool_choice", { tool_choice: "none" }],
+    ] as const) {
+      let caught: unknown;
+      try {
+        client.transformUniConfigToModelConfig(config as UniConfig);
+      } catch (error) {
+        caught = error;
+      }
+      expect(caught).toBeInstanceOf(UnsupportedParameterError);
+      expect((caught as UnsupportedParameterError).parameter).toBe(parameter);
+    }
+  });
+
+  test("MiniMax-M3 keeps the priority tier and tool_choice none", () => {
+    const client = new AutoLLMClient({ model: "MiniMax-M3", apiKey: "test-key" });
+
+    const request = client.transformUniConfigToModelConfig({
+      fast_mode: true,
+      tool_choice: "none",
+    });
+
+    expect(request.service_tier).toBe("priority");
+    expect(request.tool_choice).toBe("none");
+  });
+});

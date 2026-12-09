@@ -1,9 +1,10 @@
-> Sources: the public model APIs and model pages of openrouter.ai, read 2026-11-04, 2026-11-19 and 2026-11-28 (the `/api/v1/images/models/.../endpoints` records) without a key.
+> Sources: the public model APIs and model pages of openrouter.ai, read 2026-11-04, 2026-11-19, 2026-11-28 (the `/api/v1/images/models/.../endpoints` records) and 2026-12-09 (`google/gemini-nano-banana-3`) without a key.
 
 # OpenRouter model records
 
 | Model | Request path | Price (model page) | Streaming |
 | - | - | - | - |
+| `google/gemini-nano-banana-3` | `/api/v1/images` | $1.50 per M input tokens, $7.50 per M text/thinking output tokens, $30.00 per M image output tokens ($0.0336 / 1K image) | `supports_streaming: false` |
 | `google/gemini-nano-banana-2.1` | `/api/v1/images` | $1.50 per M input tokens, $7.50 per M text/thinking output tokens, $30.00 per M image output tokens ($0.033 / 1K image) | `supports_streaming: false` |
 | `openai/gpt-image-2.6-sunburst` | `/api/v1/images` | $5.00 per M text input tokens, $8.00 per M image input tokens, $30.00 per M image output tokens | `supports_streaming: true` |
 | `openai/gpt-image-2.6-flare` | `/api/v1/images` | $5.00 per M text input tokens, $8.00 per M image input tokens, $30.00 per M image output tokens | `supports_streaming: true` |
@@ -240,6 +241,371 @@
         "service_tier": null,
         "quantization": "unknown",
         "max_completion_tokens": 58982,
+        "max_prompt_tokens": null,
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "temperature",
+          "top_p",
+          "seed",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": false,
+          "auto": true,
+          "required": false,
+          "function": false
+        },
+        "status": 0,
+        "uptime_last_30m": 100,
+        "uptime_last_5m": 100,
+        "uptime_last_1d": 100,
+        "supports_implicit_caching": false,
+        "native_tools": {
+          "openrouter:web_search": {
+            "type": "google_search"
+          }
+        },
+        "supports_voice_cloning": false,
+        "supports_multiple_audio_references": false,
+        "supports_image_reference": false,
+        "supports_diarization": false,
+        "latency_last_30m": null,
+        "throughput_last_30m": null
+      }
+    ]
+  }
+}
+```
+
+## `GET /api/v1/images/models/google/gemini-nano-banana-3/endpoints`
+
+```json
+{
+  "id": "google/gemini-nano-banana-3",
+  "endpoints": [
+    {
+      "provider_name": "Google Vertex",
+      "provider_slug": "google-vertex/global",
+      "provider_tag": "google-vertex/global",
+      "supported_parameters": {
+        "resolution": {
+          "type": "enum",
+          "values": [
+            "1K",
+            "2K",
+            "4K"
+          ]
+        },
+        "aspect_ratio": {
+          "type": "enum",
+          "values": [
+            "1:1",
+            "1:4",
+            "1:8",
+            "2:3",
+            "3:2",
+            "3:4",
+            "4:1",
+            "4:3",
+            "4:5",
+            "5:4",
+            "8:1",
+            "9:16",
+            "16:9",
+            "21:9"
+          ]
+        },
+        "n": {
+          "type": "range",
+          "min": 1,
+          "max": 1
+        },
+        "input_references": {
+          "type": "range",
+          "min": 0,
+          "max": 14
+        }
+      },
+      "input_image_role": "edit",
+      "allowed_passthrough_parameters": [],
+      "supports_streaming": false,
+      "pricing": [
+        {
+          "billable": "output_image",
+          "unit": "token",
+          "cost_usd": 3e-05
+        }
+      ],
+      "input_modalities": [
+        {
+          "type": "image",
+          "supported_inputs": {
+            "references": {
+              "type": "integer",
+              "min": 0,
+              "max": 14
+            }
+          }
+        },
+        {
+          "type": "text"
+        }
+      ],
+      "output_modalities": [
+        {
+          "type": "image",
+          "supported_parameters": {
+            "resolution": {
+              "type": "enum",
+              "values": [
+                "1K",
+                "2K",
+                "4K"
+              ]
+            },
+            "aspect_ratio": {
+              "type": "enum",
+              "values": [
+                "1:1",
+                "1:4",
+                "1:8",
+                "2:3",
+                "3:2",
+                "3:4",
+                "4:1",
+                "4:3",
+                "4:5",
+                "5:4",
+                "8:1",
+                "9:16",
+                "16:9",
+                "21:9"
+              ]
+            },
+            "n": {
+              "type": "integer",
+              "min": 1,
+              "max": 1
+            }
+          },
+          "streaming": false
+        }
+      ]
+    },
+    {
+      "provider_name": "Google AI Studio",
+      "provider_slug": "google-ai-studio",
+      "provider_tag": "google-ai-studio",
+      "supported_parameters": {
+        "resolution": {
+          "type": "enum",
+          "values": [
+            "1K",
+            "2K",
+            "4K"
+          ]
+        },
+        "aspect_ratio": {
+          "type": "enum",
+          "values": [
+            "1:1",
+            "1:4",
+            "1:8",
+            "2:3",
+            "3:2",
+            "3:4",
+            "4:1",
+            "4:3",
+            "4:5",
+            "5:4",
+            "8:1",
+            "9:16",
+            "16:9",
+            "21:9"
+          ]
+        },
+        "n": {
+          "type": "range",
+          "min": 1,
+          "max": 1
+        },
+        "input_references": {
+          "type": "range",
+          "min": 0,
+          "max": 14
+        }
+      },
+      "input_image_role": "edit",
+      "allowed_passthrough_parameters": [
+        "cachedContent"
+      ],
+      "supports_streaming": false,
+      "pricing": [
+        {
+          "billable": "output_image",
+          "unit": "token",
+          "cost_usd": 3e-05
+        }
+      ],
+      "input_modalities": [
+        {
+          "type": "image",
+          "supported_inputs": {
+            "references": {
+              "type": "integer",
+              "min": 0,
+              "max": 14
+            }
+          }
+        },
+        {
+          "type": "text"
+        }
+      ],
+      "output_modalities": [
+        {
+          "type": "image",
+          "supported_parameters": {
+            "resolution": {
+              "type": "enum",
+              "values": [
+                "1K",
+                "2K",
+                "4K"
+              ]
+            },
+            "aspect_ratio": {
+              "type": "enum",
+              "values": [
+                "1:1",
+                "1:4",
+                "1:8",
+                "2:3",
+                "3:2",
+                "3:4",
+                "4:1",
+                "4:3",
+                "4:5",
+                "5:4",
+                "8:1",
+                "9:16",
+                "16:9",
+                "21:9"
+              ]
+            },
+            "n": {
+              "type": "integer",
+              "min": 1,
+              "max": 1
+            }
+          },
+          "streaming": false
+        }
+      ]
+    }
+  ]
+}
+```
+
+## `GET /api/v1/models/google/gemini-nano-banana-3/endpoints`
+
+```json
+{
+  "data": {
+    "id": "google/gemini-nano-banana-3",
+    "name": "Google: Nano Banana 3",
+    "created": 1796749366,
+    "description": "Nano Banana 3 (Gemini Nano Banana 3) is Google's image generation and editing model, succeeding Nano Banana 2.1. It accepts text and image inputs and returns images with optional text....",
+    "architecture": {
+      "tokenizer": "Gemini",
+      "instruct_type": null,
+      "modality": "text+image->text+image",
+      "input_modalities": [
+        "image",
+        "text"
+      ],
+      "output_modalities": [
+        "image",
+        "text"
+      ]
+    },
+    "endpoints": [
+      {
+        "name": "Google | google/gemini-nano-banana-3-20261208",
+        "model_id": "google/gemini-nano-banana-3",
+        "model_name": "Google: Nano Banana 3",
+        "context_length": 131072,
+        "pricing": {
+          "prompt": "0.0000015",
+          "completion": "0.0000075",
+          "image_output": "0.00003",
+          "web_search": "0.014",
+          "discount": 0
+        },
+        "provider_name": "Google",
+        "tag": "google-vertex/global",
+        "service_tier": null,
+        "quantization": "unknown",
+        "max_completion_tokens": 65536,
+        "max_prompt_tokens": null,
+        "supported_parameters": [
+          "reasoning",
+          "include_reasoning",
+          "max_tokens",
+          "top_p",
+          "seed",
+          "response_format",
+          "structured_outputs",
+          "tools",
+          "tool_choice",
+          "reasoning_effort"
+        ],
+        "supports_tool_choice": {
+          "none": true,
+          "auto": true,
+          "required": true,
+          "function": true
+        },
+        "status": 0,
+        "uptime_last_30m": 100,
+        "uptime_last_5m": 100,
+        "uptime_last_1d": 100,
+        "supports_implicit_caching": false,
+        "native_tools": {
+          "openrouter:web_search": {
+            "type": "google_search"
+          }
+        },
+        "supports_voice_cloning": false,
+        "supports_multiple_audio_references": false,
+        "supports_image_reference": false,
+        "supports_diarization": false,
+        "latency_last_30m": null,
+        "throughput_last_30m": null
+      },
+      {
+        "name": "Google AI Studio | google/gemini-nano-banana-3-20261208",
+        "model_id": "google/gemini-nano-banana-3",
+        "model_name": "Google: Nano Banana 3",
+        "context_length": 131072,
+        "pricing": {
+          "prompt": "0.0000015",
+          "completion": "0.0000075",
+          "image_output": "0.00003",
+          "web_search": "0.014",
+          "discount": 0
+        },
+        "provider_name": "Google AI Studio",
+        "tag": "google-ai-studio",
+        "service_tier": null,
+        "quantization": "unknown",
+        "max_completion_tokens": 65536,
         "max_prompt_tokens": null,
         "supported_parameters": [
           "reasoning",

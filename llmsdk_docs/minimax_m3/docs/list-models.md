@@ -64,17 +64,17 @@ paths:
                   value:
                     object: list
                     data:
+                      - id: MiniMax-M4
+                        object: model
+                        created: 1795848530
+                        owned_by: minimax
+                      - id: MiniMax-M3.1-Flash
+                        object: model
+                        created: 1789556118
+                        owned_by: minimax
                       - id: MiniMax-M3
                         object: model
                         created: 1780272000
-                        owned_by: minimax
-                      - id: MiniMax-M2.7
-                        object: model
-                        created: 1773799200
-                        owned_by: minimax
-                      - id: MiniMax-M2.5
-                        object: model
-                        created: 1770948000
                         owned_by: minimax
 components:
   securitySchemes:
