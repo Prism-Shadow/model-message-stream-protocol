@@ -1,29 +1,47 @@
 ---
-description: The four token counts of a response, and how they add up.
+description: The four usage buckets of a response, each counted by modality, and how they add up.
 ---
 
-The `stop` event, the last event of every stream, carries the token counts of the request in `usage_metadata`.
+The `stop` event, the last event of every stream, carries the billed counts of the request in `usage_metadata`: four buckets, each counted by modality.
 
 ```json
-{"cached_tokens": 120, "prompt_tokens": 412, "thoughts_tokens": 31, "response_tokens": 27}
+{
+  "cached_tokens":   {"text": 120, "image": 0,   "video": 0, "audio": 0, "tool": 0},
+  "prompt_tokens":   {"text": 412, "image": 258, "video": 0, "audio": 0, "tool": 0},
+  "thoughts_tokens": {"text": 31,  "image": 0,   "video": 0, "audio": 0, "tool": 0},
+  "response_tokens": {"text": 27,  "image": 0,   "video": 0, "audio": 0, "tool": 1}
+}
 ```
 
-| Field | Counts |
+| Bucket | Counts |
 | --- | --- |
-| `cached_tokens` | Input tokens read from the provider's cache |
-| `prompt_tokens` | Input tokens that were not cached |
-| `thoughts_tokens` | Output tokens spent on thinking |
-| `response_tokens` | Output tokens of the answer |
+| `cached_tokens` | Input read from the provider's cache |
+| `prompt_tokens` | Input that was not cached |
+| `thoughts_tokens` | Output spent on thinking |
+| `response_tokens` | Output of the answer, and the tool calls the provider bills |
+
+Each bucket is a `ModalityCounts` whose five keys are always present:
+
+| Key | Counts |
+| --- | --- |
+| `text` | Text tokens, documents included, and the whole count when the provider reports no breakdown |
+| `image`, `video`, `audio` | Tokens of that medium, as the provider's breakdown reports them |
+| `tool` | Calls the provider bills one by one: server-side tool calls (Anthropic web search, Gemini grounding queries) and per-request endpoints (`deepseek-search`, `deepseek-fetch`). Only `response_tokens` holds them. |
+
+Where the provider breaks a count down by modality, each medium goes in its own key and the rest of the count in `text`. Thinking is counted in `thoughts_tokens.text`.
 
 ## Totals
 
+`sum_modality_counts` (`sumModalityCounts` in TypeScript) gives the tokens of a bucket: `text + image + video + audio`, without `tool`, and `0` for a null bucket.
+
 ```text
-input_tokens  = cached_tokens + prompt_tokens
-output_tokens = thoughts_tokens + response_tokens
+input_tokens  = sum(cached_tokens) + sum(prompt_tokens)
+output_tokens = sum(thoughts_tokens) + sum(response_tokens)
 total_tokens  = input_tokens + output_tokens
+tool_calls    = response_tokens.tool
 ```
 
-A count the provider does not report is null. Treat it as zero.
+A bucket the provider does not report is null. `add_modality_counts` (`addModalityCounts`) adds two buckets key by key, treating null as zeros, to sum the usage of several turns.
 
 ## Where to read it
 
@@ -35,28 +53,38 @@ A response that raised `EmptyResponseError` still spent tokens. The error carrie
 
 ## Multimodal and non-token billing
 
-Non-chat endpoints — image generation, video generation, speech synthesis, speech recognition, embeddings, and web search/fetch — report their billed units in the same four fields of `usage_metadata`, and `list_supported_models` (`listSupportedModels` in TypeScript) prices each of the four, on every entry, per million of those units. The cost of a turn is:
+Non-chat endpoints — image generation, video generation, speech synthesis, speech recognition, embeddings, and web search/fetch — report their billed units in the same buckets of `usage_metadata`, and `list_supported_models` (`listSupportedModels` in TypeScript) prices them on every entry. `pricing` holds three sets, `prompt_tokens`, `response_tokens`, and the optional `cached_tokens`, each a `ModalityPrices`: `text`, `image`, `video`, and `audio` per million tokens, and `tool` per call. Thinking has no price of its own and is billed with `response_tokens`.
+
+`price_of(pricing, set, modality)` (`priceOf` in TypeScript) looks a price up:
 
 ```text
-cost = (
-  cached_tokens     * pricing.cached_tokens
-  + prompt_tokens   * pricing.prompt_tokens
-  + thoughts_tokens * pricing.thoughts_tokens
-  + response_tokens * pricing.response_tokens
-) / 1_000_000
+P(set, m)       = pricing[set][m] ?? pricing[set].text           # m: text, image, video, audio
+P(cached, m)    = cached[m] ?? cached.text ?? P(prompt_tokens, m)
+P(set, tool)    = pricing[set].tool                              # never falls back
 ```
 
-A null count reads as zero. Where the platform publishes no cache-hit price, `pricing.cached_tokens` is the input price, and where the vendor lists no rate of its own for thinking, `pricing.thoughts_tokens` is the output price.
+`compute_cost(usage, pricing)` (`computeCost`) gives the cost of a turn:
+
+```text
+cost = sum over m in (text, image, video, audio) of (
+         cached_tokens[m]                         * P(cached, m)
+       + prompt_tokens[m]                         * P(prompt_tokens, m)
+       + (thoughts_tokens[m] + response_tokens[m]) * P(response_tokens, m)
+       ) / 1_000_000
+     + response_tokens.tool * P(response_tokens, tool)
+```
+
+A null bucket, and a price the entry does not hold, count as zero.
 
 | Modality and client | `usage_metadata` | `pricing` in `list_supported_models` |
 | --- | --- | --- |
-| Text, vision, and reasoning (`openai-official`, `anthropic-official`, `google-official`, `deepseek-official`, `moonshot-official`, `zai-official`, `minimax-official`, `openai-responses`, `openai-chat`, `ant-messages`, `google-genai`) | `cached_tokens`, `prompt_tokens`, `thoughts_tokens`, and `response_tokens` report the provider's token counts. | `pricing.thoughts_tokens` and `pricing.response_tokens` both hold the output token rate. |
-| Image generation (`google-official`, `google-genai`, `openai-image`, and `openai-official` for `gpt-image-*`) | `prompt_tokens` reports the input tokens. When the upstream splits the output tokens by modality and some are image tokens, `response_tokens` counts the image tokens alone and `thoughts_tokens` the thinking and the text; otherwise `response_tokens` counts the output. A model billed per image (`openai-image` on TokenDance, and OpenRouter's `bytedance-seed/seedream-*`) counts `1,000` `response_tokens` per generated image, and `0` `prompt_tokens` where the endpoint bills no input. | `pricing.response_tokens` is the image-output rate ($30/1M on `gemini-nano-banana-2.1`), and `pricing.thoughts_tokens` the vendor's text-output rate ($7.50/1M there). On a per-image model, `pricing.response_tokens` is the price of one image × 1,000 (¥0.22 → ¥220/1M on TokenDance's `seedream-5.0-lite`). |
-| Video generation (`gemini-omni-1.2-flash` on `google-official`) | `prompt_tokens` reports the input, `thoughts_tokens` the thinking and any text, and `response_tokens` the video output tokens (5,792 per second at the default 720p). | `pricing.thoughts_tokens` is the text-output rate ($9/1M), `pricing.response_tokens` the video-output rate ($12/1M). |
-| Speech synthesis (`openai-speech`) | `/audio/speech` streams raw audio bytes without a usage header: MMSP records the UTF-8 byte length of the input text in `prompt_tokens`. `response_tokens` is `0`, except on Gemini TTS models (`google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts`), where it is `ceil(audio seconds * 25)`, Google's 25 audio tokens per second. | `pricing.prompt_tokens` is the price per million UTF-8 bytes (e.g. `fish-audio/drama-3`), and on Gemini TTS the text-input token rate, with the audio-output token rate in `pricing.response_tokens` ($18/1M on `google/gemini-3.8-flash-tts`). |
-| Speech synthesis (`deepseek-speech`, and `deepseek-official` for `deepseek-tts`) | DeepSeek bills per character, counting each Han ideograph (CJK Unified and Compatibility Ideographs, Extensions A–J) as 2 characters and every other character as 1: MMSP records the billed character count in `prompt_tokens` and `0` in `response_tokens`. | `pricing.prompt_tokens` is the price per million billed characters (¥300/1M = ¥3 per 10,000 characters). |
-| Speech synthesis (Gemini TTS on `google-official` and `google-genai`) | `prompt_tokens` and `response_tokens` report the text input and audio output tokens returned by Interactions or generateContent. | `pricing.prompt_tokens` is the text-input rate, `pricing.response_tokens` the audio-output rate ($18/1M on `gemini-3.8-flash-tts`). |
-| Speech recognition (`openai-transcription`, `deepseek-transcription`, `openai-official` for `gpt-transcribe`, and `deepseek-official` for `deepseek-asr`) | Billed by audio duration in whole seconds, any fraction rounded up (`ceil(seconds)` on `openai-transcription`, `ceil(duration_ms / 1000)` on `deepseek-transcription`): MMSP records the billed seconds in `prompt_tokens` and `0` in `response_tokens`. | `pricing.prompt_tokens` is the price per million seconds (`per_second_rate * 1_000_000`, e.g. $75/1M = $0.0045/min on `gpt-transcribe`, $100/1M = $0.0001/s on `fish-audio/transcribe-1`, ¥216.67/1M = ¥0.78/hour on DeepSeek `deepseek-asr`, ¥110/1M = ¥0.00011/s on TokenDance `deepseek-asr`). |
-| Embeddings (`openai-embedding`, `google-official`, `google-genai`, and `openai-official` for `text-embedding-*`) | `prompt_tokens` reports the input token count (`response_tokens` is `0` or null). | `pricing.prompt_tokens` is the price per million input tokens; `pricing.thoughts_tokens` and `pricing.response_tokens` are `0`. |
-| Web search and page fetch (`jina-webtool`) | `prompt_tokens` reports the tokens Jina bills for the request (a flat 10,000 for a search, the page's tokens for a read); `response_tokens` is null. | `pricing.prompt_tokens` is Jina's price per million tokens ($0.05/1M). |
-| Web search and page fetch (`deepseek-webtool`, and `deepseek-official` for `deepseek-search` and `deepseek-fetch`) | Billed per request rather than per token: MMSP counts each request as `1,000` in `prompt_tokens` (`response_tokens` is null). | `pricing.prompt_tokens` (per million prompt tokens) equals the price of 1,000 requests (¥5/1M = ¥5 per 1,000 requests). |
+| Text, vision, and reasoning (`openai-official`, `anthropic-official`, `google-official`, `deepseek-official`, `moonshot-official`, `zai-official`, `minimax-official`, `openai-responses`, `openai-chat`, `ant-messages`, `google-genai`) | The provider's token counts, media in their own keys where it breaks them down, thinking in `thoughts_tokens.text`, and the server-side tool calls it bills in `response_tokens.tool`. | The input and output token rates on `text`; a vendor's own rate for a medium on its key (audio input $0.50/1M on `gemini-3.1-flash-lite`), and a per-call tool price on `response_tokens.tool`. |
+| Image generation (`google-official`, `google-genai`, `openai-image`, and `openai-official` for `gpt-image-*`) | `prompt_tokens` reports the input. The image tokens of the output go to `response_tokens.image`, its text to `response_tokens.text`, and thinking to `thoughts_tokens.text`. A model billed per image (`openai-image` on TokenDance, and OpenRouter's `bytedance-seed/seedream-*`) counts `1,000` `response_tokens.image` per generated image. | `response_tokens` `{"text": 7.5, "image": 30}` on `gemini-nano-banana-2.1`. On a per-image model, `response_tokens.image` is the price of one image × 1,000 (¥0.22 → ¥220/1M on TokenDance's `seedream-5.0-lite`). |
+| Video generation (`gemini-omni-1.2-flash` on `google-official`) | `prompt_tokens` reports the input, `thoughts_tokens.text` the thinking, and `response_tokens.video` the video output tokens (5,792 per second at the default 720p). | `response_tokens` `{"text": 9, "video": 12}`. |
+| Speech synthesis (`openai-speech`) | `/audio/speech` streams raw audio bytes without a usage header: MMSP records the UTF-8 byte length of the input text in `prompt_tokens.text`. `response_tokens.audio` is `0`, except on Gemini TTS models (`google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts`), where it is `ceil(audio seconds * 25)`, Google's 25 audio tokens per second. | `prompt_tokens.text` is the price per million UTF-8 bytes (e.g. `fish-audio/drama-3`), and on Gemini TTS the text-input token rate, with the audio-output rate on `response_tokens.audio` ($18/1M on `google/gemini-3.8-flash-tts`). |
+| Speech synthesis (`deepseek-speech`, and `deepseek-official` for `deepseek-tts`) | DeepSeek bills per character, counting each Han ideograph (CJK Unified and Compatibility Ideographs, Extensions A–J) as 2 characters and every other character as 1: MMSP records the billed character count in `prompt_tokens.text`. | `prompt_tokens.text` is the price per million billed characters (¥300/1M = ¥3 per 10,000 characters). |
+| Speech synthesis (Gemini TTS on `google-official` and `google-genai`) | `prompt_tokens.text` and `response_tokens.audio` report the text input and audio output tokens returned by Interactions or generateContent. | `prompt_tokens.text` is the text-input rate, `response_tokens.audio` the audio-output rate ($18/1M on `gemini-3.8-flash-tts`). |
+| Speech recognition (`openai-transcription`, `deepseek-transcription`, `openai-official` for `gpt-transcribe`, and `deepseek-official` for `deepseek-asr`) | Billed by audio duration in whole seconds, any fraction rounded up (`ceil(seconds)` on `openai-transcription`, `ceil(duration_ms / 1000)` on `deepseek-transcription`): MMSP records the billed seconds in `prompt_tokens.audio`. | `prompt_tokens.audio` is the price per million seconds (`per_second_rate * 1_000_000`, e.g. $75/1M = $0.0045/min on `gpt-transcribe`, $100/1M = $0.0001/s on `fish-audio/transcribe-1`, ¥216.67/1M = ¥0.78/hour on DeepSeek `deepseek-asr`, ¥110/1M = ¥0.00011/s on TokenDance `deepseek-asr`). |
+| Embeddings (`openai-embedding`, `google-official`, `google-genai`, and `openai-official` for `text-embedding-*`) | `prompt_tokens.text` reports the input token count (`response_tokens` is null or zero). | `prompt_tokens.text` is the price per million input tokens; `response_tokens` is `{"text": 0}`. |
+| Web search and page fetch (`jina-webtool`) | `prompt_tokens.text` reports the tokens Jina bills for the request (a flat 10,000 for a search, the page's tokens for a read); `response_tokens` is null. | `prompt_tokens.text` is Jina's price per million tokens ($0.05/1M). |
+| Web search and page fetch (`deepseek-webtool`, and `deepseek-official` for `deepseek-search` and `deepseek-fetch`) | Billed per request rather than per token: MMSP counts each billed request as one `response_tokens.tool`. | `response_tokens.tool` is the price of one request (¥0.005 = ¥5 per 1,000 requests). |
