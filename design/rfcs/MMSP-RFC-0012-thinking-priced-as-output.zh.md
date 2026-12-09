@@ -57,7 +57,7 @@ export interface UsageMetadata {
 - **每个分桶同一形状**：`UsageMetadata`（`src_py/mmsp/types.py`、`src_ts/src/types.ts`）必须包含上述四个分桶，每个分桶为一个 `ModalityCounts` 或 `None` / `null`，Python（`ModalityCounts` 为 `TypedDict`）与 TypeScript 字段名相同。
 - **五个键始终存在**：`ModalityCounts` 必须以整数带齐五个键，未计入该模态时为 `0`。
 - **只在未报告且不计费时为空**：分桶只有在端点对其毫无报告、且它不承载任何计费数量（§6）时，才可以为 `None` / `null`。
-- **只有总数时计入 `text`**：上游对某个分桶只报告总数时，客户端必须把整个总数计入 `text`。
+- **只有总数时计入 `text`**：上游对某个分桶只报告总数时，客户端必须把整个总数计入 `text`；唯一的例外由客户端而非模型 id 决定：图像生成端点（`openai-image` 客户端及其插件）只输出图像，其未按模态拆分的输出总数必须计入 `response_tokens.image`。该端点的输入总数仍计入 `text`。
 - **有明细时余数计入 `text`**：模态明细拆分了某个分桶时，客户端必须把列出的每种媒体模态计入其键，把余数（总数减去列出的媒体）计入 `text`。余数不为负：报告的总数小于其应含的媒体时（如 Interactions 的 `total_output_tokens` 不含与思考摘要一同流出的图像），必须把总数单独计为 `text`，与列出的媒体并存。
 - **读取响应**：拆分必须依据上游为该响应报告的模态明细，不得依据模型 id。
 - **`thoughts_tokens` 只含思考**：`thoughts_tokens` 必须只含思考 token。回答的文本必须计入 `response_tokens.text`，其图像、视频或音频 token 计入 `response_tokens.image`、`.video` 或 `.audio`。
@@ -160,7 +160,7 @@ cost = Σ over m in text, image, video, audio of
 
 - **按张计数不是 token**：按张计费的响应无论尺寸都记 1,000，由它算出的 token 吞吐（状态探测的每秒 token 数）衡量的是图像张数，而非网关的 token。一个单张价格也代表了所有尺寸档位：`bytedance-seed/seedream-5-5` 存其 $0.02 的输出单价，而非更高的 $0.035 档。
 - **语音是估算的**：`openai-speech` 上 Gemini TTS 的计数由音频时长算出，而非读自账单；其输入按 UTF-8 字节计数、按 token 计价，算出的输入费用高于账单。
-- **只有总数时全算文本**：上游报告某个分桶却不给模态明细时，其中的媒体 token 按 `text` 计数与计价；在为该模态另行定价的行上，算出的费用与账单不符。
+- **只有总数时全算文本**：上游报告某个分桶却不给模态明细时，其中的媒体 token 按 `text` 计数与计价；在为该模态另行定价的行上，算出的费用与账单不符。OpenRouter 把 GPT Image（`openai/gpt-image-2.6-sunburst`）的提示作为一个总数报告，其参考图因而按 $5 的文本单价而非 $8 计价，发送参考图时算出的费用低于账单。
 - **一项数量未计入**：`google-official` 上的 `gemini-embedding-2` 不报告 `prompt_tokens`，算出的费用因而为 0：端点报告 `usageMetadata.promptTokenCount`，而 Google 的 SDK 从 3.1.0 起才传出它，Vertex AI 上的 `google-genai` 会计入。
 - **一个数字要多调用一次**：想把分桶读成一个数字的使用方都要调用 `sumModalityCounts`，它不含 `tool`，因此 token 总数从不包含调用次数。
 - **跨版本形状不一**：0.6.0 的 `mmsp` 客户端读取 0.5 的 MMSP 服务端（或反之）时，收到的是另一种形状的用量，MMSP 不做转换。
