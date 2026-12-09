@@ -60,7 +60,7 @@ description: UniConfig, the options of a request, and what each client sends for
 
 A value a client cannot send raises `UnsupportedParameterError` before the request goes out, naming the client and the parameter. A key a client has no use for is ignored. The tables below give both, per client.
 
-`thinking_level` never raises. Where a model cannot turn thinking off, `"none"` asks for the least of it: the lowest effort on Claude Opus 5.5, Haiku 5.5, Fable 5 and Fable 5.1, GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra and GPT-6.2 Sol, MiniMax-M3.1-Flash and GLM-5.3; no up-front thinking on Claude Sonnet 5.5; `minimal` or `low` on Gemini, whichever the model takes. GPT-6 Luna, GPT-6.1 Terra, Kimi K3 and Kimi K3.1 Pro take `"none"` as it is.
+`thinking_level` never raises. Where a model cannot turn thinking off, `"none"` asks for the least of it: the lowest effort on Claude Opus 5.5, Haiku 5.5, Fable 5 and Fable 5.1, GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra and GPT-6.2 Sol, MiniMax-M4, MiniMax-M3.1-Flash, GLM-5.4 and GLM-5.3; no up-front thinking on Claude Sonnet 5.5; `minimal` or `low` on Gemini, whichever the model takes. GPT-6 Luna, GPT-6.1 Terra, Kimi K3 and Kimi K3.1 Pro take `"none"` as it is.
 
 ## What each client sends
 
@@ -122,7 +122,7 @@ A cell is the value sent: the `type` on the Anthropic clients, the function call
 | `google-genai` | `AUTO` | `NONE` | `ANY` | `ANY` with `allowed_function_names` |
 | `moonshot-official` | `auto` | `none` | `required` on Kimi K3 and K3.1 Pro; raises on Kimi K2 | raises |
 | `deepseek-official` | `auto` | `none` | raises | raises |
-| `minimax-official` | `auto` | `none`; raises on MiniMax-M3.1-Flash | raises | raises |
+| `minimax-official` | `auto` | `none`; raises on MiniMax-M4 and MiniMax-M3.1-Flash | raises | raises |
 | `zai-official` | `auto` | raises | raises | raises |
 
 Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 cannot be forced to call a tool, so `"required"` and a list raise on them. The Google clients send `tool_choice` only with `tools`, and speech models ignore it; Gemini Omni raises on any value. `openai-embedding`, the web tool clients, the media clients and Gemini embedding models ignore it.
@@ -144,11 +144,11 @@ Each client sends the level as its protocol's effort: `output_config.effort` wit
 | `openai-chat`: other models | not sent | not sent | not sent | not sent | not sent | not sent |
 | `deepseek-official` | `none` | `low` | `high` | `high` | `high` | `max` |
 | `minimax-official`: MiniMax-M3 | `none` | `low` | `medium` | `high` | `high` | `high` |
-| `minimax-official`: MiniMax-M3.1-Flash and other MiniMax models | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `minimax-official`: MiniMax-M4, MiniMax-M3.1-Flash and other MiniMax models | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `moonshot-official`: Kimi K2 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `moonshot-official`: Kimi K3, Kimi K3.1 Pro, and other Kimi models | `none` | `low` | `high` | `high` | `max` | `max` |
 | `zai-official`: GLM-4 models, GLM-5 (GLM-5-Turbo and GLM-5V-Turbo too), GLM-5.1, GLM-5.2 | `disabled` | `low` | `medium` | `high` | `xhigh` | `max` |
-| `zai-official`: GLM-5.3, GLM-5.3-Flash, and other GLM models | `low` | `low` | `high` | `high` | `max` | `max` |
+| `zai-official`: GLM-5.4, GLM-5.3, GLM-5.3-Flash, and other GLM models | `low` | `low` | `high` | `high` | `max` | `max` |
 | `google-official`, `google-genai`: Gemini Omni | `low` | `low` | `high` | `high` | `high` | `high` |
 | `google-official`: Gemini 4 Hydrogen, Gemini 4 Neon | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
 | `google-official`, `google-genai`: Nano Banana (`gemini-nano-banana-2.1`) | `minimal` | `medium` | `medium` | `high` | `high` | `high` |
@@ -214,7 +214,7 @@ An empty string sends nothing.
 | --- | --- |
 | `openai-official`, `openai-responses`, `openai-chat`, `openai-chat-vllm-adapter` | `service_tier: "priority"` |
 | `google-official` | `service_tier: "priority"`; raises on Gemini Omni |
-| `minimax-official` | `service_tier: "priority"` on MiniMax-M3; raises on MiniMax-M3.1-Flash |
+| `minimax-official` | `service_tier: "priority"` on MiniMax-M3; raises on MiniMax-M4 and MiniMax-M3.1-Flash |
 | `ant-messages` | `speed: "fast"` with the beta `fast-mode-2026-02-01` |
 | `anthropic-official` | the same; raises on Bedrock and on Claude 4.6, Sonnet 5.5, Haiku 5.5 and Fable 5.1 |
 | `google-genai`, `deepseek-official`, `moonshot-official`, `zai-official`, `openai-embedding`, `deepseek-webtool`, `jina-webtool`, the media clients | raises |

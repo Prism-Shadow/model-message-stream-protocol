@@ -36,7 +36,7 @@ from ..utils import is_debug_enabled, openai_client_options, prompt_cache_key, r
 
 
 class MiniMaxOfficialClient(LLMClient):
-    """MiniMax M-series (M3.1-Flash, M3) client using MiniMax's Responses API."""
+    """MiniMax M-series (M4, M3.1-Flash, M3) client using MiniMax's Responses API."""
 
     def __init__(
         self,
@@ -73,11 +73,11 @@ class MiniMaxOfficialClient(LLMClient):
                 ThinkingLevel.MAX: "high",
             }
         else:
-            # M3.1-Flash always reasons and tunes its depth from low to max; "none" is a 400
-            # (verified live 2026-10-19: "requires adaptive thinking; ... reasoning.effort=none is
-            # not allowed (2013)"), so NONE degrades to the lowest effort. A new generation inherits
-            # this, and M2.x take it too: they always reason and accept low, xhigh and max
-            # (MiniMax-M2.7 verified live 2026-11-19).
+            # M3.1-Flash and M4 always reason and tune their depth from low to max; "none" is a 400
+            # (verified live 2026-10-19 and 2026-12-09: "requires adaptive thinking; ...
+            # reasoning.effort=none is not allowed (2013)"), so NONE degrades to the lowest effort. A
+            # new generation inherits this, and M2.x take it too: they always reason and accept low,
+            # xhigh and max (MiniMax-M2.7 verified live 2026-11-19).
             mapping = {
                 ThinkingLevel.NONE: "low",
                 ThinkingLevel.LOW: "low",
@@ -90,8 +90,9 @@ class MiniMaxOfficialClient(LLMClient):
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str:
         """Validate MiniMax's supported automatic tool-selection modes."""
-        if tool_choice == "none" and "m3.1" in self._model.lower():
-            # M3.1-Flash echoes "none" back and calls the tools anyway (verified live 2026-10-19).
+        if tool_choice == "none" and any(version in self._model.lower() for version in ("m3.1", "minimax-m4")):
+            # M3.1-Flash and M4 echo "none" back and call the tools anyway (verified live 2026-10-19
+            # and 2026-12-09).
             raise UnsupportedParameterError(
                 self.__class__.__name__,
                 "tool_choice",
@@ -129,9 +130,9 @@ class MiniMaxOfficialClient(LLMClient):
         if config.get("tool_choice") is not None:
             minimax_config["tool_choice"] = self._convert_tool_choice(config["tool_choice"])
         if config.get("fast_mode"):
-            if "m3.1" in self._model.lower():
-                # M3.1-Flash ignores service_tier: a priority request runs at the standard tier and
-                # answers service_tier null (verified live 2026-10-19).
+            if any(version in self._model.lower() for version in ("m3.1", "minimax-m4")):
+                # M3.1-Flash and M4 ignore service_tier: a priority request runs at the standard tier
+                # and answers service_tier null (verified live 2026-10-19 and 2026-12-09).
                 raise UnsupportedParameterError(
                     self.__class__.__name__,
                     "fast_mode",

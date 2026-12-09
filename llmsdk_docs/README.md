@@ -25,17 +25,18 @@ To use a specific model, please refer to its dedicated README:
 - **[GLM-5.1](./glm5_1/README.md)** - Z.AI's GLM-5.1 API documentation and examples
 - **[GLM-5.2](./glm5_2/README.md)** - Z.AI's GLM-5.2 API documentation (reasoning_effort, thinking modes, tool streaming)
 - **[GLM-5.3](./glm5_3/README.md)** - Z.AI's GLM-5.3 API documentation (forced thinking, reasoning_effort restricted to low/high/max)
+- **[GLM-5.4](./glm5_4/README.md)** - Z.AI's GLM-5.4 API documentation (GLM-5.3's thinking contract, image and video input)
 - **[GPT-5.5](./gpt5_5/README.md)** - OpenAI's GPT-5.5 API documentation and examples
 - **[GPT-5.6](./gpt5_6/README.md)** - OpenAI's GPT-5.6 generation (sol/terra/luna): reasoning modes, fast mode, and Responses migration
 - **[GPT-6](./gpt6/README.md)** - OpenAI's GPT-6 generation (gpt-6.2-astra, gpt-6.2-sol, gpt-6-astra, gpt-6.1-sol, gpt-6.1-terra, gpt-6-luna): Responses API, Terra and Luna support `none`, cache-write billing
 - **[Jina web tools](./jina_webtool/README.md)** - Jina's Reader (r.jina.ai) and Search (s.jina.ai) APIs (`jina-fetch`, `jina-search`; `jina-webtool` client), billed in tokens
 - **[Kimi K3](./kimi_k3/README.md)** - Moonshot's Kimi K3 API documentation (reasoning_effort, tool calling, vision, caching)
 - **[Kimi K3.1 Pro](./kimi_k3_1/README.md)** - Moonshot's Kimi K3.1 Pro (`kimi-k3.1-pro`, `kimi-k3.1-pro-highspeed`): K3's request contract, new prices, `prompt_cache_options` TTLs and cache-write usage
-- **[MiniMax M-series](./minimax_m3/README.md)** - Responses API-compatible documentation for MiniMax M3.1-Flash (always-on thinking, `effort` low to max, no priority tier) and M3, plus Subscription Key integration
+- **[MiniMax M-series](./minimax_m3/README.md)** - Responses API-compatible documentation for MiniMax M4 and M3.1-Flash (always-on thinking, `effort` low to max, no priority tier) and M3, plus Subscription Key integration
 - **[openai-chat-vllm-adapter model artifacts](./openai_chat_vllm_adapter/README.md)** - Upstream chat templates for the Qwen models served through vLLM, and the encoding module that stands in for one on DeepSeek V4; the source behind the adapter's per-model thinking switch
 - **[OpenAI Images API](./openai_images/README.md)** - OpenAI's `POST /v1/images/generations` for the GPT Image 2.6 and 2.5 models (`gpt-image-2.6-sunburst`, `gpt-image-2.6-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2.5-flare`) and `POST /v1/audio/transcriptions` for `gpt-transcribe`: sizes, streaming events, usage, errors; plus TokenDance's OpenAI-format gateway for `seedream-5.0-lite`
 - **[OpenAI Responses protocol](./openai_responses/README.md)** - The OpenAI Responses-compatible protocol across OpenAI, OpenRouter, DeepSeek, Z.AI, and MiniMax (generic `openai_responses` client)
-- **[OpenRouter media APIs](./openrouter_media/README.md)** - OpenRouter's image generation (`/api/v1/images`, also answered at `/images/generations`, and Chat Completions `modalities`), text-to-speech (`/api/v1/audio/speech`) and speech-to-text (`/api/v1/audio/transcriptions`), with `google/gemini-nano-banana-2.1`, `openai/gpt-image-2.6-sunburst`, `openai/gpt-image-2.6-flare`, `openai/gpt-image-2.5-sunburst`, `openai/gpt-image-2.5-flare`, `bytedance-seed/seedream-5-0-flash`, `google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts`, `fish-audio/drama-3`, `openai/gpt-transcribe` and `fish-audio/transcribe-1`
+- **[OpenRouter media APIs](./openrouter_media/README.md)** - OpenRouter's image generation (`/api/v1/images`, also answered at `/images/generations`, and Chat Completions `modalities`), text-to-speech (`/api/v1/audio/speech`) and speech-to-text (`/api/v1/audio/transcriptions`), with `google/gemini-nano-banana-3`, `google/gemini-nano-banana-2.1`, `openai/gpt-image-2.6-sunburst`, `openai/gpt-image-2.6-flare`, `openai/gpt-image-2.5-sunburst`, `openai/gpt-image-2.5-flare`, `bytedance-seed/seedream-5-0-flash`, `google/gemini-3.8-flash-tts`, `google/gemini-3.8-flash-lite-tts`, `fish-audio/drama-3`, `openai/gpt-transcribe` and `fish-audio/transcribe-1`
 
 Each model directory contains:
 - `docs/` - Detailed documentation for the model's features and capabilities

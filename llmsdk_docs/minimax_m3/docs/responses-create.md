@@ -6,47 +6,6 @@
 
 > Call MiniMax models via the OpenAI Responses API compatible main endpoint. Generates model replies, supports streaming and non-streaming.
 
-export const ResponsesReturnValues = ({label}) => {
-  const marker = useRef(null);
-  useEffect(() => {
-    const root = marker.current?.closest("#content-container");
-    if (!root) return;
-    const fixedFields = new Set(["response-object", "response-parallel-tool-calls", "response-store", "response-truncation"]);
-    const hiddenRows = new Map();
-    const updateLabels = () => {
-      root.querySelectorAll('[id^="response-"]').forEach(heading => {
-        const field = heading.closest(".primitive-param-field");
-        field?.querySelectorAll(".whitespace-pre-wrap.prose-sm").forEach(row => {
-          if (fixedFields.has(heading.id) && row.querySelectorAll("code").length === 1) {
-            if (!hiddenRows.has(row)) hiddenRows.set(row, row.hidden);
-            row.hidden = true;
-          }
-          row.childNodes.forEach(node => {
-            if (node.nodeType === Node.TEXT_NODE && (/^(可用选项|Available options)$/).test(node.textContent.trim())) {
-              node.textContent = label;
-            }
-          });
-        });
-      });
-    };
-    updateLabels();
-    const observer = new MutationObserver(updateLabels);
-    observer.observe(root, {
-      childList: true,
-      subtree: true,
-      characterData: true
-    });
-    return () => {
-      observer.disconnect();
-      hiddenRows.forEach((hidden, row) => {
-        row.hidden = hidden;
-      });
-    };
-  }, [label]);
-  return <span ref={marker} hidden />;
-};
-
-<ResponsesReturnValues label="Possible return values" />
 
 
 ## OpenAPI
@@ -90,13 +49,13 @@ paths:
             examples:
               Deep Thinking:
                 value:
-                  model: MiniMax-M3.1-Flash
+                  model: MiniMax-M4
                   reasoning:
                     effort: max
                   input: Which is bigger, 9.11 or 9.9?
               Image Understanding:
                 value:
-                  model: MiniMax-M3.1-Flash
+                  model: MiniMax-M4
                   reasoning:
                     effort: max
                   input:
@@ -109,7 +68,7 @@ paths:
                             https://filecdn.minimax.chat/public/fe9d04da-f60e-444d-a2e0-18ae743add33.jpeg
               Video Understanding:
                 value:
-                  model: MiniMax-M3.1-Flash
+                  model: MiniMax-M4
                   reasoning:
                     effort: max
                   input:
@@ -122,7 +81,7 @@ paths:
                             https://filecdn.minimax.chat/public/ee8c1648-21f1-41b7-8397-65022d22ffe5.mp4
               Stream:
                 value:
-                  model: MiniMax-M3.1-Flash
+                  model: MiniMax-M4
                   reasoning:
                     effort: max
                   input:
@@ -136,7 +95,7 @@ paths:
                   stream: true
               Tool Use:
                 value:
-                  model: MiniMax-M3.1-Flash
+                  model: MiniMax-M4
                   reasoning:
                     effort: max
                   input: How's the weather in San Francisco?
@@ -166,7 +125,7 @@ paths:
                     id: 07229fa44f3853da55eef9fb8bd29297
                     object: response
                     created_at: 1792240804
-                    model: MiniMax-M3.1-Flash
+                    model: MiniMax-M4
                     status: completed
                     output:
                       - id: 07229fa44f3853da55eef9fb8bd29297_rs
@@ -226,7 +185,7 @@ paths:
                     id: 07229fa48d63ee86b664bb1c3a2257b7
                     object: response
                     created_at: 1792240804
-                    model: MiniMax-M3.1-Flash
+                    model: MiniMax-M4
                     status: completed
                     output:
                       - id: 07229fa48d63ee86b664bb1c3a2257b7_rs
@@ -296,7 +255,7 @@ paths:
                     id: 07229fa43cd3f5d6e41670135a648cab
                     object: response
                     created_at: 1792240804
-                    model: MiniMax-M3.1-Flash
+                    model: MiniMax-M4
                     status: completed
                     output:
                       - id: 07229fa43cd3f5d6e41670135a648cab_rs
@@ -396,7 +355,7 @@ paths:
                         id: 07229fa484712ce19b28c3e706b4f60c
                         object: response
                         created_at: 1792240804
-                        model: MiniMax-M3.1-Flash
+                        model: MiniMax-M4
                         status: in_progress
                         output: []
                         output_text: null
@@ -429,7 +388,7 @@ paths:
                         id: 07229fa484712ce19b28c3e706b4f60c
                         object: response
                         created_at: 1792240804
-                        model: MiniMax-M3.1-Flash
+                        model: MiniMax-M4
                         status: in_progress
                         output: []
                         output_text: null
@@ -623,7 +582,7 @@ paths:
                         id: 07229fa484712ce19b28c3e706b4f60c
                         object: response
                         created_at: 1792240804
-                        model: MiniMax-M3.1-Flash
+                        model: MiniMax-M4
                         status: completed
                         output:
                           - id: 07229fa484712ce19b28c3e706b4f60c_rs
@@ -695,7 +654,7 @@ paths:
                     id: 07229fa4f6440a49153da1b91f2204b1
                     object: response
                     created_at: 1792240804
-                    model: MiniMax-M3.1-Flash
+                    model: MiniMax-M4
                     status: completed
                     output:
                       - id: 07229fa4f6440a49153da1b91f2204b1_msg
@@ -771,7 +730,7 @@ paths:
                         id: 07229fa484712ce19b28c3e706b4f60c
                         object: response
                         created_at: 1792240804
-                        model: MiniMax-M3.1-Flash
+                        model: MiniMax-M4
                         status: in_progress
                         output: []
                         output_text: null
@@ -804,7 +763,7 @@ paths:
                         id: 07229fa484712ce19b28c3e706b4f60c
                         object: response
                         created_at: 1792240804
-                        model: MiniMax-M3.1-Flash
+                        model: MiniMax-M4
                         status: in_progress
                         output: []
                         output_text: null
@@ -998,7 +957,7 @@ paths:
                         id: 07229fa484712ce19b28c3e706b4f60c
                         object: response
                         created_at: 1792240804
-                        model: MiniMax-M3.1-Flash
+                        model: MiniMax-M4
                         status: completed
                         output:
                           - id: 07229fa484712ce19b28c3e706b4f60c_rs
@@ -1075,23 +1034,8 @@ components:
       properties:
         model:
           type: string
-          description: Model name to invoke, e.g. `MiniMax-M3.1-Flash`
-          example: MiniMax-M3.1-Flash
-        service_tier:
-          type: string
-          description: >-
-            Service tier for request admission. Supported values are `standard`
-            and `priority`. If omitted, the request uses the `standard` tier.
-            The `priority`
-            [price](https://platform.minimax.io/docs/pricing/overview#models/text)
-            is 1.5 times the `standard` price and ensures priority admission so
-            the request is processed ahead of other requests, leading to faster
-            responses and fewer failures. `MiniMax-M3.1-Flash` does not support
-            this field.
-          enum:
-            - standard
-            - priority
-          default: standard
+          description: Model name to invoke, e.g. `MiniMax-M4`
+          example: MiniMax-M4
         input:
           description: >-
             Conversation content. Supports either a simple text or a full
@@ -1115,17 +1059,15 @@ components:
         temperature:
           type: number
           format: float
-          description: Sampling temperature, range (0, 1]
+          description: Fixed at 1; any value passed has no effect.
           default: 1
-          minimum: 0
-          maximum: 1
         top_p:
           type: number
           format: float
-          description: Nucleus sampling, range (0, 1]
+          description: >-
+            Fixed at 0.95; any value passed has no effect. If passed, the value
+            must be within (0, 1].
           default: 0.95
-          minimum: 0
-          maximum: 1
         stream:
           type: boolean
           description: Set to `true` to enable SSE streaming response
@@ -1169,17 +1111,14 @@ components:
             Reasoning control. The default depends on the model, so no
             schema-level default is declared.
 
-            - `MiniMax-M3.1-Flash`: reasoning is always on, including when
-            `reasoning` is omitted. `effort` accepts `low`, `medium`, `high`,
-            `xhigh` or `max`, and does tune reasoning depth. When omitted, it
-            defaults to `max`. `effort: "none"` returns HTTP 400.
+            - `MiniMax-M4`, `MiniMax-M3.1-Flash`: reasoning is always on,
+            including when `reasoning` is omitted; `effort` accepts `low`,
+            `medium`, `high`, `xhigh`, or `max` (both default to `max` when
+            omitted), and `"none"` returns HTTP 400.
 
             - `MiniMax-M3`: reasoning is off unless `effort` is set to a
             non-`none` value, which turns reasoning on but does not tune its
             depth.
-
-            - M2.x models: reasoning cannot be disabled; `effort: "none"` is
-            accepted but ignored.
           properties:
             effort:
               type: string
@@ -1210,7 +1149,7 @@ components:
         model:
           type: string
           description: Actual model that processed the request
-          example: MiniMax-M3.1-Flash
+          example: MiniMax-M4
         status:
           type: string
           enum:
@@ -1284,8 +1223,8 @@ components:
           nullable: true
           description: >-
             The service tier actually applied to this request: `standard` or
-            `priority`. `MiniMax-M3.1-Flash` does not support this field, so the
-            response returns **`null`**.
+            `priority`. `MiniMax-M4` and `MiniMax-M3.1-Flash` do not support
+            this field, so the response returns **`null`**.
         safety_identifier:
           type: string
           nullable: true
@@ -1321,6 +1260,35 @@ components:
           description: >-
             Message content; string or multimodal parts array (only when `type`
             is `message`)
+
+
+            **Multimodal input limits**
+
+            - URL or Base64 input: video file ≤ 50 MB, image file ≤ 10 MB,
+            request body ≤ 128 MB.
+
+            - Files API upload: referenced as `mm_file://{file_id}`, with a
+            single video up to 512 MB.
+
+            - Up to 200 images and 20 videos across all `input` in one request,
+            including previous turns.
+
+            - Image and video width and height must be greater than 0, and the
+            aspect ratio must not exceed 200:1.
+
+            - Videos must contain a video stream (audio-only files are not
+            supported), with a duration greater than 0 and no longer than 30
+            minutes.
+
+            - The number of sampled frames is `round(duration × fps / 2) × 2`;
+            it must be at least 2 and no more than the video's actual total
+            frame count. It always fails when `duration × fps` is less than 1,
+            and usually fails when `fps` exceeds the video's own frame rate.
+
+            - Total video pixels `scaled frame width × scaled frame height ×
+            sampled frames / 2` must not exceed 301,056,000. Frames are scaled
+            by `detail` or `max_long_side_pixel`, with a longest-side limit of
+            504 for `low`, 672 for `default`, and 1288 for `high`.
           oneOf:
             - type: string
             - type: array
@@ -1549,15 +1517,17 @@ components:
                 url:
                   type: string
                   description: >-
-                    Video URL or Base64 encoding. Use the File API to upload
-                    large files
+                    Video URL, Base64 data URL, or Files API reference in the
+                    form `mm_file://{file_id}`. To obtain a `file_id`, first
+                    upload the video via the [Upload
+                    File](/api-reference/file-management-upload) API.
                 fps:
                   type: number
                   format: float
-                  default: 1
+                  default: 2
                   minimum: 0.2
                   maximum: 5
-                  description: Frame extraction rate
+                  description: Video frame sampling rate. Defaults to 2. Range [0.2, 5].
                 detail:
                   type: string
                   enum:

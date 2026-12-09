@@ -1,6 +1,6 @@
 {
   "name": "@prismshadow/mmsp",
-  "version": "0.5.12",
+  "version": "0.5.13",
   "description": "MMSP, the Model Message Stream Protocol: one message format and one streaming grammar for every model provider, in Python and TypeScript.",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -45,6 +45,12 @@
     "ts-jest": "^29.4.6",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3"
+  },
+  "overrides": {
+    "glob": "^14.0.2",
+    "test-exclude": {
+      "minimatch": "^11.0.1"
+    }
   },
   "directories": {
     "example": "examples",
