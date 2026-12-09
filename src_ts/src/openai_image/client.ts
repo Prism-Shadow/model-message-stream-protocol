@@ -272,7 +272,7 @@ export class OpenaiImageClient extends LLMClient {
    * the input its text; the output's `image_tokens` are the response's images, its
    * `reasoning_tokens` the thoughts, and the rest of the output the response's text. A split larger
    * than the total it is part of is not read: the total is text alone. A bucket the answer reports
-   * nothing for is null.
+   * nothing for is null (MMSP-RFC-0012 §3).
    */
   private _usage(answer: ImageAnswer): UsageMetadata {
     const usage = answer.usage ?? {};
@@ -399,7 +399,7 @@ export class OpenaiImageClient extends LLMClient {
       for (const plugin of this._plugins) plugin.onEvent(event);
       yield event;
 
-      // each bucket summed over the requests (MMSP-RFC-0012 §5)
+      // each bucket summed over the requests (MMSP-RFC-0012 §3)
       const counted = this._usage(answer);
       for (const key of Object.keys(counted) as (keyof UsageMetadata)[]) {
         if (counted[key] !== null) {

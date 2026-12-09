@@ -186,7 +186,7 @@ class OpenaiImageClient(LLMClient):
         the input its text; the output's `image_tokens` are the response's images, its
         `reasoning_tokens` the thoughts, and the rest of the output the response's text. A split
         larger than the total it is part of is not read: the total is text alone. A bucket the
-        answer reports nothing for is None.
+        answer reports nothing for is None (MMSP-RFC-0012 §3).
         """
         usage = answer.get("usage") or {}
         counted: UsageMetadata = {
@@ -292,7 +292,7 @@ class OpenaiImageClient(LLMClient):
                 plugin.on_event(event)
             yield event
 
-            # each bucket summed over the requests (MMSP-RFC-0012 §5)
+            # each bucket summed over the requests (MMSP-RFC-0012 §3)
             counted = self._usage(answer)
             for key, bucket in counted.items():
                 if bucket is not None:
