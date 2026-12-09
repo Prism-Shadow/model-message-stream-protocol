@@ -17,6 +17,7 @@ import * as os from "os";
 import * as path from "path";
 import { LLMClient } from "../src/baseClient";
 import { UnsupportedParameterError } from "../src/errors";
+import { normalizeLegacyHistoryUsage } from "../src/integration/legacyUsage";
 import { Tracer } from "../src/integration/tracer";
 import {
   emptyModalityCounts,
@@ -24,6 +25,7 @@ import {
   textCounts,
   UniEvent,
   UniMessage,
+  UsageMetadata,
 } from "../src/types";
 import {
   expect,
@@ -662,6 +664,78 @@ describe("Tracer", () => {
     expect(response.status).toBe(200);
     expect(response.text).toContain("Embedding: [0.1, 0.2, 0.3, 0.4, 0.5]");
     expect(response.text).not.toContain("0.6");
+  });
+
+  test("shows the usage of a trace saved by 0.5 with each count read as text tokens", async () => {
+    const tracer = new Tracer(tempCacheDir);
+    fs.mkdirSync(path.join(tempCacheDir, "v05"));
+    fs.writeFileSync(
+      path.join(tempCacheDir, "v05", "conversation.json"),
+      JSON.stringify({
+        history: [
+          {
+            role: "user",
+            content_items: [{ type: "text.done", text: "Hello" }],
+          },
+          {
+            role: "assistant",
+            content_items: [{ type: "text.done", text: "Hi there." }],
+            usage_metadata: {
+              cached_tokens: 100,
+              prompt_tokens: 12,
+              thoughts_tokens: null,
+              response_tokens: 8,
+            },
+            finish_reason: "stop",
+          },
+        ],
+        config: { model: "fake-model" },
+        timestamp: "2026-11-01T00:00:00Z",
+      }),
+    );
+
+    const supertest = await import("supertest");
+    const response = await supertest
+      .default(tracer.createWebApp())
+      .get("/v05/conversation.json");
+
+    expect(response.status).toBe(200);
+    expect(response.text).toContain("<span>Cached <b>100</b></span>");
+    expect(response.text).toContain("<span>Prompt <b>12</b></span>");
+    expect(response.text).toContain("<span>Response <b>8</b></span>");
+    expect(response.text).not.toContain("Thoughts <b>");
+    expect(response.text).toContain("<span>Total <b>120</b></span>");
+  });
+
+  test("reads each numeric usage count of a saved message as text tokens and leaves the rest", () => {
+    const counts = { ...textCounts(30), image: 1120 };
+    expect(
+      normalizeLegacyHistoryUsage([
+        { role: "user", content_items: [] },
+        {
+          role: "assistant",
+          content_items: [],
+          usage_metadata: {
+            cached_tokens: null,
+            prompt_tokens: 12,
+            thoughts_tokens: counts,
+            response_tokens: 8,
+          } as unknown as UsageMetadata,
+        },
+      ]),
+    ).toEqual([
+      { role: "user", content_items: [] },
+      {
+        role: "assistant",
+        content_items: [],
+        usage_metadata: {
+          cached_tokens: null,
+          prompt_tokens: textCounts(12),
+          thoughts_tokens: counts,
+          response_tokens: textCounts(8),
+        },
+      },
+    ]);
   });
 
   test("should show trace files saved before 0.5.0 with the current item types", async () => {
