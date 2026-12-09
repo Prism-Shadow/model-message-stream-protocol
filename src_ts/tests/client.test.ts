@@ -1590,7 +1590,7 @@ test("should list supported model entries", () => {
       gemini?.pricing?.prompt_tokens,
       gemini?.pricing?.response_tokens,
       gemini?.pricing?.cached_tokens,
-    ]).toEqual([{ text: 1.5 }, { text: 7.5 }, { text: 0.15 }]);
+    ]).toEqual([{ text: 1.5 }, { text: 7.5, tool: 0.014 }, { text: 0.15 }]);
   }
 
   const kimiCny = listSupportedModels("CNY").find(

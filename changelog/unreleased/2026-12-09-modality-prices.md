@@ -47,6 +47,8 @@ Rows priced by modality, per 1M (a call per call):
 | `deepseek-search`, `deepseek-fetch` | DeepSeek, TokenDance, Penguin Go | `deepseek-official`, `deepseek-webtool`, `mmsp` | text 0 | tool ¥0.005 | – |
 | `jina-search`, `jina-fetch` | Jina | `jina-webtool` | text $0.05 | tool 0 | – |
 | `perplexity/sonar-pro`, `perplexity/sonar-reasoning-pro`, `perplexity/sonar` | OpenRouter | `openai-responses` | text $3, $2, $1 | text $15, $8, $1, tool $0.005 | – |
+| every `anthropic-official` row (19) | Anthropic | `anthropic-official` | as listed | as listed, tool $0.01 (web search) | as listed |
+| Gemini 3+ text and image rows (14) | Gemini API | `google-official` | as listed | as listed, tool $0.014 (grounding query) | as listed |
 
 A per-image row stores the price of one image × 1,000, to go with the 1,000 `image` response tokens its client counts per image. The Gemini TTS rows store Google's price from 2027-01-01; through 2026-12-31 Google bills half. Embeddings store `response_tokens: {text: 0}`.
 

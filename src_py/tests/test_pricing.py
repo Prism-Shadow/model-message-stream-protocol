@@ -195,3 +195,10 @@ def test_a_web_tool_billed_by_the_request_prices_the_call():
     search = _pricing_of("deepseek-search", "https://api.deepseek.com", "CNY")
     assert search["response_tokens"]["tool"] == pytest.approx(0.005, abs=1e-8)
     assert compute_cost(_usage(response_tokens=_counts(tool=2)), search) == pytest.approx(0.01, abs=1e-8)
+
+
+def test_the_server_side_tool_calls_a_vendor_client_counts_are_priced_per_call():
+    claude = _pricing_of("claude-opus-5-5", "https://api.anthropic.com")
+    assert compute_cost(_usage(response_tokens=_counts(tool=2)), claude) == pytest.approx(0.02, abs=1e-8)
+    gemini = _pricing_of("gemini-4-neon", "https://generativelanguage.googleapis.com")
+    assert compute_cost(_usage(response_tokens=_counts(tool=3)), gemini) == pytest.approx(0.042, abs=1e-8)

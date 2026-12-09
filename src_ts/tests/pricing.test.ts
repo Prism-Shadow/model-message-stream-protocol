@@ -280,4 +280,16 @@ describe("the registry's prices", () => {
     );
     expect(cost).toBeCloseTo(0.01, 8);
   });
+
+  test("the server-side tool calls a vendor client counts are priced per call", () => {
+    const claude = pricingOf("claude-opus-5-5", "https://api.anthropic.com");
+    const searches = usage({ response_tokens: counts({ tool: 2 }) });
+    expect(computeCost(searches, claude as ModelPricing)).toBeCloseTo(0.02, 8);
+    const gemini = pricingOf(
+      "gemini-4-neon",
+      "https://generativelanguage.googleapis.com",
+    );
+    const queries = usage({ response_tokens: counts({ tool: 3 }) });
+    expect(computeCost(queries, gemini as ModelPricing)).toBeCloseTo(0.042, 8);
+  });
 });

@@ -258,14 +258,16 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
     # vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-4-neon
-        # (read 2026-11-19)
+        # (read 2026-11-19); on this and the other Gemini 3+ text and image rows, grounding with
+        # Google Search or Maps costs $14 per 1,000 queries past the 5,000 free a month (pricing for
+        # tools, read 2026-12-09), counted per query in response_tokens.tool
         "model": "gemini-4-neon",
         "base_url": _GOOGLE,
         "client": "google-official",
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(3.0, 15.0, cached=0.15),
+        "pricing": _usd(3.0, 15.0, cached=0.15, tool=0.014),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-16)
@@ -275,7 +277,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(1.5, 7.5, cached=0.075),
+        "pricing": _usd(1.5, 7.5, cached=0.075, tool=0.014),
     },
     {
         "model": "gemini-4-argon",
@@ -284,7 +286,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(4.0, 20.0, cached=0.2),
+        "pricing": _usd(4.0, 20.0, cached=0.2, tool=0.014),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-10); the introductory price runs through
@@ -295,7 +297,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(4.0, 20.0, cached=0.2),
+        "pricing": _usd(4.0, 20.0, cached=0.2, tool=0.014),
     },
     {
         "model": "gemini-3.8-flash",
@@ -307,7 +309,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         # Google runs a launch discount through 2026-12-31 on this row and on gemini-3.6-flash
         # below; the list price is stored regardless, because applying a running
         # promotion belongs to the consumer, not to the registry.
-        "pricing": _usd(1.5, 7.5, cached=0.15),
+        "pricing": _usd(1.5, 7.5, cached=0.15, tool=0.014),
     },
     {
         "model": "gemini-3.6-flash",
@@ -316,7 +318,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(1.5, 7.5, cached=0.15),
+        "pricing": _usd(1.5, 7.5, cached=0.15, tool=0.014),
     },
     {
         "model": "gemini-3.5-flash-lite",
@@ -325,7 +327,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.3, 2.5, cached=0.03),
+        "pricing": _usd(0.3, 2.5, cached=0.03, tool=0.014),
     },
     {
         # ai.google.dev/gemini-api/docs/pricing (read 2026-10-24), the tier for prompts up to 200K
@@ -336,7 +338,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(2.0, 12.0, cached=0.2),
+        "pricing": _usd(2.0, 12.0, cached=0.2, tool=0.014),
     },
     {
         # ai.google.dev/gemini-api/docs/pricing (read 2026-10-24); audio input costs $0.50 and its
@@ -347,7 +349,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.25, 1.5, cached=0.025, audio={"prompt": 0.5, "cached": 0.05}),
+        "pricing": _usd(0.25, 1.5, cached=0.025, audio={"prompt": 0.5, "cached": 0.05}, tool=0.014),
     },
     {
         # ai.google.dev/gemini-api/docs/pricing (read 2026-10-24); audio input costs $1 and its cache
@@ -358,7 +360,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.5, 3.0, cached=0.05, audio={"prompt": 1.0, "cached": 0.1}),
+        "pricing": _usd(0.5, 3.0, cached=0.05, audio={"prompt": 1.0, "cached": 0.1}, tool=0.014),
     },
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-3
@@ -369,7 +371,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video"],
         "output_modalities": ["Image"],
         "context_window": 131072,
-        "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
+        "pricing": _usd(1.5, 7.5, image={"response": 30.0}, tool=0.014),
     },
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-2.1
@@ -380,7 +382,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image", "Video"],
         "output_modalities": ["Image"],
         "context_window": 131072,
-        "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
+        "pricing": _usd(1.5, 7.5, image={"response": 30.0}, tool=0.014),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $0.25 input, $1.50 text output and thinking,
@@ -390,7 +392,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "google-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(0.25, 1.5, image={"response": 30.0}),
+        "pricing": _usd(0.25, 1.5, image={"response": 30.0}, tool=0.014),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $0.50 input, $3 text output and thinking, $60
@@ -400,7 +402,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "client": "google-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(0.5, 3.0, image={"response": 60.0}),
+        "pricing": _usd(0.5, 3.0, image={"response": 60.0}, tool=0.014),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $1.00 text input, $18.00 audio output (25
@@ -444,14 +446,16 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _usd(0.2, 0.0),
     },
     {
-        # cache reads are 2.5% of the input price
+        # cache reads are 2.5% of the input price; on this and every anthropic-official row, web
+        # search costs $10 per 1,000 searches (platform.claude.com pricing, read 2026-12-09), counted
+        # per search in response_tokens.tool
         "model": "claude-fable-5-1",
         "base_url": _ANTHROPIC,
         "client": "anthropic-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(10.0, 50.0, cached=0.25),
+        "pricing": _usd(10.0, 50.0, cached=0.25, tool=0.01),
     },
     {
         # cache reads are 5% of the input price
@@ -461,7 +465,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(4.0, 20.0, cached=0.2),
+        "pricing": _usd(4.0, 20.0, cached=0.2, tool=0.01),
     },
     {
         "model": "claude-sonnet-5-5",
@@ -470,7 +474,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(2.0, 10.0, cached=0.1),
+        "pricing": _usd(2.0, 10.0, cached=0.1, tool=0.01),
     },
     {
         "model": "claude-haiku-5-5",
@@ -480,7 +484,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 1000000,
         # official list price for prompts up to 100K tokens; every rate is 5x above it
-        "pricing": _usd(0.1, 0.5, cached=0.01),
+        "pricing": _usd(0.1, 0.5, cached=0.01, tool=0.01),
     },
     {
         "model": "claude-fable-5",
@@ -489,7 +493,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(10.0, 50.0, cached=1.0),
+        "pricing": _usd(10.0, 50.0, cached=1.0, tool=0.01),
     },
     {
         "model": "claude-opus-5",
@@ -498,7 +502,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(5.0, 25.0, cached=0.5),
+        "pricing": _usd(5.0, 25.0, cached=0.5, tool=0.01),
     },
     {
         "model": "claude-sonnet-5",
@@ -507,7 +511,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(2.0, 10.0, cached=0.2),
+        "pricing": _usd(2.0, 10.0, cached=0.2, tool=0.01),
     },
     {
         "model": "claude-opus-4-8",
@@ -516,7 +520,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(5.0, 25.0, cached=0.5),
+        "pricing": _usd(5.0, 25.0, cached=0.5, tool=0.01),
     },
     {
         # platform.claude.com/docs/en/about-claude/pricing (read 2026-10-24); the 1M window as the
@@ -527,7 +531,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(5.0, 25.0, cached=0.5),
+        "pricing": _usd(5.0, 25.0, cached=0.5, tool=0.01),
     },
     {
         "model": "claude-sonnet-4-6",
@@ -536,7 +540,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(3.0, 15.0, cached=0.3),
+        "pricing": _usd(3.0, 15.0, cached=0.3, tool=0.01),
     },
     {
         # developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-11-18) per 1M tokens: $0.40
@@ -2656,7 +2660,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(10.0, 50.0, cached=0.25),
+        "pricing": _usd(10.0, 50.0, cached=0.25, tool=0.01),
     },
     {
         "model": "global.anthropic.claude-opus-5-5",
@@ -2665,7 +2669,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(4.0, 20.0, cached=0.2),
+        "pricing": _usd(4.0, 20.0, cached=0.2, tool=0.01),
     },
     {
         "model": "global.anthropic.claude-sonnet-5-5",
@@ -2674,7 +2678,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(2.0, 10.0, cached=0.1),
+        "pricing": _usd(2.0, 10.0, cached=0.1, tool=0.01),
     },
     {
         "model": "global.anthropic.claude-haiku-5-5",
@@ -2684,7 +2688,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 1000000,
         # list price for prompts up to 100K tokens; every rate is 5x above it
-        "pricing": _usd(0.1, 0.5, cached=0.01),
+        "pricing": _usd(0.1, 0.5, cached=0.01, tool=0.01),
     },
     {
         "model": "global.anthropic.claude-fable-5",
@@ -2693,7 +2697,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(10.0, 50.0, cached=1.0),
+        "pricing": _usd(10.0, 50.0, cached=1.0, tool=0.01),
     },
     {
         "model": "global.anthropic.claude-opus-5",
@@ -2702,7 +2706,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(5.0, 25.0, cached=0.5),
+        "pricing": _usd(5.0, 25.0, cached=0.5, tool=0.01),
     },
     {
         "model": "global.anthropic.claude-sonnet-5",
@@ -2711,7 +2715,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(2.0, 10.0, cached=0.2),
+        "pricing": _usd(2.0, 10.0, cached=0.2, tool=0.01),
     },
     {
         "model": "global.anthropic.claude-opus-4-8",
@@ -2720,7 +2724,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(5.0, 25.0, cached=0.5),
+        "pricing": _usd(5.0, 25.0, cached=0.5, tool=0.01),
     },
     {
         "model": "global.anthropic.claude-sonnet-4-6",
@@ -2729,7 +2733,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(3.0, 15.0, cached=0.3),
+        "pricing": _usd(3.0, 15.0, cached=0.3, tool=0.01),
     },
     # --- TokenDance (73 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
     # catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the rows added or
