@@ -6,6 +6,7 @@
 // month's probe cost and run count. Then a pager that
 // moves the window of days shown back and forth, a switch of its length (7, 30 or 90, kept for the
 // next visit), and one block per channel: a head line with its state icon, vendor, model, provider,
+// its three checks (completion, thinking, tool arguments: an icon each, the result in its tooltip),
 // TTFT, TPS and uptime over the window, and under it one bar per day, each of which opens a
 // card with that day's result. The page is built with the probe's files (status-build.ts), the last
 // 180 days of history, and draws itself from them at once, then again from the status-data branch
@@ -146,10 +147,12 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
 
 <script>
   import {
+    CHECK_NAMES,
     HISTORY_DAYS,
     STATUS_RANK,
     STATUS_RUN_URL,
     ago,
+    checkStatus,
     formatMs,
     formatTps,
     formatUsd,
@@ -168,6 +171,8 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
     todayUtc,
     windowDays,
     withCurrentKeys,
+    type CheckName,
+    type Checks,
     type DailySchedule,
     type Day,
     type History,
@@ -180,6 +185,8 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
   } from "../shared/status";
   import type { StatusAtBuild } from "../shared/status-build";
   import { providerOf, vendorOf } from "../shared/providers";
+  // a provider without a mark of its own, such as Penguin Go, is drawn as its initial
+  import { PLACEHOLDER, initialOf } from "../shared/marks";
 
   interface Side {
     name: string;
@@ -198,6 +205,12 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
     uptime: string;
     uptimeShare: string;
     samples: string;
+    checks: Record<CheckName, string>;
+    checkLine: string;
+    checkPassed: string;
+    checkNa: string;
+    checkUnjudged: string;
+    reasons: Record<string, string>;
     waiting: string;
     running: string;
     updated: string;
@@ -209,6 +222,7 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
     date: string;
     status: Status | null;
     answered?: { ok: number; samples: number };
+    checks?: Checks;
     metrics: { label?: string; value: string }[];
     error?: string;
   }
@@ -252,6 +266,56 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       node.append(element("span", "status-metric-label", label), element("span", "mono", value));
       return node;
     };
+    // ---------- the three checks of a channel, or of a day: one icon each, grey while it passes, the
+    // state's colour when some or every sample failed it, faint when it is not judged; the tooltip
+    // says the check, how many samples passed, and why one failed
+    const CHECK_ICONS: Record<CheckName, string[]> = {
+      completion: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
+      thinking: ["M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5", "M9 18h6", "M10 22h4"],
+      tool_args: [
+        "M8 3H7a2 2 0 0 0-2 2v5a2 2 0 0 1-2 2 2 2 0 0 1 2 2v5c0 1.1.9 2 2 2h1",
+        "M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1",
+      ],
+    };
+    const checkText = (name: CheckName, checks: Checks) => {
+      const summary = checks[name];
+      const line = (result: string) => words.checkLine.replace("{check}", words.checks[name]).replace("{result}", result);
+      if (!summary) return line(words.checkNa);
+      if (summary.of === 0) return line(words.checkUnjudged);
+      const passed = words.checkPassed.replace("{pass}", String(summary.pass)).replace("{of}", String(summary.of));
+      const reason = summary.reason ? ` · ${words.reasons[summary.reason] ?? summary.reason}` : "";
+      return line(passed + reason);
+    };
+    const checkIcons = (checks: Checks) => {
+      const group = element("span", "status-checks");
+      for (const name of CHECK_NAMES) {
+        const icon = element("span", "status-check");
+        icon.dataset.status = checkStatus(checks[name]);
+        icon.title = checkText(name, checks);
+        icon.setAttribute("role", "img");
+        icon.setAttribute("aria-label", icon.title);
+        const svg = document.createElementNS(SVG, "svg");
+        svg.setAttribute("viewBox", "0 0 24 24");
+        svg.setAttribute("class", "h-3.5 w-3.5");
+        svg.setAttribute("fill", "none");
+        svg.setAttribute("stroke", "currentColor");
+        svg.setAttribute("stroke-width", "2");
+        svg.setAttribute("stroke-linecap", "round");
+        svg.setAttribute("stroke-linejoin", "round");
+        svg.setAttribute("aria-hidden", "true");
+        for (const d of CHECK_ICONS[name]) {
+          const path = document.createElementNS(SVG, "path");
+          path.setAttribute("d", d);
+          svg.append(path);
+        }
+        icon.append(svg);
+        group.append(icon);
+      }
+      return group;
+    };
+    // the checks that did not all pass, as the spoken label of a bar reads them
+    const failedChecks = (checks: Checks) => CHECK_NAMES.filter((name) => ["degraded", "down"].includes(checkStatus(checks[name]))).map((name) => checkText(name, checks));
+
     const monthName = (month: string) =>
       new Intl.DateTimeFormat(words.locale, { year: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
     const runCount = (n: number) => (n === 1 ? words.run : words.runs).replace("{n}", String(n));
@@ -263,6 +327,8 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       // a day without a key asked nothing, so there is nothing more to say
       if (!day || day.status === "nokey") return facts;
       if (typeof day.ok === "number" && typeof day.samples === "number") facts.answered = { ok: day.ok, samples: day.samples };
+      // a day written before the probe judged its checks has none to show
+      if (day.checks) facts.checks = day.checks;
       if (day.ttft_ms !== null) facts.metrics.push({ label: words.ttft, value: formatMs(day.ttft_ms) });
       if (day.tps !== null) facts.metrics.push({ label: words.tps, value: formatTps(day.tps) });
       if (day.cost_usd !== null) facts.metrics.push({ value: formatUsd(day.cost_usd) });
@@ -275,6 +341,7 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
         facts.date,
         facts.status ? words.state[facts.status] : words.state.none,
         ...(facts.answered ? [answeredText(facts.answered)] : []),
+        ...(facts.checks ? failedChecks(facts.checks) : []),
         ...facts.metrics.map(({ label, value }) => (label ? `${label} ${value}` : value)),
         ...(facts.error ? [facts.error] : []),
       ].join(", ");
@@ -288,6 +355,7 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
         count.title = answeredText(day.answered);
         state.append(count);
       }
+      if (day.checks) state.append(checkIcons(day.checks));
       lines.push(state);
       if (day.metrics.length) {
         const metrics = element("p", "mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[13px] tabular-nums");
@@ -459,7 +527,10 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       const { row, uptime } = history(days, target.model, dates, dated);
       // on a phone the gaps narrow so that the numbers keep one line
       const metrics = element("div", "flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[13px] tabular-nums max-sm:basis-full max-sm:gap-x-1");
-      [metric(words.ttft, formatMs(target.ttft_ms)), metric(words.tps, formatTps(target.tps), words.tpsUnit), uptime].forEach((item, index) => {
+      const numbers = [metric(words.ttft, formatMs(target.ttft_ms)), metric(words.tps, formatTps(target.tps), words.tpsUnit), uptime];
+      // a latest.json written before 2026-12-10, or a channel without a key, has no checks to show
+      if (target.checks) numbers.unshift(checkIcons(target.checks));
+      numbers.forEach((item, index) => {
         if (index) metrics.append(element("span", "text-gray-300 dark:text-gray-600", "·"));
         metrics.append(item);
       });
@@ -952,6 +1023,30 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
   .dark .status-day-card {
     border-color: var(--color-gray-800);
     background: var(--color-gray-950);
+  }
+  /* a check's icon: grey while it passes, the state's colour when it fails, faint when not judged */
+  .status-checks {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.375rem;
+    align-self: center;
+  }
+  .status-check {
+    display: inline-flex;
+    color: var(--color-gray-500);
+  }
+  .dark .status-check {
+    color: var(--color-gray-400);
+  }
+  .status-check[data-status="degraded"],
+  .status-check[data-status="down"] {
+    color: var(--status);
+  }
+  .status-check[data-status="none"] {
+    color: var(--color-gray-300);
+  }
+  .dark .status-check[data-status="none"] {
+    color: var(--color-gray-700);
   }
   .status-state {
     font-size: 13px;

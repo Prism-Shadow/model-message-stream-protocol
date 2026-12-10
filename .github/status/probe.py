@@ -1,8 +1,11 @@
 """Probe the configured model channels and record their status, speed and cost.
 
 Each target in targets.json is a registry triple (client, base_url, model) plus the environment
-variable that holds its key. Every target answers the same short prompt a few times in a row, and the
-run updates the files the site's status board reads; README.md beside this script describes them.
+variable that holds its key. Every target answers the same prompt a few times in a row, each answer a
+thinking turn that ends in one call of the offered tool, and every sample is judged by three checks:
+it completed, it carried thinking, and its tool call's arguments are JSON that fits the tool's
+schema. The run updates the files the site's status board reads; README.md beside this script
+describes them.
 
 Run from the repository root with mmsp installed:
 
@@ -32,11 +35,18 @@ CONCURRENCY = 4
 ERROR_CHARS = 200
 USAGE_FIELDS = ("cached_tokens", "prompt_tokens", "thoughts_tokens", "response_tokens")
 TARGET_FIELDS = ("model", "client", "base_url", "api_key_env")
+# the checks of every sample, in the order the board shows them
+CHECKS = ("completion", "thinking", "tool_args")
+# what a target's "thinking" declares: thinking text is required, or (for a provider that bills
+# thinking but returns no text of it) reported thinking tokens are enough, or it is not checked
+THINKING_EXPECTATIONS = ("text", "tokens", False)
 DEFAULT_TARGETS = Path(__file__).resolve().with_name("targets.json")
 # Google's SDK puts a Gemini API key in request URLs, and an error may quote the URL
 KEY_PARAMETER = re.compile(r"(?i)(key=)[^&\s'\"]+")
 # a provider rejecting a key quotes its last characters ("Your api key: ****cdef is invalid")
 MASKED_KEY = re.compile(r"\*{3,}[\w-]*")
+# a key quoted by its known prefix, whole or cut short: Penguin Go's `ep_`, OpenAI-style `sk-`
+PREFIXED_KEY = re.compile(r"\b(ep_|sk-)[\w-]{8,}")
 
 
 def target_key(entry: dict[str, Any]) -> str:
@@ -55,13 +65,41 @@ def with_current_keys(targets: dict[str, Any]) -> dict[str, Any]:
 
 
 def uni_config(settings: dict[str, Any]) -> dict[str, Any]:
-    """The UniConfig every sample sends, so that a typo in targets.json fails the run, not each target."""
+    """The UniConfig every sample sends, so that a typo in targets.json fails the run, not each target.
+
+    A target that declares `"tools": false` is sent the same config without the tool (target_config).
+    """
     config: dict[str, Any] = {}
     if "max_tokens" in settings:
         config["max_tokens"] = int(settings["max_tokens"])
     if "thinking_level" in settings:
         config["thinking_level"] = ThinkingLevel(settings["thinking_level"])
+    if "thinking_summary" in settings:
+        config["thinking_summary"] = bool(settings["thinking_summary"])
+    if settings.get("tool"):
+        config["tools"] = [settings["tool"]]
     return config
+
+
+def target_config(config: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
+    """The config one target is sent: the tool is left out where the target declares no tool support."""
+    if target.get("tools", True):
+        return config
+    return {name: value for name, value in config.items() if name != "tools"}
+
+
+def expectations(settings: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
+    """What the checks of one target's samples require.
+
+    The registry records no thinking or tool capability, so targets.json declares them per target:
+    `"thinking"` is "text" (the default: the answer must carry non-empty thinking text), "tokens" (a
+    provider that bills thinking without returning its text passes on thoughts_tokens > 0) or false
+    (not checked); `"tools": false` sends no tool and leaves the tool check out. A run without a
+    thinking level or without a tool checks neither.
+    """
+    thinking = target.get("thinking", "text") if settings.get("thinking_level") else False
+    tool = settings.get("tool") if target.get("tools", True) else None
+    return {"thinking": thinking, "tool": tool}
 
 
 def load_settings(path: Path, only: list[str]) -> tuple[dict[str, Any], list[dict[str, Any]]]:
@@ -80,11 +118,16 @@ def load_settings(path: Path, only: list[str]) -> tuple[dict[str, Any], list[dic
         missing = [field for field in TARGET_FIELDS if not target.get(field)]
         if missing:
             raise SystemExit(f"{path}: target {target} lacks {', '.join(missing)}")
+        if target.get("thinking", "text") not in THINKING_EXPECTATIONS:
+            raise SystemExit(f"{path}: target {target['model']} has thinking {target['thinking']!r}")
     keys = [target_key(target) for target in targets]
     if len(set(keys)) != len(keys):
         raise SystemExit(f"{path}: a target is listed twice")
     if int(settings.get("samples", 0)) < 1:
         raise SystemExit(f"{path}: samples must be at least 1")
+    tool = settings.get("tool")
+    if tool is not None and not (tool.get("name") and isinstance(tool.get("parameters"), dict)):
+        raise SystemExit(f"{path}: tool needs a name and a parameters schema")
     if not settings.get("prompt"):
         raise SystemExit(f"{path}: prompt is empty")
     if not only:
@@ -124,6 +167,7 @@ def describe_error(exc: Exception, secrets: list[str]) -> str:
         message = message.replace(secret, "***")
     message = KEY_PARAMETER.sub(r"\1***", " ".join(message.split()))
     message = MASKED_KEY.sub("***", message)
+    message = PREFIXED_KEY.sub(r"\1***", message)
     text = f"{type(exc).__name__}: {message}" if message else type(exc).__name__
     return text[:ERROR_CHARS]
 
@@ -152,13 +196,93 @@ def utc_stamp(moment: datetime) -> str:
     return moment.strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-async def probe_answer(
-    client: AutoLLMClient, prompt: str, config: dict[str, Any], secrets: list[str]
-) -> tuple[dict[str, Any], Exception | None]:
-    """Stream one answer and measure it; the error is returned too, for probe_sample to judge.
+def schema_error(value: Any, schema: dict[str, Any], path: str = "$") -> str | None:
+    """Where the value breaks the schema, or None when it fits.
 
-    TTFT runs from the request to the first non-empty text or thinking delta; TPS is the output
-    tokens (thoughts and response) over the time from that delta to the last one.
+    The JSON Schema keywords a tool's parameters use: type, enum, properties, required,
+    additionalProperties (false), minLength and items. Any other keyword is not checked.
+    """
+    kinds = {
+        "object": dict,
+        "array": list,
+        "string": str,
+        "boolean": bool,
+        "integer": int,
+        "number": (int, float),
+        "null": type(None),
+    }
+    kind = schema.get("type")
+    if kind is not None:
+        # a JSON true is not a number, though Python's bool is an int
+        if not isinstance(value, kinds[kind]) or (kind in ("integer", "number") and isinstance(value, bool)):
+            return f"{path}: not {kind}"
+    if "enum" in schema and value not in schema["enum"]:
+        return f"{path}: not one of {', '.join(map(str, schema['enum']))}"
+    if isinstance(value, str) and len(value) < schema.get("minLength", 0):
+        return f"{path}: shorter than {schema['minLength']}"
+    if isinstance(value, dict):
+        properties = schema.get("properties", {})
+        for name in schema.get("required", []):
+            if name not in value:
+                return f"{path}.{name}: missing"
+        for name, item in value.items():
+            if name in properties:
+                if found := schema_error(item, properties[name], f"{path}.{name}"):
+                    return found
+            elif schema.get("additionalProperties") is False:
+                return f"{path}.{name}: not allowed"
+    if isinstance(value, list) and isinstance(schema.get("items"), dict):
+        for index, item in enumerate(value):
+            if found := schema_error(item, schema["items"], f"{path}[{index}]"):
+                return found
+    return None
+
+
+def judge_thinking(expect: str | bool, thinking: str, usage: dict[str, int] | None) -> str | None:
+    """The thinking check of an answer that completed: "pass", "no_thinking", or None when not checked."""
+    if not expect:
+        return None
+    if thinking.strip():
+        return "pass"
+    if expect == "tokens" and usage is not None and usage["thoughts_tokens"] > 0:
+        return "pass"
+    return "no_thinking"
+
+
+def judge_tool_args(tool: dict[str, Any] | None, calls: list[dict[str, Any]]) -> tuple[str | None, str | None]:
+    """The tool check of an answer that completed, and what was wrong with the arguments.
+
+    It passes when exactly one call of the offered tool came back and its arguments parse as JSON that
+    fits the tool's schema: "no_tool_call" when none did, "many_tool_calls" for more than one, and
+    "bad_arguments" for arguments that do not parse or do not fit. None when the tool is not checked.
+    """
+    if tool is None:
+        return None, None
+    ours = [call for call in calls if call["name"] == tool["name"]]
+    if not ours:
+        return "no_tool_call", None
+    if len(ours) > 1:
+        return "many_tool_calls", None
+    try:
+        arguments = json.loads(ours[0]["arguments"] or "")
+    except ValueError as exc:
+        return "bad_arguments", f"not JSON: {exc}"[:ERROR_CHARS]
+    if found := schema_error(arguments, tool["parameters"]):
+        return "bad_arguments", found[:ERROR_CHARS]
+    return "pass", None
+
+
+async def probe_answer(
+    client: AutoLLMClient,
+    prompt: str,
+    config: dict[str, Any],
+    expect: dict[str, Any],
+    secrets: list[str],
+) -> tuple[dict[str, Any], Exception | None]:
+    """Stream one answer, measure it and judge its checks; the error is returned too, for probe_sample.
+
+    TTFT runs from the request to the first non-empty text, thinking or tool-call argument delta; TPS
+    is the output tokens (thoughts and response) over the time from that delta to the last one.
     """
     sample: dict[str, Any] = {
         "ttft_ms": None,
@@ -167,10 +291,13 @@ async def probe_answer(
         "usage": None,
         "finish_reason": None,
         "error": None,
+        "checks": dict.fromkeys(CHECKS),
     }
     messages = [{"role": "user", "content_items": [{"type": "text.done", "text": prompt}]}]
     usage = None
     first = last = None
+    thinking: list[str] = []
+    calls: list[dict[str, Any]] = []
     failure: Exception | None = None
     start = time.perf_counter()
     try:
@@ -181,7 +308,14 @@ async def probe_answer(
                     sample["finish_reason"] = event["finish_reason"]
                     continue
                 for item in event["content_items"]:
-                    if item["type"] in ("text.delta", "thinking.delta") and (item.get("text") or item.get("thinking")):
+                    kind = item["type"]
+                    if kind == "thinking.delta" and item.get("thinking"):
+                        thinking.append(item["thinking"])
+                    elif kind == "tool_call.done":
+                        calls.append(item)
+                    if kind in ("text.delta", "thinking.delta", "tool_call.delta") and (
+                        item.get("text") or item.get("thinking") or item.get("arguments")
+                    ):
                         last = time.perf_counter()
                         if first is None:
                             first = last
@@ -200,32 +334,78 @@ async def probe_answer(
         tokens = sample["usage"]["thoughts_tokens"] + sample["usage"]["response_tokens"]
         if first is not None and last > first and tokens:
             sample["tps"] = round(tokens / (last - first), 1)
+    # an answer that did not complete fails the completion check only: its thinking and its tool
+    # call are not judged
+    if failure is not None:
+        sample["checks"]["completion"] = "error"
+        return sample, failure
+    sample["checks"]["completion"] = "pass"
+    sample["checks"]["thinking"] = judge_thinking(expect["thinking"], "".join(thinking), sample["usage"])
+    sample["checks"]["tool_args"], note = judge_tool_args(expect["tool"], calls)
+    if note is not None:
+        sample["tool_args_error"] = note
     return sample, failure
 
 
 async def probe_sample(
-    client: AutoLLMClient, prompt: str, config: dict[str, Any], secrets: list[str]
+    client: AutoLLMClient,
+    prompt: str,
+    config: dict[str, Any],
+    expect: dict[str, Any],
+    secrets: list[str],
 ) -> dict[str, Any]:
     """One sample: an answer, asked once more when the thinking took every token it was allowed.
 
     A thinking-only answer cut at max_tokens says the probe's budget was too small for that answer,
     not that the channel failed, so the sample is asked again with twice the max_tokens and is the
-    second answer, measured on its own. Both answers' tokens were billed, so its usage is their sum,
-    and `retried` keeps the first answer's error.
+    second answer, measured and judged on its own. Both answers' tokens were billed, so its usage is
+    their sum, and `retried` keeps the first answer's error.
     """
-    sample, failure = await probe_answer(client, prompt, config, secrets)
+    sample, failure = await probe_answer(client, prompt, config, expect, secrets)
     if not (isinstance(failure, EmptyResponseError) and failure.finish_reason == "length"):
         return sample
     roomier = dict(config)
     if "max_tokens" in roomier:
         roomier["max_tokens"] = 2 * roomier["max_tokens"]
     await asyncio.sleep(SAMPLE_GAP_S)
-    retry, _ = await probe_answer(client, prompt, roomier, secrets)
+    retry, _ = await probe_answer(client, prompt, roomier, expect, secrets)
     if sample["usage"] is not None:
         spent = retry["usage"] or zero_usage()
         retry["usage"] = {field: sample["usage"][field] + spent[field] for field in USAGE_FIELDS}
     retry["retried"] = sample["error"]
     return retry
+
+
+def summarize_checks(samples: list[dict[str, Any]], attempted: int, expect: dict[str, Any]) -> dict[str, Any]:
+    """Each check over a target's samples: how many passed of how many were judged, and why one failed.
+
+    The completion check judges every sample asked for, so a client that could not be built fails
+    them all; the thinking and tool checks judge the samples that completed, and are None where the
+    target is not checked for them. `reason` is the last failure's, or None when every judged sample
+    passed.
+    """
+    applies = {"completion": True, "thinking": bool(expect["thinking"]), "tool_args": expect["tool"] is not None}
+    summary: dict[str, Any] = {}
+    for check in CHECKS:
+        if not applies[check]:
+            summary[check] = None
+            continue
+        results = [sample["checks"][check] for sample in samples if sample["checks"][check] is not None]
+        failures = [result for result in results if result != "pass"]
+        judged = len(results)
+        if check == "completion":
+            failures = ["error"] * (attempted - len(samples)) + failures
+            judged = attempted
+        summary[check] = {"pass": results.count("pass"), "of": judged, "reason": failures[-1] if failures else None}
+    return summary
+
+
+def target_status(checks: dict[str, Any]) -> str:
+    """Up when every check passed on every sample, down when no sample completed, degraded otherwise."""
+    if checks["completion"]["pass"] == 0:
+        return "down"
+    judged = [summary for summary in checks.values() if summary is not None]
+    return "up" if all(summary["pass"] == summary["of"] for summary in judged) else "degraded"
 
 
 async def probe_target(
@@ -248,6 +428,7 @@ async def probe_target(
         "usage": zero_usage(),
         "cost_usd": cost_usd(zero_usage(), pricing),
         "error": None,
+        "checks": None,
         "checked_at": None,
         "samples": [],
     }
@@ -256,6 +437,8 @@ async def probe_target(
         entry["checked_at"] = utc_stamp(datetime.now(timezone.utc))
         return entry
 
+    expect = expectations(settings, target)
+    sent = target_config(config, target)
     async with semaphore:
         errors: list[str] = []
         try:
@@ -272,7 +455,7 @@ async def probe_target(
             for index in range(int(settings["samples"])):
                 if index:
                     await asyncio.sleep(SAMPLE_GAP_S)
-                entry["samples"].append(await probe_sample(client, settings["prompt"], config, secrets))
+                entry["samples"].append(await probe_sample(client, settings["prompt"], sent, expect, secrets))
 
     for sample in entry["samples"]:
         if sample["usage"] is not None:
@@ -284,10 +467,8 @@ async def probe_target(
     ttfts = [sample["ttft_ms"] for sample in succeeded if sample["ttft_ms"] is not None]
     rates = [sample["tps"] for sample in succeeded if sample["tps"] is not None]
     entry["ok"] = len(succeeded)
-    if not errors:
-        entry["status"] = "up"
-    else:
-        entry["status"] = "degraded" if succeeded else "down"
+    entry["checks"] = summarize_checks(entry["samples"], int(settings["samples"]), expect)
+    entry["status"] = target_status(entry["checks"])
     entry["ttft_ms"] = round(statistics.median(ttfts)) if ttfts else None
     entry["tps"] = round(statistics.median(rates), 1) if rates else None
     entry["cost_usd"] = cost_usd(entry["usage"], pricing)
@@ -347,9 +528,8 @@ def write_latest(out: Path, run: dict[str, Any], configured: list[str]) -> None:
 
 def day_entry(entry: dict[str, Any], run: dict[str, Any]) -> dict[str, Any]:
     """A target's result as one day of history.json and of the yearly archive."""
-    return {field: entry[field] for field in ("status", "ok", "ttft_ms", "tps", "cost_usd", "error")} | {
-        "samples": run["samples"]
-    }
+    fields = ("status", "ok", "ttft_ms", "tps", "cost_usd", "error", "checks")
+    return {field: entry[field] for field in fields} | {"samples": run["samples"]}
 
 
 def write_history(out: Path, run: dict[str, Any], today: datetime) -> None:
@@ -418,16 +598,27 @@ def summary_table(run: dict[str, Any], month: str, monthly: dict[str, Any]) -> s
     def cell(value: Any, suffix: str = "") -> str:
         return "" if value is None else f"{value}{suffix}"
 
+    def checks(entry: dict[str, Any]) -> str:
+        """Each check as `name pass/of`, with the reason of a failure: `thinking 0/3 no_thinking`."""
+        parts = []
+        for check, summary in (entry.get("checks") or {}).items():
+            if summary is None:
+                parts.append(f"{check} n/a")
+                continue
+            reason = f" {summary['reason']}" if summary["reason"] else ""
+            parts.append(f"{check} {summary['pass']}/{summary['of']}{reason}")
+        return ", ".join(parts)
+
     lines = [
         f"### Model status, run {run['run_id']}",
         "",
-        "| Target | Status | OK | TTFT | TPS | Cost (USD) | Error |",
+        "| Target | Status | Checks | TTFT | TPS | Cost (USD) | Error |",
         "| --- | --- | --- | --- | --- | --- | --- |",
     ]
     for key, entry in run["targets"].items():
         error = cell(entry["error"]).replace("|", "\\|")
         lines.append(
-            f"| `{key}` | {entry['status']} | {entry['ok']}/{run['samples']} | {cell(entry['ttft_ms'], ' ms')} "
+            f"| `{key}` | {entry['status']} | {checks(entry)} | {cell(entry['ttft_ms'], ' ms')} "
             f"| {cell(entry['tps'])} | {cell(entry['cost_usd'])} | {error} |"
         )
     lines += ["", f"{month}: {monthly['runs']} runs, {monthly['total_usd']} USD", ""]
