@@ -5,7 +5,8 @@ Official Google documentation for `gemini-4-argon` (retrieved 2026-10-14),
 2026-11-16) and `gemini-4-neon` (retrieved 2026-11-19). The documentation pages are
 saved from Google's Markdown endpoints; each model specification is summarized from
 its page. `latest-model.md`, `pricing.md`, `deprecations.md` and `thinking.md` are
-the 2026-11-19 snapshots.
+the 2026-11-19 snapshots. The Vertex AI model card and prices of `gemini-4-hydrogen` were
+retrieved 2026-12-10.
 
 ## Documentation
 
@@ -24,6 +25,8 @@ the 2026-11-19 snapshots.
 - [long-decode.md](docs/long-decode.md) — synchronous limits and background continuation.
 - [pricing.md](docs/pricing.md) — standard, priority, batch, and flex pricing.
 - [deprecations.md](docs/deprecations.md) — release and shutdown dates, and the ids that now route to another model.
+- [vertex-gemini-4-hydrogen.md](docs/vertex-gemini-4-hydrogen.md) — Hydrogen's Vertex AI model card: modalities, token limits, thinking levels, APIs and regions.
+- [vertex-pricing.md](docs/vertex-pricing.md) — Hydrogen's Vertex AI standard, priority and batch prices.
 
 ## MMSP configuration
 
@@ -108,3 +111,16 @@ The capture and probes are stored under
   and `max` HTTP 400 ("Supported values: 'minimal', 'low', 'medium', 'high', 'xhigh'").
 - OpenRouter's `POST /api/v1/responses` (`google/gemini-4-neon`) accepted `reasoning.effort`
   and stateless replay with `reasoning.encrypted_content`.
+
+## Gemini 4 Hydrogen on Vertex AI, verified on 2026-12-10
+
+The capture is stored under `api_captures/google_genai/vertex-gemini-4-hydrogen/` (git-ignored),
+`streamGenerateContent` through the Google GenAI SDK with a service-account key at location `global`.
+
+- The model card lists the 1,048,576-token context window, text, image, audio and video input with
+  text output, and the global list price of $1.50 input, $7.50 output and $0.075 cache read, the
+  Gemini API's figures.
+- A tool-call turn at `low` returned a signed `functionCall` part, 67 thinking tokens and no thought
+  text; the replayed turn with the function response answered. Without tools, `low`, `medium` and
+  `high` returned thought summaries with `include_thoughts`, and `minimal` returned HTTP 400
+  ("thinking_level MINIMAL is not supported by this model").
