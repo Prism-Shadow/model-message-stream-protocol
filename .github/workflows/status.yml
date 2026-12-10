@@ -69,7 +69,7 @@ jobs:
           BEDROCK_API_KEY: ${{ secrets.BEDROCK_API_KEY }}
           VERTEX_API_KEY: ${{ secrets.VERTEX_API_KEY }}
           TOKENDANCE_API_KEY: ${{ secrets.TOKENDANCE_API_KEY }}
-          PENGUIN_GO_API_KEY: ${{ secrets.PENGUIN_GO_API_KEY }}
+          PENGUIN_GO_API_KEY: ${{ secrets.PENGUIN_API_KEY }}
         run: .venv/bin/python -I .github/status/probe.py --out data --run-id "$GITHUB_RUN_ID" --only "$ONLY"
 
       # whatever the probe managed to write is published, so a failing step still leaves a record
