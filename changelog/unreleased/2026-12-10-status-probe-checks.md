@@ -3,6 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** feature
 - **Scope:** `.github`, `site`
+- **PR:** [#374](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/374)
 
 [中文版](2026-12-10-status-probe-checks.zh.md)
 
