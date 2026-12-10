@@ -3,6 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** feature
 - **Scope:** `registry`, `.github`, `llmsdk_docs`, `skills`
+- **PR:** [#375](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/375)
 
 [中文版](2026-12-10-vertex-hydrogen-tokendance-hy4-flash.zh.md)
 
