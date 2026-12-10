@@ -18,3 +18,4 @@
 - 写入状态文件的错误文本会遮盖以 `ep_` 或 `sk-` 前缀出现的密钥。
 - `pytest.yml` 运行探测的离线测试 `.github/status/test_probe.py`。
 - `/status/` 与 `/zh/status/` 在每个渠道的行内显示完成、思考、工具参数三个图标：检查通过时为灰色，部分或全部采样未通过时为琥珀色或红色；悬停提示给出检查项、通过的采样数与失败原因。每天的卡片显示当天的同样三个图标。没有 `checks` 的日期与 `latest.json` 条目不显示图标。
+- `site/src/components/StatusBoard.astro` 在客户端脚本中导入 `PLACEHOLDER` 与 `initialOf`，没有标志的服务商（如 Penguin Go）改为显示首字母，不再因 `PLACEHOLDER is not defined` 使整个看板无法绘制。

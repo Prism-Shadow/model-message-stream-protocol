@@ -18,3 +18,4 @@
 - Error text written to the status files masked keys quoted by their `ep_` or `sk-` prefix.
 - `pytest.yml` ran the probe's offline tests, `.github/status/test_probe.py`.
 - `/status/` and `/zh/status/` showed three icons in each channel's line, completion, thinking and tool arguments, grey while a check passed and amber or red when some or every sample failed it, with the check, the samples that passed and the failure reason in the tooltip; each day's card showed the same icons for that day. Days and `latest.json` entries without `checks` showed no icons.
+- `site/src/components/StatusBoard.astro` imported `PLACEHOLDER` and `initialOf` into its client script, so a provider without a mark, such as Penguin Go, drew its initial instead of stopping the board with `PLACEHOLDER is not defined`.
