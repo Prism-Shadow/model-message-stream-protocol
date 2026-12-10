@@ -13,7 +13,12 @@
 // limitations under the License.
 
 import { expect, describe, test } from "@jest/globals";
-import { AutoLLMClient, UniEvent, UniMessage } from "../src";
+import {
+  AutoLLMClient,
+  listSupportedModels,
+  UniEvent,
+  UniMessage,
+} from "../src";
 import { assertStreamGrammar } from "./streamGrammar";
 
 type FakeOpenAICompatibleClient = {
@@ -715,12 +720,67 @@ function deepseekSummaryChannelEvents(): unknown[] {
   ];
 }
 
+/** Runs `body` with MMSP_DEBUG set, so a client raises on any event it does not know. */
+async function withDebug(body: () => Promise<void>): Promise<void> {
+  const debug = process.env.MMSP_DEBUG;
+  process.env.MMSP_DEBUG = "1";
+  try {
+    await body();
+  } finally {
+    if (debug === undefined) {
+      delete process.env.MMSP_DEBUG;
+    } else {
+      process.env.MMSP_DEBUG = debug;
+    }
+  }
+}
+
 describe("DeepSeek reasoning on the summary channel", () => {
-  test("is read as thinking and goes back as reasoning_text", async () => {
-    const debug = process.env.MMSP_DEBUG;
-    // a debug run raises on any event the client does not know
-    process.env.MMSP_DEBUG = "1";
-    try {
+  test("TokenDance's registry rows read it with openai-responses and replay it with its encrypted_content", async () => {
+    await withDebug(async () => {
+      for (const model of ["deepseek-v4.1-flash", "deepseek-v4-flash-0731"]) {
+        const row = listSupportedModels().find(
+          (entry) =>
+            entry.model === model &&
+            entry.base_url === "https://tokendance.space/gateway/v1",
+        )!;
+        const client = new AutoLLMClient({
+          model: row.model,
+          apiKey: "test-key",
+          clientType: row.client,
+          baseUrl: row.base_url,
+        });
+        expect(
+          (client as unknown as { _client: object })._client.constructor.name,
+        ).toBe("OpenaiResponsesClient");
+        installFakeResponsesStream(client, deepseekSummaryChannelEvents());
+
+        const { historyMessage, modelInput } = await runTurnAndReplay(client);
+
+        const fidelity = {
+          channel: "summary",
+          encrypted_content: "5954b20b-f782-434c-a786-bd58626c9625-0",
+        };
+        expect(thinkingItems(historyMessage)).toEqual([
+          { type: "thinking.done", thinking: DEEPSEEK_THOUGHT, fidelity },
+        ]);
+        expect(historyMessage.usage_metadata).toEqual({
+          cached_tokens: 0,
+          prompt_tokens: 139,
+          thoughts_tokens: 21,
+          response_tokens: 88,
+        });
+        expect(modelInput.find((item) => item.type === "reasoning")).toEqual({
+          type: "reasoning",
+          summary: [{ type: "summary_text", text: DEEPSEEK_THOUGHT }],
+          encrypted_content: fidelity.encrypted_content,
+        });
+      }
+    });
+  });
+
+  test("deepseek-official reads it as thinking and sends it back as reasoning_text", async () => {
+    await withDebug(async () => {
       const client = new AutoLLMClient({
         model: "deepseek-v4.1-flash",
         apiKey: "test-key",
@@ -739,13 +799,7 @@ describe("DeepSeek reasoning on the summary channel", () => {
         summary: [],
         content: [{ type: "reasoning_text", text: DEEPSEEK_THOUGHT }],
       });
-    } finally {
-      if (debug === undefined) {
-        delete process.env.MMSP_DEBUG;
-      } else {
-        process.env.MMSP_DEBUG = debug;
-      }
-    }
+    });
   });
 });
 

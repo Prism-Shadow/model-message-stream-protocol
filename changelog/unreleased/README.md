@@ -2,4 +2,4 @@
 
 [中文版](README.zh.md)
 
-- [2026-12-10] `deepseek-official` read DeepSeek reasoning streamed on the Responses summary channel (`response.reasoning_summary_text.delta`), as TokenDance serves `deepseek-v4.1-flash`, so those turns keep their thinking and replay it as `reasoning_text`. ([details](2026-12-10-deepseek-summary-channel.md), [#373](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/373))
+- [2026-12-10] TokenDance's `deepseek-v4.1-flash` and `deepseek-v4-flash-0731` rows switched from `deepseek-official` to `openai-responses`, which keeps and replays the chain of thought the gateway streams on the Responses summary channel; `deepseek-official` reads that channel too. ([details](2026-12-10-tokendance-deepseek-thinking.md), [#373](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/373))

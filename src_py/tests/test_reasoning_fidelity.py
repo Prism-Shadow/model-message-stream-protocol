@@ -24,7 +24,7 @@ import pytest
 from google.genai import types
 from stream_grammar import assert_stream_grammar
 
-from mmsp import AutoLLMClient
+from mmsp import AutoLLMClient, list_supported_models
 from mmsp.types import UniEvent
 
 
@@ -661,7 +661,42 @@ def _deepseek_summary_channel_events() -> list[object]:
 
 
 @pytest.mark.asyncio
-async def test_deepseek_reasoning_on_the_summary_channel_is_read_as_thinking_and_goes_back_as_reasoning_text(
+@pytest.mark.parametrize("model", ["deepseek-v4.1-flash", "deepseek-v4-flash-0731"])
+async def test_tokendance_registry_rows_read_deepseek_summary_reasoning_with_openai_responses_and_replay_it(
+    monkeypatch: pytest.MonkeyPatch, model: str
+):
+    # a debug run raises on any event the client does not know
+    monkeypatch.setenv("MMSP_DEBUG", "1")
+    row = next(
+        entry
+        for entry in list_supported_models()
+        if entry["model"] == model and entry["base_url"] == "https://tokendance.space/gateway/v1"
+    )
+    client = AutoLLMClient(model=row["model"], api_key="test-key", client_type=row["client"], base_url=row["base_url"])
+    assert client._client.__class__.__name__ == "OpenaiResponsesClient"  # noqa: SLF001
+    _install_fake_responses_stream(client, _deepseek_summary_channel_events())
+
+    _events, history_message, model_input = await _run_turn_and_replay(client)
+
+    fidelity = {"channel": "summary", "encrypted_content": "5954b20b-f782-434c-a786-bd58626c9625-0"}
+    assert [item for item in history_message["content_items"] if item["type"] == "thinking.done"] == [
+        {"type": "thinking.done", "thinking": DEEPSEEK_THOUGHT, "fidelity": fidelity}
+    ]
+    assert history_message["usage_metadata"] == {
+        "cached_tokens": 0,
+        "prompt_tokens": 139,
+        "thoughts_tokens": 21,
+        "response_tokens": 88,
+    }
+    assert next(item for item in model_input if item.get("type") == "reasoning") == {
+        "type": "reasoning",
+        "summary": [{"type": "summary_text", "text": DEEPSEEK_THOUGHT}],
+        "encrypted_content": fidelity["encrypted_content"],
+    }
+
+
+@pytest.mark.asyncio
+async def test_deepseek_official_reads_summary_channel_reasoning_as_thinking_and_sends_it_back_as_reasoning_text(
     monkeypatch: pytest.MonkeyPatch,
 ):
     # a debug run raises on any event the client does not know
