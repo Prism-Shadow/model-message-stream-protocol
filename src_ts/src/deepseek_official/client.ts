@@ -271,8 +271,8 @@ export class DeepSeekOfficialClient extends LLMClient {
 
           contentItems.push({ type: "input_image", image_url: item.image_url });
         } else if (item.type === "thinking.done") {
-          // DeepSeek carries the chain of thought as plain reasoning_text and ignores the
-          // summary and encrypted_content channels, so the item is rebuilt from the text
+          // DeepSeek takes the chain of thought back as plain reasoning_text, whichever channel
+          // streamed it, and ignores encrypted_content, so the item is rebuilt from the text
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const reasoning: any = { type: "reasoning", summary: [] };
           if (item.thinking) {
@@ -379,7 +379,13 @@ export class DeepSeekOfficialClient extends LLMClient {
         text: modelOutput.delta,
         fidelity: { item_id: modelOutput.item_id },
       });
-    } else if (deepseekEventType === "response.reasoning_text.delta") {
+    } else if (
+      deepseekEventType === "response.reasoning_text.delta" ||
+      deepseekEventType === "response.reasoning_summary_text.delta"
+    ) {
+      // api.deepseek.com streams the chain of thought as reasoning_text; a gateway serving
+      // DeepSeek on its own Responses path (TokenDance, live capture 2026-12-10) streams the same
+      // raw chain of thought on the summary channel
       contentItems.push({
         type: "thinking.delta",
         thinking: modelOutput.delta,
@@ -453,6 +459,9 @@ export class DeepSeekOfficialClient extends LLMClient {
         "response.output_item.done",
         "response.output_text.done",
         "response.reasoning_text.done",
+        "response.reasoning_summary_part.added",
+        "response.reasoning_summary_part.done",
+        "response.reasoning_summary_text.done",
         "response.function_call_arguments.done",
         "response.content_part.added",
         "response.content_part.done",

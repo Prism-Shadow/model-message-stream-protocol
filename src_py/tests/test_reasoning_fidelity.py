@@ -621,6 +621,71 @@ def _message_item_done_event(item_id: str, phase: str, text: str) -> object:
     )
 
 
+# A gateway serving DeepSeek on its own Responses path streams the raw chain of thought on the
+# summary channel, never as reasoning_text: the TokenDance capture of 2026-12-10
+# (api_captures/deepseek_responses/tokendance/, deepseek-v4.1-flash), trimmed to two deltas, with
+# the item ids and the encrypted_content shortened.
+DEEPSEEK_REASONING_ID = "rs_0217969192185340000ffffac18038f670e12"
+DEEPSEEK_THOUGHT = "Need compute: 37*43 = 1480 +111 = 1591."
+
+
+def _deepseek_summary_channel_events() -> list[object]:
+    def reasoning_item(summary: list[object], status: str) -> object:
+        return SimpleNamespace(
+            id=DEEPSEEK_REASONING_ID,
+            type="reasoning",
+            summary=summary,
+            status=status,
+            encrypted_content="5954b20b-f782-434c-a786-bd58626c9625-0",
+        )
+
+    def summary_event(event_type: str, **fields: object) -> object:
+        return SimpleNamespace(
+            type=event_type, item_id=DEEPSEEK_REASONING_ID, output_index=0, summary_index=0, **fields
+        )
+
+    part = SimpleNamespace(type="summary_text", text=DEEPSEEK_THOUGHT)
+    message_id = "msg_02179691922006200000ffffac18038f468072"
+    return [
+        SimpleNamespace(type="response.output_item.added", output_index=0, item=reasoning_item([], "in_progress")),
+        summary_event("response.reasoning_summary_part.added", part=SimpleNamespace(type="summary_text", text="")),
+        summary_event("response.reasoning_summary_text.delta", delta="Need compute: 37*43"),
+        summary_event("response.reasoning_summary_text.delta", delta=" = 1480 +111 = 1591."),
+        summary_event("response.reasoning_summary_text.done", text=DEEPSEEK_THOUGHT),
+        summary_event("response.reasoning_summary_part.done", part=part),
+        SimpleNamespace(type="response.output_item.done", output_index=0, item=reasoning_item([part], "completed")),
+        _message_item_added_event(message_id, "final_answer"),
+        _message_text_delta_event(message_id, "1591"),
+        _completed_event(),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_deepseek_reasoning_on_the_summary_channel_is_read_as_thinking_and_goes_back_as_reasoning_text(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    # a debug run raises on any event the client does not know
+    monkeypatch.setenv("MMSP_DEBUG", "1")
+    client = AutoLLMClient(
+        model="deepseek-v4.1-flash",
+        api_key="test-key",
+        client_type="deepseek-official",
+        base_url="https://gateway.example/v1",
+    )
+    _install_fake_responses_stream(client, _deepseek_summary_channel_events())
+
+    _events, history_message, model_input = await _run_turn_and_replay(client)
+
+    assert [item for item in history_message["content_items"] if item["type"] == "thinking.done"] == [
+        {"type": "thinking.done", "thinking": DEEPSEEK_THOUGHT}
+    ]
+    assert next(item for item in model_input if item.get("type") == "reasoning") == {
+        "type": "reasoning",
+        "summary": [],
+        "content": [{"type": "reasoning_text", "text": DEEPSEEK_THOUGHT}],
+    }
+
+
 # A message item's phase is known when the item is added, so it goes out once, on an empty delta,
 # and the item's done carries it. Nothing merges items after the fact: the message keeps one text
 # item per message item, and the replay starts a new message only where the phase changes.
