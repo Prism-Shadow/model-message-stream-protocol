@@ -13,7 +13,12 @@
 // limitations under the License.
 
 import { expect, describe, test } from "@jest/globals";
-import { AutoLLMClient, UniEvent, UniMessage } from "../src";
+import {
+  AutoLLMClient,
+  listSupportedModels,
+  UniEvent,
+  UniMessage,
+} from "../src";
 import { assertStreamGrammar } from "./streamGrammar";
 
 type FakeOpenAICompatibleClient = {
@@ -647,6 +652,156 @@ describe.each(RESPONSES_REASONING_CASES)(
     });
   },
 );
+
+// A gateway serving DeepSeek on its own Responses path streams the raw chain of thought on the
+// summary channel, never as reasoning_text: the TokenDance capture of 2026-12-10
+// (api_captures/deepseek_responses/tokendance/, deepseek-v4.1-flash), trimmed to two deltas,
+// with the item ids and the encrypted_content shortened.
+const DEEPSEEK_REASONING_ID = "rs_0217969192185340000ffffac18038f670e12";
+const DEEPSEEK_THOUGHT = "Need compute: 37*43 = 1480 +111 = 1591.";
+
+function deepseekSummaryChannelEvents(): unknown[] {
+  const reasoningItem = {
+    id: DEEPSEEK_REASONING_ID,
+    type: "reasoning",
+    summary: [] as unknown[],
+    status: "in_progress",
+    encrypted_content: "5954b20b-f782-434c-a786-bd58626c9625-0",
+  };
+  const part = { type: "summary_text", text: DEEPSEEK_THOUGHT };
+  const summaryEvent = { item_id: DEEPSEEK_REASONING_ID, output_index: 0 };
+  return [
+    {
+      type: "response.output_item.added",
+      output_index: 0,
+      item: reasoningItem,
+    },
+    {
+      type: "response.reasoning_summary_part.added",
+      ...summaryEvent,
+      summary_index: 0,
+      part: { type: "summary_text", text: "" },
+    },
+    {
+      type: "response.reasoning_summary_text.delta",
+      ...summaryEvent,
+      summary_index: 0,
+      delta: "Need compute: 37*43",
+    },
+    {
+      type: "response.reasoning_summary_text.delta",
+      ...summaryEvent,
+      summary_index: 0,
+      delta: " = 1480 +111 = 1591.",
+    },
+    {
+      type: "response.reasoning_summary_text.done",
+      ...summaryEvent,
+      summary_index: 0,
+      text: DEEPSEEK_THOUGHT,
+    },
+    {
+      type: "response.reasoning_summary_part.done",
+      ...summaryEvent,
+      summary_index: 0,
+      part,
+    },
+    {
+      type: "response.output_item.done",
+      output_index: 0,
+      item: { ...reasoningItem, summary: [part], status: "completed" },
+    },
+    messageItemAddedEvent(
+      "msg_02179691922006200000ffffac18038f468072",
+      "final_answer",
+    ),
+    messageTextDeltaEvent("msg_02179691922006200000ffffac18038f468072", "1591"),
+    completedEvent(),
+  ];
+}
+
+/** Runs `body` with MMSP_DEBUG set, so a client raises on any event it does not know. */
+async function withDebug(body: () => Promise<void>): Promise<void> {
+  const debug = process.env.MMSP_DEBUG;
+  process.env.MMSP_DEBUG = "1";
+  try {
+    await body();
+  } finally {
+    if (debug === undefined) {
+      delete process.env.MMSP_DEBUG;
+    } else {
+      process.env.MMSP_DEBUG = debug;
+    }
+  }
+}
+
+describe("DeepSeek reasoning on the summary channel", () => {
+  test("TokenDance's registry rows read it with openai-responses and replay it with its encrypted_content", async () => {
+    await withDebug(async () => {
+      for (const model of ["deepseek-v4.1-flash", "deepseek-v4-flash-0731"]) {
+        const row = listSupportedModels().find(
+          (entry) =>
+            entry.model === model &&
+            entry.base_url === "https://tokendance.space/gateway/v1",
+        )!;
+        const client = new AutoLLMClient({
+          model: row.model,
+          apiKey: "test-key",
+          clientType: row.client,
+          baseUrl: row.base_url,
+        });
+        expect(
+          (client as unknown as { _client: object })._client.constructor.name,
+        ).toBe("OpenaiResponsesClient");
+        installFakeResponsesStream(client, deepseekSummaryChannelEvents());
+
+        const { historyMessage, modelInput } = await runTurnAndReplay(client);
+
+        const fidelity = {
+          channel: "summary",
+          encrypted_content: "5954b20b-f782-434c-a786-bd58626c9625-0",
+        };
+        expect(thinkingItems(historyMessage)).toEqual([
+          { type: "thinking.done", thinking: DEEPSEEK_THOUGHT, fidelity },
+        ]);
+        expect(historyMessage.usage_metadata).toEqual({
+          cached_tokens: 0,
+          prompt_tokens: 139,
+          thoughts_tokens: 21,
+          response_tokens: 88,
+        });
+        expect(modelInput.find((item) => item.type === "reasoning")).toEqual({
+          type: "reasoning",
+          summary: [{ type: "summary_text", text: DEEPSEEK_THOUGHT }],
+          encrypted_content: fidelity.encrypted_content,
+        });
+      }
+    });
+  });
+
+  test("deepseek-official reads it as thinking and sends it back as reasoning_text", async () => {
+    await withDebug(async () => {
+      const client = new AutoLLMClient({
+        model: "deepseek-v4.1-flash",
+        apiKey: "test-key",
+        clientType: "deepseek-official",
+        baseUrl: "https://gateway.example/v1",
+      });
+      installFakeResponsesStream(client, deepseekSummaryChannelEvents());
+
+      const { historyMessage, modelInput } = await runTurnAndReplay(client);
+
+      expect(thinkingItems(historyMessage)).toEqual([
+        { type: "thinking.done", thinking: DEEPSEEK_THOUGHT },
+      ]);
+      expect(modelInput.find((item) => item.type === "reasoning")).toEqual({
+        type: "reasoning",
+        summary: [],
+        content: [{ type: "reasoning_text", text: DEEPSEEK_THOUGHT }],
+      });
+    });
+  });
+});
 
 function messageItemAddedEvent(itemId: string, phase: string): unknown {
   return {

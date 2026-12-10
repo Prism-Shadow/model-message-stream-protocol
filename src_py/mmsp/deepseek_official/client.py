@@ -203,8 +203,9 @@ class DeepSeekOfficialClient(LLMClient):
 
                     content_items.append({"type": "input_image", "image_url": item["image_url"]})
                 elif item["type"] == "thinking.done":
-                    # DeepSeek carries the chain of thought as plain reasoning_text and ignores the
-                    # summary and encrypted_content channels, so the item is rebuilt from the text
+                    # DeepSeek takes the chain of thought back as plain reasoning_text, whichever
+                    # channel streamed it, and ignores encrypted_content, so the item is rebuilt from
+                    # the text
                     reasoning = {"type": "reasoning", "summary": []}
                     if item["thinking"]:
                         reasoning["content"] = [{"type": "reasoning_text", "text": item["thinking"]}]
@@ -291,7 +292,10 @@ class DeepSeekOfficialClient(LLMClient):
                 }
             )
 
-        elif deepseek_event_type == "response.reasoning_text.delta":
+        elif deepseek_event_type in ("response.reasoning_text.delta", "response.reasoning_summary_text.delta"):
+            # api.deepseek.com streams the chain of thought as reasoning_text; a gateway serving
+            # DeepSeek on its own Responses path (TokenDance, live capture 2026-12-10) streams the
+            # same raw chain of thought on the summary channel
             content_items.append(
                 {
                     "type": "thinking.delta",
@@ -362,6 +366,9 @@ class DeepSeekOfficialClient(LLMClient):
             "response.output_item.done",
             "response.output_text.done",
             "response.reasoning_text.done",
+            "response.reasoning_summary_part.added",
+            "response.reasoning_summary_part.done",
+            "response.reasoning_summary_text.done",
             "response.function_call_arguments.done",
             "response.content_part.added",
             "response.content_part.done",

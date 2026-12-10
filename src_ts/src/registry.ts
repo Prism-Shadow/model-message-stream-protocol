@@ -2580,7 +2580,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
   {
     // weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double on this row and the
     // next. This one takes the gateway's Messages path, the catalog pricing Responses for it
-    // not at all; the next takes Responses through deepseek-official
+    // not at all; the next takes Responses through openai-responses
     model: "deepseek-v4.1-flash-1017",
     base_url: TOKENDANCE_ANTHROPIC,
     client: "ant-messages",
@@ -2590,9 +2590,11 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     pricing: cny(0.8, 3.2, 0.016),
   },
   {
+    // the gateway's Responses path streams DeepSeek's chain of thought on the summary channel,
+    // with an encrypted_content, as the OpenAI-shaped server openai-responses speaks to
     model: "deepseek-v4.1-flash",
     base_url: TOKENDANCE,
-    client: "deepseek-official",
+    client: "openai-responses",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
@@ -2620,10 +2622,11 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     pricing: cny(4.5, 13.5, 0.15),
   },
   {
-    // weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are 2.4/7.2/0.08 CNY
+    // weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are 2.4/7.2/0.08 CNY; Responses
+    // through openai-responses, as deepseek-v4.1-flash
     model: "deepseek-v4-flash-0731",
     base_url: TOKENDANCE,
-    client: "deepseek-official",
+    client: "openai-responses",
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
