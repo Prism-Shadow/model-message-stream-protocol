@@ -11,11 +11,12 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
+from mmsp import EmptyResponseError
+
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 import probe  # noqa: E402
-from mmsp import EmptyResponseError  # noqa: E402
 
 
 SETTINGS = json.loads(Path(probe.DEFAULT_TARGETS).read_text(encoding="utf-8"))
