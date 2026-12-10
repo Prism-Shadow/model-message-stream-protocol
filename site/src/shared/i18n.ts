@@ -81,7 +81,7 @@ export const STRINGS = {
     status: {
       title: "Model Status",
       description:
-        "A daily probe of the model channels MMSP watches: whether each answer completes, thinks and calls a tool with valid arguments, time to first token, tokens per second, and what the probe costs.",
+        "One probe a day per model channel MMSP watches: does the answer complete, return its thinking where the model shows it, and call a tool with valid arguments; plus time to first token, tokens per second, and what the probe costs.",
       // the worst status of the probed channels names the page; a channel without a key is left out
       overall: {
         up: "All systems normal",
@@ -110,16 +110,20 @@ export const STRINGS = {
       // the three checks of every sample, each an icon with its result in the tooltip
       checks: { completion: "Completion", thinking: "Thinking", tool_args: "Tool arguments" },
       checkLine: "{check}: {result}",
+      checkPass: "passed",
       checkPassed: "{pass} of {of} passed",
       checkNa: "not checked",
-      checkUnjudged: "no sample completed",
-      reasons: {
-        error: "request failed",
-        no_thinking: "no thinking returned",
-        no_tool_call: "no tool call",
-        many_tool_calls: "more than one tool call",
-        bad_arguments: "arguments not valid JSON or off the schema",
+      checkUnjudged: "the request failed",
+      // a failed check as one short line in the tooltips and the day card
+      failures: {
+        error: "Request failed",
+        no_thinking: "No thinking returned",
+        no_tool_call: "No tool call",
+        many_tool_calls: "More than one tool call",
+        bad_arguments: "Tool arguments off the schema",
       },
+      failureCount: " ({pass} of {of})",
+      failureError: "{line}: {error}",
       trigger: "Run a check now",
       triggerNote: "Opens the workflow on GitHub; only repository members can run it. This page refreshes when the result lands.",
       waiting: "Waiting for the result: checked every minute, for up to 30 minutes.",
@@ -209,7 +213,7 @@ export const STRINGS = {
     },
     status: {
       title: "模型监测",
-      description: "每天探测 MMSP 关注的模型渠道：回答是否完成、是否返回思考、工具参数是否合法，以及首 token 延迟、每秒 token 数和探测本身的花费。",
+      description: "每天对 MMSP 关注的每个模型渠道探测一次：回答是否完成、会展示思考的模型是否返回思考、工具参数是否合法，以及首 token 延迟、每秒 token 数和探测本身的花费。",
       overall: {
         up: "全部正常",
         degraded: "性能降级",
@@ -235,16 +239,19 @@ export const STRINGS = {
       samples: "{n} 次采样中 {ok} 次应答",
       checks: { completion: "完成", thinking: "思考", tool_args: "工具参数" },
       checkLine: "{check}：{result}",
+      checkPass: "通过",
       checkPassed: "{of} 次中 {pass} 次通过",
       checkNa: "不检测",
-      checkUnjudged: "没有完成的采样",
-      reasons: {
+      checkUnjudged: "请求失败",
+      failures: {
         error: "请求失败",
         no_thinking: "未返回思考内容",
-        no_tool_call: "未调用工具",
+        no_tool_call: "没有调用工具",
         many_tool_calls: "调用了不止一次工具",
-        bad_arguments: "参数不是合法 JSON 或不符合 schema",
+        bad_arguments: "工具参数不符合格式",
       },
+      failureCount: "（{pass}/{of}）",
+      failureError: "{line}：{error}",
       trigger: "立即检测一次",
       triggerNote: "在 GitHub 上打开该工作流，仅仓库成员可运行；结果提交后本页自动刷新。",
       waiting: "等待检测结果：每分钟查看一次，最多 30 分钟。",

@@ -5,6 +5,7 @@ Run from src_py with mmsp installed: `uv run python -m unittest discover -s ../.
 
 import asyncio
 import json
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -65,7 +66,7 @@ class FakeClient:
 
 def answer(client: FakeClient, expect: dict[str, Any] | None = None) -> dict[str, Any]:
     expect = expect or {"thinking": "text", "tool": TOOL}
-    with mock.patch.object(probe, "SAMPLE_GAP_S", 0):
+    with mock.patch.object(probe, "RETRY_GAP_S", 0):
         return asyncio.run(probe.probe_sample(client, "prompt", {"max_tokens": 100}, expect, []))
 
 
@@ -138,7 +139,7 @@ class ToolCheckTest(unittest.TestCase):
                 self.assertIn(where, sample["tool_args_error"])
 
     def test_a_target_without_tool_support_is_not_judged_and_is_sent_no_tool(self):
-        target = {"model": "m", "client": "c", "base_url": "b", "api_key_env": "K", "tools": False}
+        target = {"model": "m", "client": "c", "base_url": "b", "api_key_env": "K", "thinking": "text", "tools": False}
         config = probe.uni_config(SETTINGS)
         self.assertIn("tools", config)
         self.assertNotIn("tools", probe.target_config(config, target))
@@ -167,57 +168,84 @@ class CompletionTest(unittest.TestCase):
         self.assertIsNotNone(sample["ttft_ms"])
 
 
-def sample_with(**checks: str | None) -> dict[str, Any]:
-    return {"checks": {"completion": "pass", "thinking": "pass", "tool_args": "pass"} | checks}
+TARGET = {"model": "m", "client": "c", "base_url": "b", "api_key_env": "STATUS_TEST_KEY"}
+
+
+def probe_once(events: list[Any] | Exception, **declared: Any) -> tuple[dict[str, Any], list[FakeClient]]:
+    """Probe one target whose client answers with the events (or fails to be built with the exception)."""
+    built: list[FakeClient] = []
+
+    def client(**_: Any) -> FakeClient:
+        if isinstance(events, Exception):
+            raise events
+        built.append(FakeClient(list(events)))
+        return built[-1]
+
+    target = TARGET | declared
+    with (
+        mock.patch.object(probe, "AutoLLMClient", client),
+        mock.patch.dict(os.environ, {"STATUS_TEST_KEY": "not-a-real-key"}),
+    ):
+        entry = asyncio.run(
+            probe.probe_target(target, SETTINGS, probe.uni_config(SETTINGS), None, [], asyncio.Semaphore(1))
+        )
+    return entry, built
+
+
+GOOD = [thinking("Plan the story."), *call(GOOD_ARGUMENTS), stop()]
 
 
 class TargetStatusTest(unittest.TestCase):
-    EXPECT = {"thinking": "text", "tool": TOOL}
+    def test_a_run_asks_each_target_once_and_judges_every_check_on_that_answer(self):
+        entry, built = probe_once(GOOD, thinking="text")
+        self.assertEqual(len(built[0].configs), 1)
+        self.assertEqual(entry["status"], "up")
+        self.assertEqual(
+            entry["checks"],
+            {
+                "completion": {"pass": 1, "of": 1, "reason": None},
+                "thinking": {"pass": 1, "of": 1, "reason": None},
+                "tool_args": {"pass": 1, "of": 1, "reason": None},
+            },
+        )
 
-    def status(self, samples: list[dict[str, Any]], attempted: int = 3, expect: dict[str, Any] | None = None):
-        checks = probe.summarize_checks(samples, attempted, expect or self.EXPECT)
-        return probe.target_status(checks), checks
+    def test_a_target_declared_to_think_that_returns_no_thinking_is_degraded(self):
+        entry, _ = probe_once([*call(GOOD_ARGUMENTS), stop()], thinking="text")
+        self.assertEqual(entry["status"], "degraded")
+        self.assertEqual(entry["checks"]["thinking"], {"pass": 0, "of": 1, "reason": "no_thinking"})
 
-    def test_every_check_passing_on_every_sample_is_up(self):
-        status, checks = self.status([sample_with()] * 3)
-        self.assertEqual(status, "up")
-        self.assertEqual(checks["thinking"], {"pass": 3, "of": 3, "reason": None})
+    def test_a_target_that_declares_nothing_is_not_checked_for_thinking(self):
+        entry, _ = probe_once([*call(GOOD_ARGUMENTS), stop()])
+        self.assertEqual(entry["status"], "up")
+        self.assertIsNone(entry["checks"]["thinking"])
 
-    def test_missing_thinking_on_every_sample_is_degraded_with_its_reason(self):
-        status, checks = self.status([sample_with(thinking="no_thinking")] * 3)
-        self.assertEqual(status, "degraded")
-        self.assertEqual(checks["thinking"], {"pass": 0, "of": 3, "reason": "no_thinking"})
-        self.assertEqual(checks["completion"], {"pass": 3, "of": 3, "reason": None})
+    def test_a_target_declared_by_tokens_passes_on_billed_thinking_without_text(self):
+        entry, _ = probe_once([*call(GOOD_ARGUMENTS), stop()], thinking="tokens")
+        self.assertEqual(entry["status"], "up")
 
-    def test_one_bad_tool_call_is_degraded(self):
-        status, checks = self.status([sample_with(), sample_with(tool_args="bad_arguments"), sample_with()])
-        self.assertEqual(status, "degraded")
-        self.assertEqual(checks["tool_args"], {"pass": 2, "of": 3, "reason": "bad_arguments"})
+    def test_bad_tool_arguments_are_degraded(self):
+        entry, _ = probe_once([thinking("Plan."), *call('{"title": "T"}'), stop()], thinking="text")
+        self.assertEqual(entry["status"], "degraded")
+        self.assertEqual(entry["checks"]["tool_args"], {"pass": 0, "of": 1, "reason": "bad_arguments"})
 
-    def test_a_failed_sample_counts_against_completion_only(self):
-        failed = {"checks": {"completion": "error", "thinking": None, "tool_args": None}}
-        status, checks = self.status([sample_with(), failed, sample_with()])
-        self.assertEqual(status, "degraded")
-        self.assertEqual(checks["completion"], {"pass": 2, "of": 3, "reason": "error"})
-        self.assertEqual(checks["thinking"], {"pass": 2, "of": 2, "reason": None})
+    def test_a_failed_request_is_down_and_judges_nothing_else(self):
+        entry, _ = probe_once([thinking("Plan."), RuntimeError("upstream 502")], thinking="text")
+        self.assertEqual(entry["status"], "down")
+        self.assertEqual(entry["checks"]["completion"], {"pass": 0, "of": 1, "reason": "error"})
+        self.assertEqual(entry["checks"]["thinking"], {"pass": 0, "of": 0, "reason": None})
+        self.assertEqual(entry["error"], "RuntimeError: upstream 502")
 
-    def test_no_sample_completing_is_down(self):
-        failed = {"checks": {"completion": "error", "thinking": None, "tool_args": None}}
-        status, checks = self.status([failed] * 3)
-        self.assertEqual(status, "down")
-        self.assertEqual(checks["thinking"], {"pass": 0, "of": 0, "reason": None})
+    def test_a_client_that_cannot_be_built_is_down(self):
+        entry, _ = probe_once(ValueError("no such client"), thinking="text")
+        self.assertEqual(entry["status"], "down")
+        self.assertEqual(entry["checks"]["completion"], {"pass": 0, "of": 1, "reason": "error"})
 
-    def test_a_client_that_could_not_be_built_fails_every_sample(self):
-        status, checks = self.status([])
-        self.assertEqual(status, "down")
-        self.assertEqual(checks["completion"], {"pass": 0, "of": 3, "reason": "error"})
-
-    def test_checks_a_target_does_not_take_are_left_out(self):
-        samples = [sample_with(thinking=None, tool_args=None)] * 3
-        status, checks = self.status(samples, expect={"thinking": False, "tool": None})
-        self.assertEqual(status, "up")
-        self.assertIsNone(checks["thinking"])
-        self.assertIsNone(checks["tool_args"])
+    def test_a_target_without_a_key_is_nokey_and_not_judged(self):
+        entry = asyncio.run(
+            probe.probe_target(TARGET, SETTINGS, probe.uni_config(SETTINGS), None, [], asyncio.Semaphore(1))
+        )
+        self.assertEqual(entry["status"], "nokey")
+        self.assertIsNone(entry["checks"])
 
 
 class RedactionTest(unittest.TestCase):

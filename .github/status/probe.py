@@ -1,11 +1,11 @@
 """Probe the configured model channels and record their status, speed and cost.
 
 Each target in targets.json is a registry triple (client, base_url, model) plus the environment
-variable that holds its key. Every target answers the same prompt a few times in a row, each answer a
-thinking turn that ends in one call of the offered tool, and every sample is judged by three checks:
-it completed, it carried thinking, and its tool call's arguments are JSON that fits the tool's
-schema. The run updates the files the site's status board reads; README.md beside this script
-describes them.
+variable that holds its key. Every target answers the same prompt once per run, in a thinking turn
+that ends in one call of the offered tool, and that one answer is judged by three checks: it
+completed, it carried thinking (where the target declares it does), and its tool call's arguments
+are JSON that fits the tool's schema. The run updates the files the site's status board reads;
+README.md beside this script describes them.
 
 Run from the repository root with mmsp installed:
 
@@ -29,8 +29,11 @@ from mmsp import AutoLLMClient, EmptyResponseError, ThinkingLevel, list_supporte
 
 HISTORY_DAYS = 365
 SAMPLE_TIMEOUT_S = 120
-SAMPLE_GAP_S = 2
-# targets run side by side, at most this many at once; the samples of one target never overlap
+# one answer per target per run; the files keep the count, which runs before 2026-12-10 set to 3
+SAMPLES = 1
+# the pause before an answer is asked again with a roomier max_tokens
+RETRY_GAP_S = 2
+# targets run side by side, at most this many at once
 CONCURRENCY = 4
 ERROR_CHARS = 200
 USAGE_FIELDS = ("cached_tokens", "prompt_tokens", "thoughts_tokens", "response_tokens")
@@ -38,7 +41,8 @@ TARGET_FIELDS = ("model", "client", "base_url", "api_key_env")
 # the checks of every sample, in the order the board shows them
 CHECKS = ("completion", "thinking", "tool_args")
 # what a target's "thinking" declares: thinking text is required, or (for a provider that bills
-# thinking but returns no text of it) reported thinking tokens are enough, or it is not checked
+# thinking without always returning its text) reported thinking tokens are enough, or, by default,
+# it is not checked
 THINKING_EXPECTATIONS = ("text", "tokens", False)
 DEFAULT_TARGETS = Path(__file__).resolve().with_name("targets.json")
 # Google's SDK puts a Gemini API key in request URLs, and an error may quote the URL
@@ -89,15 +93,16 @@ def target_config(config: dict[str, Any], target: dict[str, Any]) -> dict[str, A
 
 
 def expectations(settings: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
-    """What the checks of one target's samples require.
+    """What the checks of one target's answer require.
 
     The registry records no thinking or tool capability, so targets.json declares them per target:
-    `"thinking"` is "text" (the default: the answer must carry non-empty thinking text), "tokens" (a
-    provider that bills thinking without returning its text passes on thoughts_tokens > 0) or false
-    (not checked); `"tools": false` sends no tool and leaves the tool check out. A run without a
+    `"thinking"` is "text" (the answer must carry non-empty thinking text), "tokens" (a provider that
+    bills thinking without always returning its text passes on thoughts_tokens > 0) or false, the
+    default (not checked: a model that does not think, or may skip thinking by design, never shows as
+    degraded for it); `"tools": false` sends no tool and leaves the tool check out. A run without a
     thinking level or without a tool checks neither.
     """
-    thinking = target.get("thinking", "text") if settings.get("thinking_level") else False
+    thinking = target.get("thinking", False) if settings.get("thinking_level") else False
     tool = settings.get("tool") if target.get("tools", True) else None
     return {"thinking": thinking, "tool": tool}
 
@@ -118,13 +123,11 @@ def load_settings(path: Path, only: list[str]) -> tuple[dict[str, Any], list[dic
         missing = [field for field in TARGET_FIELDS if not target.get(field)]
         if missing:
             raise SystemExit(f"{path}: target {target} lacks {', '.join(missing)}")
-        if target.get("thinking", "text") not in THINKING_EXPECTATIONS:
+        if target.get("thinking", False) not in THINKING_EXPECTATIONS:
             raise SystemExit(f"{path}: target {target['model']} has thinking {target['thinking']!r}")
     keys = [target_key(target) for target in targets]
     if len(set(keys)) != len(keys):
         raise SystemExit(f"{path}: a target is listed twice")
-    if int(settings.get("samples", 0)) < 1:
-        raise SystemExit(f"{path}: samples must be at least 1")
     tool = settings.get("tool")
     if tool is not None and not (tool.get("name") and isinstance(tool.get("parameters"), dict)):
         raise SystemExit(f"{path}: tool needs a name and a parameters schema")
@@ -367,7 +370,7 @@ async def probe_sample(
     roomier = dict(config)
     if "max_tokens" in roomier:
         roomier["max_tokens"] = 2 * roomier["max_tokens"]
-    await asyncio.sleep(SAMPLE_GAP_S)
+    await asyncio.sleep(RETRY_GAP_S)
     retry, _ = await probe_answer(client, prompt, roomier, expect, secrets)
     if sample["usage"] is not None:
         spent = retry["usage"] or zero_usage()
@@ -442,7 +445,6 @@ async def probe_target(
     async with semaphore:
         errors: list[str] = []
         try:
-            # one client for every sample, so that only the first pays for connecting and signing in
             client = AutoLLMClient(
                 model=target["model"],
                 api_key=api_key,
@@ -452,10 +454,7 @@ async def probe_target(
         except Exception as exc:
             errors.append(describe_error(exc, secrets))
         else:
-            for index in range(int(settings["samples"])):
-                if index:
-                    await asyncio.sleep(SAMPLE_GAP_S)
-                entry["samples"].append(await probe_sample(client, settings["prompt"], sent, expect, secrets))
+            entry["samples"].append(await probe_sample(client, settings["prompt"], sent, expect, secrets))
 
     for sample in entry["samples"]:
         if sample["usage"] is not None:
@@ -467,7 +466,7 @@ async def probe_target(
     ttfts = [sample["ttft_ms"] for sample in succeeded if sample["ttft_ms"] is not None]
     rates = [sample["tps"] for sample in succeeded if sample["tps"] is not None]
     entry["ok"] = len(succeeded)
-    entry["checks"] = summarize_checks(entry["samples"], int(settings["samples"]), expect)
+    entry["checks"] = summarize_checks(entry["samples"], SAMPLES, expect)
     entry["status"] = target_status(entry["checks"])
     entry["ttft_ms"] = round(statistics.median(ttfts)) if ttfts else None
     entry["tps"] = round(statistics.median(rates), 1) if rates else None
@@ -647,7 +646,7 @@ def main() -> None:
     run = {
         "generated_at": utc_stamp(now),
         "run_id": str(args.run_id),
-        "samples": int(settings["samples"]),
+        "samples": SAMPLES,
         "targets": entries,
     }
     write_run(args.out, run, date)

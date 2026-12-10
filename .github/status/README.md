@@ -8,16 +8,15 @@
 
 | Field | Meaning |
 | --- | --- |
-| `samples` | Answers per target per run, one after another, 2 s apart |
-| `max_tokens`, `thinking_level`, `thinking_summary` | The `UniConfig` every sample sends |
-| `prompt` | The user message every sample sends: a story of about 300 words, saved through one call of `tool` |
-| `tool` | The one tool every sample is offered (`UniConfig.tools`), with the JSON schema its arguments are checked against |
+| `max_tokens`, `thinking_level`, `thinking_summary` | The `UniConfig` every request sends; `low` is the lowest level at which the thinking models still think |
+| `prompt` | The user message every request sends: a story of about 50 words, saved through one call of `tool` |
+| `tool` | The one tool every request is offered (`UniConfig.tools`), with the JSON schema its arguments are checked against |
 | `targets[].model`, `.client`, `.base_url` | The registry entry's `model`, `client` and `base_url`, copied exactly from `list_supported_models()` |
 | `targets[].api_key_env` | The environment variable that holds the key |
-| `targets[].thinking` | Optional. `"text"` (the default): an answer must carry thinking text. `"tokens"`: the provider bills thinking without returning its text, so `thoughts_tokens > 0` is enough. `false`: not checked |
+| `targets[].thinking` | Optional. `"text"`: the answer must carry thinking text. `"tokens"`: the provider bills thinking without always returning its text, so `thoughts_tokens > 0` is enough. `false` or absent: not checked, shown as n/a |
 | `targets[].tools` | Optional. `false` for a model without tool calling: it is sent no tool, and the tool check is not judged |
 
-The registry records prices and modalities, not whether a model thinks or calls tools, so `thinking` and `tools` are declared here. `"tokens"` is for a provider that withholds thinking text by design, such as a Responses endpoint that returns no reasoning summary for a short answer. A channel whose model returns its thinking text elsewhere but which drops it on the way stays `"text"`, so the board shows the loss. The prompt asks the model to plan in its thinking first, so that a model that may skip thinking at a low effort still thinks.
+The registry records prices and modalities, not whether a model thinks or calls tools, so `thinking` and `tools` are declared here, from the vendor's docs and live behaviour. A target that declares nothing is not checked for thinking, so a new target never shows as degraded for want of a declaration. A model that does not think, or may skip thinking by design (Claude's adaptive thinking at a low effort), is left undeclared. `"tokens"` is for a provider that withholds thinking text, or a model whose light thinking may carry no text (GLM-5.3 at `low`). A channel whose model returns its thinking text elsewhere but which drops it on the way stays `"text"`, so the board shows the loss. The prompt asks the model to plan in its thinking first, so that a model that thinks lightly at `low` still thinks.
 
 To add a target, copy the triple of a registry entry and name its key variable. A key the workflow does not pass yet needs a repository secret and a line in the `env:` of the Probe step in `status.yml`. A triple the registry lacks is still probed, with a warning, and its cost is `null`.
 
@@ -25,13 +24,13 @@ To add a target, copy the triple of a registry entry and name its key variable. 
 
 - **TTFT**: from the request to the first non-empty text, thinking or tool-call argument delta.
 - **TPS**: thoughts plus response tokens, over the time from the first such delta to the last.
-- **Checks**: one request per sample, judged three ways.
-  - `completion`: the answer completed. It fails (`error`) on any error or after 120 s, with one exception: an answer that is all thinking and stopped at `max_tokens` (`EmptyResponseError` with finish reason `length`) means the budget was too small for that answer, not that the channel failed, so the sample is asked once more with twice the `max_tokens`, and only that second answer decides it.
+- **Checks**: one request per target per run, judged three ways.
+  - `completion`: the answer completed. It fails (`error`) on any error or after 120 s, with one exception: an answer that is all thinking and stopped at `max_tokens` (`EmptyResponseError` with finish reason `length`) means the budget was too small for that answer, not that the channel failed, so it is asked once more with twice the `max_tokens`, and only that second answer decides it.
   - `thinking`: the answer carried non-empty thinking text, or for a `"tokens"` target reported `thoughts_tokens > 0`; else `no_thinking`.
   - `tool_args`: exactly one call of `tool` came back, and its arguments parse as JSON that fits the tool's schema (`type`, `enum`, `properties`, `required`, `additionalProperties: false`, `minLength`, `items`); else `no_tool_call`, `many_tool_calls` or `bad_arguments`.
   An answer that did not complete is judged on `completion` only.
-- **Status**: `up` when every sample completed and passed every check judged, `degraded` when some sample failed some check, `down` when no sample completed or the client could not be built, `nokey` when the key variable is empty (configuration, not an outage).
-- **Cost**: the summed usage at the registry's USD list price per million tokens, both answers of a retried sample included. Cached input is billed at the cache-hit price, or at the input price where the platform publishes none, and thinking at the output price. Promotions and peak-hour rates are not counted.
+- **Status**: `up` when the answer completed and passed every check judged, `degraded` when it completed but failed a check, `down` when it failed or the client could not be built, `nokey` when the key variable is empty (configuration, not an outage). Runs before 2026-12-10 asked three times: `up` when every answer completed, `degraded` when some did.
+- **Cost**: the usage at the registry's USD list price per million tokens, both answers of a retried request included. Cached input is billed at the cache-hit price, or at the input price where the platform publishes none, and thinking at the output price. Promotions and peak-hour rates are not counted.
 - **Errors**: `Class: message` on one line, at most 200 characters. Every `*_API_KEY` value in the environment, every `key=` URL parameter and every masked key tail a provider quotes (`****cdef`) is replaced by `***`.
 
 ## Data files
@@ -40,30 +39,30 @@ The key of every target is `<client>+<base_url>+<model>`, the registry triple jo
 
 ```jsonc
 // latest.json: the last result of every configured target
-{"generated_at": "2026-10-19T04:35:12Z", "run_id": "123456", "samples": 3,
+{"generated_at": "2026-10-19T04:35:12Z", "run_id": "123456", "samples": 1, // 3 before 2026-12-10
  "targets": {"<key>": {
    "model": "...", "client": "...", "base_url": "...",
    "status": "up",                       // "up" | "degraded" | "down" | "nokey"
-   "ok": 3, "ttft_ms": 412, "tps": 87.3, // medians over the samples that answered; null when none did
+   "ok": 1, "ttft_ms": 412, "tps": 87.3, // answers that completed; their medians, null when none did
    "usage": {"cached_tokens": 0, "prompt_tokens": 60, "thoughts_tokens": 40, "response_tokens": 1230}, // summed
    "cost_usd": 0.00031,                  // null when the registry has no price for the key
    "error": null,                        // the last error when a sample failed
    "checks": {                           // null without a key; a check the target is not judged on is null
-     "completion": {"pass": 3, "of": 3, "reason": null},           // of: every sample asked for
-     "thinking": {"pass": 0, "of": 3, "reason": "no_thinking"},    // of: the samples that completed
-     "tool_args": {"pass": 3, "of": 3, "reason": null}},           // reason: the last failure's, null when all passed
+     "completion": {"pass": 1, "of": 1, "reason": null},           // of: the answers asked for (1)
+     "thinking": {"pass": 0, "of": 1, "reason": "no_thinking"},    // of: the answers that completed
+     "tool_args": {"pass": 1, "of": 1, "reason": null}},           // reason: the failure's, null when it passed
    "checked_at": "2026-10-19T04:35:02Z"}}}
 // history.json: one entry per UTC day per target, the day's last run, the last 365 days; a day
 // written before ok, samples and error were recorded lacks them, and one written before 2026-12-10
 // lacks checks (its status then says only whether the samples answered)
-{"days": 365, "targets": {"<key>": {"2026-10-19": {"status": "up", "ok": 3, "ttft_ms": 412, "tps": 87.3, "cost_usd": 0.00031, "error": null, "checks": {"...": "..."}, "samples": 3}}}}
+{"days": 365, "targets": {"<key>": {"2026-10-19": {"status": "up", "ok": 1, "ttft_ms": 412, "tps": 87.3, "cost_usd": 0.00031, "error": null, "checks": {"...": "..."}, "samples": 1}}}}
 // history/2026.json: every day of one UTC year per target, the same day entries, never pruned; each
 // run also copies in every day history.json holds, so the archive is never missing one of them
 {"year": "2026", "targets": {"<key>": {"2026-10-19": {"status": "up", "...": "..."}}}}
 // monthly.json: every run of the month counted, manual ones included; a target without a price is left out
 {"months": {"2026-10": {"runs": 19, "total_usd": 0.0093, "targets": {"<key>": 0.0046}}}}
 // runs/2026-10-19.json: every run of the day, each the latest.json shape plus its samples
-{"date": "2026-10-19", "runs": [{"generated_at": "...", "run_id": "...", "samples": 3, "targets": {"<key>": {
+{"date": "2026-10-19", "runs": [{"generated_at": "...", "run_id": "...", "samples": 1, "targets": {"<key>": {
    "...": "...", "samples": [{"ttft_ms": 405, "tps": 88.1, "elapsed_ms": 14520, "usage": {}, "finish_reason": "tool_call", "error": null,
      "checks": {"completion": "pass", "thinking": "no_thinking", "tool_args": "pass"}}]}}}]}
 // a sample's check is "pass", its failure reason, or null when not judged; a bad_arguments sample

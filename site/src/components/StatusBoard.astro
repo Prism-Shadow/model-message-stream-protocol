@@ -207,10 +207,13 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
     samples: string;
     checks: Record<CheckName, string>;
     checkLine: string;
+    checkPass: string;
     checkPassed: string;
     checkNa: string;
     checkUnjudged: string;
-    reasons: Record<string, string>;
+    failures: Record<string, string>;
+    failureCount: string;
+    failureError: string;
     waiting: string;
     running: string;
     updated: string;
@@ -267,8 +270,9 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       return node;
     };
     // ---------- the three checks of a channel, or of a day: one icon each, grey while it passes, the
-    // state's colour when some or every sample failed it, faint when it is not judged; the tooltip
-    // says the check, how many samples passed, and why one failed
+    // state's colour when it failed, faint when it is not judged. A failed check also reads as one
+    // short line, its reason ("No thinking returned"), in the channel's tooltips and the day card;
+    // a check that passed says nothing there
     const CHECK_ICONS: Record<CheckName, string[]> = {
       completion: ["M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"],
       thinking: ["M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5", "M9 18h6", "M10 22h4"],
@@ -277,21 +281,40 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
         "M16 21h1a2 2 0 0 0 2-2v-5c0-1.1.9-2 2-2a2 2 0 0 1-2-2V5a2 2 0 0 0-2-2h-1",
       ],
     };
-    const checkText = (name: CheckName, checks: Checks) => {
+    const ERROR_IN_LINE = 80;
+    // a failed check as one line: its reason, the request's error after a failed completion, and the
+    // count only on a day probed more than once (runs before 2026-12-10 asked three times)
+    const failureText = (name: CheckName, checks: Checks, error?: string | null) => {
+      const summary = checks[name];
+      if (!summary?.reason) return null;
+      let text = words.failures[summary.reason] ?? summary.reason;
+      if (summary.of > 1) text += words.failureCount.replace("{pass}", String(summary.pass)).replace("{of}", String(summary.of));
+      if (name === "completion" && error) {
+        const short = error.length > ERROR_IN_LINE ? `${error.slice(0, ERROR_IN_LINE - 1)}…` : error;
+        text = words.failureError.replace("{line}", text).replace("{error}", short);
+      }
+      return text;
+    };
+    const failureLines = (checks: Checks | null | undefined, error?: string | null) =>
+      checks ? CHECK_NAMES.map((name) => failureText(name, checks, error)).filter((line): line is string => line !== null) : [];
+    // an icon's own tooltip: the failure line, or the check and its quiet result
+    const checkText = (name: CheckName, checks: Checks, error?: string | null) => {
       const summary = checks[name];
       const line = (result: string) => words.checkLine.replace("{check}", words.checks[name]).replace("{result}", result);
       if (!summary) return line(words.checkNa);
       if (summary.of === 0) return line(words.checkUnjudged);
-      const passed = words.checkPassed.replace("{pass}", String(summary.pass)).replace("{of}", String(summary.of));
-      const reason = summary.reason ? ` · ${words.reasons[summary.reason] ?? summary.reason}` : "";
-      return line(passed + reason);
+      const failed = failureText(name, checks, error);
+      if (failed) return line(failed);
+      return line(summary.of === 1 ? words.checkPass : words.checkPassed.replace("{pass}", String(summary.pass)).replace("{of}", String(summary.of)));
     };
-    const checkIcons = (checks: Checks) => {
+    const checkIcons = (checks: Checks, error?: string | null) => {
       const group = element("span", "status-checks");
+      const failed = failureLines(checks, error);
+      if (failed.length) group.title = failed.join("\n");
       for (const name of CHECK_NAMES) {
         const icon = element("span", "status-check");
         icon.dataset.status = checkStatus(checks[name]);
-        icon.title = checkText(name, checks);
+        icon.title = checkText(name, checks, error);
         icon.setAttribute("role", "img");
         icon.setAttribute("aria-label", icon.title);
         const svg = document.createElementNS(SVG, "svg");
@@ -313,8 +336,6 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       }
       return group;
     };
-    // the checks that did not all pass, as the spoken label of a bar reads them
-    const failedChecks = (checks: Checks) => CHECK_NAMES.filter((name) => ["degraded", "down"].includes(checkStatus(checks[name]))).map((name) => checkText(name, checks));
 
     const monthName = (month: string) =>
       new Intl.DateTimeFormat(words.locale, { year: "numeric", month: "short", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
@@ -326,7 +347,8 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       const facts: DayFacts = { date: dayName.format(new Date(`${date}T00:00:00Z`)), status: day?.status ?? null, metrics: [] };
       // a day without a key asked nothing, so there is nothing more to say
       if (!day || day.status === "nokey") return facts;
-      if (typeof day.ok === "number" && typeof day.samples === "number") facts.answered = { ok: day.ok, samples: day.samples };
+      // "2/3" says something only on a day probed more than once
+      if (typeof day.ok === "number" && typeof day.samples === "number" && day.samples > 1) facts.answered = { ok: day.ok, samples: day.samples };
       // a day written before the probe judged its checks has none to show
       if (day.checks) facts.checks = day.checks;
       if (day.ttft_ms !== null) facts.metrics.push({ label: words.ttft, value: formatMs(day.ttft_ms) });
@@ -341,9 +363,9 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
         facts.date,
         facts.status ? words.state[facts.status] : words.state.none,
         ...(facts.answered ? [answeredText(facts.answered)] : []),
-        ...(facts.checks ? failedChecks(facts.checks) : []),
         ...facts.metrics.map(({ label, value }) => (label ? `${label} ${value}` : value)),
-        ...(facts.error ? [facts.error] : []),
+        // a day with checks says its failures as short lines, the error among them
+        ...(facts.checks ? failureLines(facts.checks, facts.error) : facts.error ? [facts.error] : []),
       ].join(", ");
     const facts = new WeakMap<HTMLElement, DayFacts>();
     const fillCard = (card: HTMLElement, day: DayFacts) => {
@@ -355,8 +377,11 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
         count.title = answeredText(day.answered);
         state.append(count);
       }
-      if (day.checks) state.append(checkIcons(day.checks));
+      if (day.checks) state.append(checkIcons(day.checks, day.error));
       lines.push(state);
+      // what failed, a short line each, under the state; a day without checks shows its error instead
+      const failed = failureLines(day.checks, day.error);
+      for (const line of failed) lines.push(element("p", "status-check-note", line));
       if (day.metrics.length) {
         const metrics = element("p", "mt-1 flex flex-wrap items-baseline gap-x-1.5 text-[13px] tabular-nums");
         day.metrics.forEach(({ label, value }, index) => {
@@ -365,7 +390,7 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
         });
         lines.push(metrics);
       }
-      if (day.error) lines.push(element("p", "status-error mono", day.error));
+      if (day.error && !day.checks) lines.push(element("p", "status-error mono", day.error));
       card.replaceChildren(...lines);
     };
 
@@ -516,20 +541,26 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       const name = element("div", "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1");
       if (target.checked_at) name.title = ago(target.checked_at, words.locale);
       const label = statusLabel(target.status, words.state);
-      label.title = words.state[target.status];
+      // the state, then what failed, a short line each
+      const failed = failureLines(target.checks, target.error);
+      label.title = [words.state[target.status], ...failed].join("\n");
       label.querySelector(".status-word")!.classList.add("sr-only");
       const model = element("span", "flex min-w-0 items-center gap-2");
       model.append(label, mark(vendor), element("span", "mono text-[14px] font-medium break-all", target.model));
       const served = element("span", "flex items-center gap-2");
       served.append(element("span", "text-gray-300 dark:text-gray-600", "·"), mark(provider), element("span", "text-[14px] text-gray-600 dark:text-gray-400", provider.name));
-      if (target.status !== "up") served.append(element("span", "status-state", words.state[target.status]));
+      if (target.status !== "up") {
+        const state = element("span", "status-state", words.state[target.status]);
+        if (failed.length) state.title = failed.join("\n");
+        served.append(state);
+      }
       name.append(model, served);
       const { row, uptime } = history(days, target.model, dates, dated);
       // on a phone the gaps narrow so that the numbers keep one line
       const metrics = element("div", "flex flex-wrap items-baseline gap-x-1.5 gap-y-1 text-[13px] tabular-nums max-sm:basis-full max-sm:gap-x-1");
       const numbers = [metric(words.ttft, formatMs(target.ttft_ms)), metric(words.tps, formatTps(target.tps), words.tpsUnit), uptime];
       // a latest.json written before 2026-12-10, or a channel without a key, has no checks to show
-      if (target.checks) numbers.unshift(checkIcons(target.checks));
+      if (target.checks) numbers.unshift(checkIcons(target.checks, target.error));
       numbers.forEach((item, index) => {
         if (index) metrics.append(element("span", "text-gray-300 dark:text-gray-600", "·"));
         metrics.append(item);
@@ -1047,6 +1078,15 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
   }
   .dark .status-check[data-status="none"] {
     color: var(--color-gray-700);
+  }
+  /* a failed check in the day card: one short line, as quiet as the card's other facts */
+  .status-check-note {
+    margin-top: 0.25rem;
+    font-size: 12px;
+    color: var(--color-gray-600);
+  }
+  .dark .status-check-note {
+    color: var(--color-gray-400);
   }
   .status-state {
     font-size: 13px;
