@@ -3,6 +3,7 @@
 - **Date:** 2026-12-10
 - **Type:** fix
 - **Scope:** `deepseek_official`, `tests`
+- **PR:** [#373](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/373)
 
 [中文版](2026-12-10-deepseek-summary-channel.zh.md)
 
