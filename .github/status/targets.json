@@ -1,15 +1,31 @@
 {
-  "samples": 3,
-  "max_tokens": 2048,
+  "max_tokens": 1024,
   "thinking_level": "low",
-  "prompt": "Write a story of about 300 words about a lighthouse keeper who finds a message in a bottle. Reply with the story only.",
+  "thinking_summary": true,
+  "prompt": "Write a story of about 50 words about a lighthouse keeper who finds a message in a bottle. First plan it in your thinking, then save it by calling save_story once, with its title, the story and its mood; do not write the story in your reply.",
+  "tool": {
+    "name": "save_story",
+    "description": "Save a finished story.",
+    "parameters": {
+      "type": "object",
+      "properties": {
+        "title": {"type": "string", "minLength": 1},
+        "story": {"type": "string", "minLength": 100},
+        "mood": {"type": "string", "enum": ["hopeful", "eerie", "bittersweet"]}
+      },
+      "required": ["title", "story", "mood"],
+      "additionalProperties": false
+    }
+  },
   "targets": [
-    {"model": "deepseek-flash", "client": "deepseek-official", "base_url": "https://api.deepseek.com", "api_key_env": "DEEPSEEK_API_KEY"},
-    {"model": "gemini-3.8-flash", "client": "google-genai", "base_url": "https://aiplatform.googleapis.com", "api_key_env": "VERTEX_API_KEY"},
-    {"model": "deepseek-v4.1-flash", "client": "deepseek-official", "base_url": "https://tokendance.space/gateway/v1", "api_key_env": "TOKENDANCE_API_KEY"},
-    {"model": "glm-5.3-flash", "client": "zai-official", "base_url": "https://tokendance.space/gateway/v1", "api_key_env": "TOKENDANCE_API_KEY"},
-    {"model": "qwen3.8-flash", "client": "openai-responses", "base_url": "https://tokendance.space/gateway/v1", "api_key_env": "TOKENDANCE_API_KEY"},
-    {"model": "mimo-v2.6-flash", "client": "openai-responses", "base_url": "https://tokendance.space/gateway/v1", "api_key_env": "TOKENDANCE_API_KEY"},
-    {"model": "global.anthropic.claude-sonnet-4-6", "client": "anthropic-official", "base_url": "bedrock://us-east-1", "api_key_env": "BEDROCK_API_KEY"}
+    {"model": "deepseek-flash", "client": "deepseek-official", "base_url": "https://api.deepseek.com", "api_key_env": "DEEPSEEK_API_KEY", "thinking": "text"},
+    {"model": "gemini-3.8-flash", "client": "google-genai", "base_url": "https://aiplatform.googleapis.com", "api_key_env": "VERTEX_API_KEY", "thinking": "text"},
+    {"model": "deepseek-v4.1-flash", "client": "openai-responses", "base_url": "https://tokendance.space/gateway/v1", "api_key_env": "TOKENDANCE_API_KEY", "thinking": "text"},
+    {"model": "deepseek-v4.1-flash-1017", "client": "ant-messages", "base_url": "https://tokendance.space/gateway", "api_key_env": "TOKENDANCE_API_KEY", "thinking": "text"},
+    {"model": "deepseek-flash", "client": "mmsp", "base_url": "https://go.penguin.ooo/api/v1", "api_key_env": "PENGUIN_GO_API_KEY", "thinking": "text"},
+    {"model": "glm-5.3-flash", "client": "zai-official", "base_url": "https://tokendance.space/gateway/v1", "api_key_env": "TOKENDANCE_API_KEY", "thinking": "tokens"},
+    {"model": "qwen3.8-flash", "client": "openai-responses", "base_url": "https://tokendance.space/gateway/v1", "api_key_env": "TOKENDANCE_API_KEY", "thinking": "text"},
+    {"model": "mimo-v2.6-flash", "client": "openai-responses", "base_url": "https://tokendance.space/gateway/v1", "api_key_env": "TOKENDANCE_API_KEY", "thinking": "text"},
+    {"model": "global.anthropic.claude-haiku-5-5", "client": "anthropic-official", "base_url": "bedrock://us-east-1", "api_key_env": "BEDROCK_API_KEY"}
   ]
 }
