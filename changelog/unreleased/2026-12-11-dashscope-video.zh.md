@@ -3,7 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** feature
 - **Scope:** `dashscope_video`, `credentials`, `auto_client`, `registry`, `integration`, `tests`, `ci`, `llmsdk_docs`, `design`, `site`, `skills`
-- **PR:** PR_LINK
+- **PR:** [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381)
 
 [English](2026-12-11-dashscope-video.md)
 
