@@ -563,15 +563,20 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     // developers.openai.com/api/docs/models/gpt-6.3-astra and /api/docs/pricing (standard tier, read
     // 2026-12-11) per 1M tokens: $0.40 cached input, $8 uncached input, $10 cache writes ($20 with the
     // 12-hour lifetime), $40 output, above 272K input tokens 2x input and cache and 1.5x output. The
-    // prompt bucket carries the 30-minute cache-write rate, as for gpt-6.1-sol. The model also takes
-    // audio ($8 input, $0.40 cached), which openai-official does not send.
+    // prompt bucket carries the 30-minute cache-write rate, as for gpt-6.1-sol. Audio input, the only
+    // OpenAI model's in the Responses API (/api/docs/guides/audio-understanding), is $8 and $0.40
+    // cached, 1,200 tokens a minute; the usage reports no audio count, so the audio bucket prices
+    // only what a server splits out.
     model: "gpt-6.3-astra",
     base_url: OPENAI,
     client: "openai-official",
-    input_modalities: ["Text", "Image"],
+    input_modalities: ["Text", "Image", "Audio"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(10.0, 40.0, { cached: 0.4 }),
+    pricing: usd(10.0, 40.0, {
+      cached: 0.4,
+      audio: { prompt: 8.0, cached: 0.4 },
+    }),
   },
   {
     // developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-11-18) per 1M tokens: $0.40
@@ -1811,14 +1816,19 @@ const SUPPORTED_MODELS: SupportedModel[] = [
   {
     // default OpenAI endpoint, no discount (openrouter.ai/api/v1/models/openai/gpt-6.3-astra/endpoints,
     // read 2026-12-11): $8 input, $40 output, $0.4 cache read, $10 cache write; the prompt bucket
-    // carries the cache-write rate
+    // carries the cache-write rate. Audio input is listed (GET /api/v1/models) and passes OpenRouter's
+    // request validator as an input_audio part (checked 2026-12-11); it is priced as OpenAI prices it,
+    // $8 and $0.40 cached
     model: "openai/gpt-6.3-astra",
     base_url: OPENROUTER,
     client: "openai-responses",
-    input_modalities: ["Text", "Image"],
+    input_modalities: ["Text", "Image", "Audio"],
     output_modalities: ["Text"],
     context_window: 1050000,
-    pricing: usd(10.0, 40.0, { cached: 0.4 }),
+    pricing: usd(10.0, 40.0, {
+      cached: 0.4,
+      audio: { prompt: 8.0, cached: 0.4 },
+    }),
   },
   {
     // $8 input, $40 output, $0.4 cache read, $10 cache write; the prompt bucket carries the

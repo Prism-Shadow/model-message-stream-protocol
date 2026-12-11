@@ -22,6 +22,7 @@ import { LLMClient } from "../baseClient";
 import {
   InvalidMessageError,
   UnknownEventError,
+  UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
 import {
@@ -41,9 +42,11 @@ import {
 import { enabledPlugins } from "../plugin";
 import {
   isDebugEnabled,
+  openaiAudioPart,
   openaiClientOptions,
   promptCacheKey,
   resolveCredentials,
+  splitModalityCounts,
 } from "../utils";
 import { PLUGINS } from "./plugins";
 
@@ -225,6 +228,7 @@ export class OpenaiResponsesClient extends LLMClient {
         if (
           item.type !== "text.done" &&
           item.type !== "image_url.done" &&
+          item.type !== "inline_data.done" &&
           contentItems.length > 0
         ) {
           // Every turn goes back as a typed message item — the Responses API's EasyInputMessage
@@ -271,6 +275,23 @@ export class OpenaiResponsesClient extends LLMClient {
           }
         } else if (item.type === "image_url.done") {
           contentItems.push(this._convertImageUrl(item.image_url));
+        } else if (
+          item.type === "inline_data.done" &&
+          item.mime_type.toLowerCase().startsWith("audio/")
+        ) {
+          // the Responses API's input_audio part, which it takes in a user message only
+          const part = openaiAudioPart(item.data, item.mime_type);
+          if (msg.role !== "user" || !part) {
+            throw new UnsupportedContentError({
+              client: this.constructor.name,
+              itemType: "inline_data",
+              message:
+                msg.role !== "user"
+                  ? "The Responses API does not support audio in assistant messages."
+                  : `The Responses API does not support ${item.mime_type} audio; send WAV, MP3, M4A, WebM or Ogg.`,
+            });
+          }
+          contentItems.push(part);
         } else if (item.type === "thinking.done") {
           // the wire shape differs by server: OpenAI-style servers stream summaries and
           // demand the summary key back (with encrypted_content preserved), while
@@ -472,17 +493,20 @@ export class OpenaiResponsesClient extends LLMClient {
       }
       if (response.usage) {
         // some servers drop the detail blocks (e.g. MiniMax on truncation), so their counts stay null
-        const cachedTokens =
-          response.usage.input_tokens_details?.cached_tokens ?? null;
+        const inputDetails = response.usage.input_tokens_details as
+          { cached_tokens?: number; audio_tokens?: number } | undefined;
+        const cachedTokens = inputDetails?.cached_tokens ?? null;
         const reasoningTokens =
           response.usage.output_tokens_details?.reasoning_tokens ?? null;
 
-        // the details split the input by cache and the output by reasoning, never by modality
+        // the details split the input by cache and the output by reasoning; an audio_tokens a
+        // server reports is the one modality read, the rest of the input being text
         usageMetadata = {
           cached_tokens:
             cachedTokens !== null ? textCounts(cachedTokens) : null,
-          prompt_tokens: textCounts(
+          prompt_tokens: splitModalityCounts(
             response.usage.input_tokens - (cachedTokens ?? 0),
+            { audio: inputDetails?.audio_tokens },
           ),
           thoughts_tokens:
             reasoningTokens !== null ? textCounts(reasoningTokens) : null,

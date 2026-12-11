@@ -22,6 +22,7 @@ import { LLMClient } from "../baseClient";
 import {
   InvalidMessageError,
   UnknownEventError,
+  UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
 import {
@@ -36,14 +37,17 @@ import {
   UniEvent,
   UniMessage,
   PromptCaching,
+  Role,
   UsageMetadata,
 } from "../types";
 import {
   isDebugEnabled,
+  openaiAudioPart,
   openaiClientOptions,
   openaiImageDetail,
   promptCacheKey,
   resolveCredentials,
+  splitModalityCounts,
 } from "../utils";
 
 /**
@@ -66,6 +70,13 @@ const NONE_EFFORT_MODELS = ["gpt-5.", "gpt-6-luna", "gpt-6.1-terra"];
  * 2026-11-02).
  */
 const PROMPT_CACHE_OPTIONS = ["gpt-5.6", "gpt-6"];
+/**
+ * The models that read audio: "Only GPT-6.3 Astra currently supports audio
+ * understanding in the Responses API" (developers.openai.com/api/docs/guides/
+ * audio-understanding, read 2026-12-11). Audio for any other model is refused
+ * before the request goes out.
+ */
+const AUDIO_INPUT_MODELS = ["gpt-6.3-astra"];
 
 /**
  * GPT-6-specific LLM client implementation (also serves GPT-5.6, GPT-5.5 and GPT-5.4).
@@ -157,6 +168,42 @@ export class OpenAIOfficialClient extends LLMClient {
     return detail
       ? { type: "input_image", image_url: imageUrl, detail }
       : { type: "input_image", image_url: imageUrl };
+  }
+
+  /**
+   * Convert an audio inline_data item to an input_audio part, which the API
+   * takes in a user message only and in the container types it reads.
+   */
+  private _convertAudio(
+    role: Role,
+    data: Buffer,
+    mimeType: string,
+  ): { type: "input_audio"; audio_url: string } {
+    const model = this._model.toLowerCase();
+    if (!AUDIO_INPUT_MODELS.some((version) => model.includes(version))) {
+      throw new UnsupportedContentError({
+        client: this.constructor.name,
+        itemType: "inline_data",
+        message: `${this._model} does not support audio inputs.`,
+      });
+    }
+    if (role !== "user") {
+      throw new UnsupportedContentError({
+        client: this.constructor.name,
+        itemType: "inline_data",
+        message: "OpenAI does not support audio in assistant messages.",
+      });
+    }
+
+    const part = openaiAudioPart(data, mimeType);
+    if (!part) {
+      throw new UnsupportedContentError({
+        client: this.constructor.name,
+        itemType: "inline_data",
+        message: `OpenAI does not support ${mimeType} audio; send WAV, MP3, M4A, WebM or Ogg.`,
+      });
+    }
+    return part;
   }
 
   /**
@@ -268,6 +315,7 @@ export class OpenAIOfficialClient extends LLMClient {
         if (
           item.type !== "text.done" &&
           item.type !== "image_url.done" &&
+          item.type !== "inline_data.done" &&
           contentItems.length > 0
         ) {
           // Every turn goes back as a typed message item — the Responses API's EasyInputMessage
@@ -314,6 +362,13 @@ export class OpenAIOfficialClient extends LLMClient {
           }
         } else if (item.type === "image_url.done") {
           contentItems.push(this._convertImageUrl(item.image_url));
+        } else if (
+          item.type === "inline_data.done" &&
+          item.mime_type.toLowerCase().startsWith("audio/")
+        ) {
+          contentItems.push(
+            this._convertAudio(msg.role, item.data, item.mime_type),
+          );
         } else if (item.type === "thinking.done") {
           // rebuild the reasoning item from the recorded wire fields: the thinking
           // text goes back through the channel that carried it (histories recorded
@@ -527,14 +582,22 @@ export class OpenAIOfficialClient extends LLMClient {
         const inputTokens = response.usage.input_tokens;
         const outputTokens = response.usage.output_tokens;
 
-        const cachedTokens = response.usage.input_tokens_details.cached_tokens;
+        const inputDetails = response.usage.input_tokens_details as {
+          cached_tokens: number;
+          audio_tokens?: number;
+        };
+        const cachedTokens = inputDetails.cached_tokens;
         const reasoningTokens =
           response.usage.output_tokens_details.reasoning_tokens;
 
-        // the details split the input by cache and the output by reasoning, never by modality
+        // the details split the input by cache and the output by reasoning; the Responses
+        // reference lists no audio count (read 2026-12-11), so an audio_tokens a server reports
+        // is the one modality read, the rest of the input being text
         usageMetadata = {
           cached_tokens: textCounts(cachedTokens),
-          prompt_tokens: textCounts(inputTokens - cachedTokens),
+          prompt_tokens: splitModalityCounts(inputTokens - cachedTokens, {
+            audio: inputDetails.audio_tokens,
+          }),
           thoughts_tokens: textCounts(reasoningTokens),
           response_tokens: textCounts(outputTokens - reasoningTokens),
         };

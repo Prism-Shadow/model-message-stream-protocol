@@ -18,5 +18,6 @@
 
 import type { PluginClass } from "../../plugin";
 import { GptPlugin } from "./gpt";
+import { OpenRouterPlugin } from "./openrouter";
 
-export const PLUGINS: readonly PluginClass[] = [GptPlugin];
+export const PLUGINS: readonly PluginClass[] = [OpenRouterPlugin, GptPlugin];

@@ -12,6 +12,7 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { UnsupportedContentError } from "../../errors";
 import { ClientPlugin } from "../../plugin";
 import { ThinkingLevel, type UniConfig } from "../../types";
 import { openaiImageDetail } from "../../utils";
@@ -28,6 +29,12 @@ import { openaiImageDetail } from "../../utils";
  * efforts "low" to "max" (GET /api/v1/models, read 2026-12-11).
  */
 const NONE_EFFORT_MODELS = ["gpt-5.", "gpt-6-luna", "gpt-6.1-terra"];
+/**
+ * The models this plugin runs on that read audio, the same list openai-official
+ * keeps: only GPT-6.3 Astra (developers.openai.com/api/docs/guides/
+ * audio-understanding, read 2026-12-11).
+ */
+const AUDIO_INPUT_MODELS = ["gpt-6.3-astra"];
 
 /**
  * What GPT-5.6 and GPT-6 need of a Responses endpoint that forwards to OpenAI.
@@ -35,7 +42,7 @@ const NONE_EFFORT_MODELS = ["gpt-5.", "gpt-6-luna", "gpt-6.1-terra"];
  * The rest of GPT-6 has no off switch, so `none` runs at the lowest effort it accepts. And both
  * generations read an image at its own size by default and refuse one over 30,000 patches, so an
  * image part of a message or of a tool result asks for `detail: "high"`, which has the API fit the
- * image into its patch budget instead.
+ * image into its patch budget instead. Audio goes only to the model that reads it.
  */
 export class GptPlugin extends ClientPlugin {
   static readonly models = "gpt-5\\.6|gpt-6";
@@ -59,6 +66,16 @@ export class GptPlugin extends ClientPlugin {
       if (!Array.isArray(parts)) continue;
 
       for (const part of parts) {
+        if (
+          part?.type === "input_audio" &&
+          !AUDIO_INPUT_MODELS.some((version) => model.includes(version))
+        ) {
+          throw new UnsupportedContentError({
+            client: "OpenaiResponsesClient",
+            itemType: "inline_data",
+            message: `${this.model} does not support audio inputs.`,
+          });
+        }
         if (part?.type !== "input_image") continue;
 
         const detail = openaiImageDetail(this.model, part.image_url);

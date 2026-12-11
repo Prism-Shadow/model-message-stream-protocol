@@ -437,6 +437,47 @@ export function exceedsOpenaiPatchLimit(imageUrl: string): boolean {
 }
 
 /**
+ * The container types the OpenAI Responses API reads audio in, by the MIME types that name them:
+ * WAV, MP3, M4A, WebM and Ogg, whose container carries its own format
+ * (developers.openai.com/api/docs/guides/audio-understanding and the `input_audio` part of the
+ * Responses reference, read 2026-12-11). Raw PCM is left out: the API needs its sample rate, which
+ * a MIME type need not carry.
+ */
+const OPENAI_AUDIO_TYPES: Record<string, string> = {
+  "audio/wav": "audio/wav",
+  "audio/wave": "audio/wav",
+  "audio/x-wav": "audio/wav",
+  "audio/mpeg": "audio/mpeg",
+  "audio/mp3": "audio/mpeg",
+  "audio/mp4": "audio/mp4",
+  "audio/m4a": "audio/mp4",
+  "audio/x-m4a": "audio/mp4",
+  "audio/webm": "audio/webm",
+  "audio/ogg": "audio/ogg",
+};
+
+/**
+ * The OpenAI Responses API's audio input part for audio bytes: an `input_audio` part holding a
+ * base64 data URL, which the API takes in a user message only.
+ *
+ * @param data - The audio file's bytes.
+ * @param mimeType - The MIME type of the `inline_data` item.
+ * @returns The part, or undefined for a type the API does not read.
+ */
+export function openaiAudioPart(
+  data: Buffer,
+  mimeType: string,
+): { type: "input_audio"; audio_url: string } | undefined {
+  const type = OPENAI_AUDIO_TYPES[mimeType.split(";")[0].trim().toLowerCase()];
+  return type
+    ? {
+        type: "input_audio",
+        audio_url: `data:${type};base64,${data.toString("base64")}`,
+      }
+    : undefined;
+}
+
+/**
  * The `detail` an OpenAI image part needs so that the API reads the image.
  *
  * GPT-5.6 and GPT-6 read the default `auto` detail as `original`, which keeps

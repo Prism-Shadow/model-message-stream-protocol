@@ -29,6 +29,8 @@ Gemini Omni 1.2 Flash (`gemini-omni-1.2-flash`) generates video: it answers with
 
 MiniMax-M4 (`MiniMax-M4`) and MiniMax-M3.1-Flash (`MiniMax-M3.1-Flash`) always think and support `low` through `max` (default `max`). MMSP maps `none` to `low` and passes `xhigh` and `max` through. They have no priority tier and ignore `tool_choice: "none"`, so `fast_mode` and `tool_choice: "none"` raise `UnsupportedParameterError`.
 
+GPT-6.3 Astra (`gpt-6.3-astra`, and `openai/gpt-6.3-astra` on OpenRouter) reads audio: an `inline_data` item with an `audio/*` MIME type in a user message goes out as the Responses API's `input_audio` part, in WAV, MP3, M4A, WebM or Ogg on `openai-official` and in WAV or MP3 on OpenRouter, which takes no other format. Audio on another GPT model, in an assistant message or in another format raises `UnsupportedContentError`. OpenAI reports no audio count in the usage, so its tokens are counted as text unless the server reports `audio_tokens`.
+
 GLM-5.4 (`glm-5.4`) keeps GLM-5.3's thinking contract (always on; `low`, `high` and `max`) and reads images, as `glm-5.3-flash` does; `zai-official` sends image items to these two GLMs only.
 
 ## Routing by model id

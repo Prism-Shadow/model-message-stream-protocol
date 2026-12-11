@@ -206,8 +206,21 @@ OpenRouter's `GET /api/v1/models` lists the same five efforts for `openai/gpt-6.
 as mandatory, and the same prices on its default OpenAI endpoint (no discount; its `openai/fast`
 endpoint is the priority tier at twice the rate). OpenRouter lists no Pro variant of GPT-6.3 Astra.
 
-No key was available on 2026-12-11, so the model was not probed live; the facts above are the
-documentation's. The openai-official client and the `gpt` plugin of openai-responses serve it as a
-GPT-6 model by the `gpt-6` marker: `none` runs at `low`, `prompt_caching` `enhance` sends the 12-hour
-lifetime, and an oversize image is sent at `high`. Audio input (`input_audio`), persistent reasoning
-and the video understanding tool are not sent by either client.
+The model was not probed live on 2026-12-11: no OpenAI key was available, and OpenRouter answered
+every routed call for `openai/gpt-6.3-astra` from the test host with 403 "This model is not available
+in your region"; the facts above are the documentation's. The openai-official client and the `gpt`
+plugin of openai-responses serve it as a GPT-6 model by the `gpt-6` marker: `none` runs at `low`,
+`prompt_caching` `enhance` sends the 12-hour lifetime, and an oversize image is sent at `high`.
+Persistent reasoning and the video understanding tool are not sent.
+
+Audio goes out as an `inline_data` item with an `audio/*` MIME type in a user message. openai-official
+sends OpenAI's part, `{"type": "input_audio", "audio_url": "data:<type>;base64,<data>"}`, for WAV, MP3,
+M4A, WebM and Ogg ([audio-understanding.md](docs/audio-understanding.md); raw PCM, which needs
+`format.sample_rate`, is refused). OpenRouter takes another shape,
+`{"type": "input_audio", "input_audio": {"data": <base64>, "format": "wav" | "mp3"}}`, and its request
+validator answers `audio_url`, Ogg and M4A with 400 "Invalid Responses API request" before routing
+(checked 2026-12-11; WAV and MP3 passed the validator and met the region 403), so the `openrouter`
+plugin of openai-responses rewrites the part and refuses other formats. Audio on any other GPT model,
+or in an assistant message, is refused. The usage documents no audio count
+(`input_tokens_details` holds `cached_tokens` and the cache-write counts), so audio tokens land in the
+text bucket unless a server reports `input_tokens_details.audio_tokens`.

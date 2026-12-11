@@ -368,6 +368,43 @@ def exceeds_openai_patch_limit(image_url: str) -> bool:
     return math.ceil(width / 32) * math.ceil(height / 32) > _OPENAI_PATCH_LIMIT
 
 
+# The container types the OpenAI Responses API reads audio in, by the MIME types that name them: WAV,
+# MP3, M4A, WebM and Ogg, whose container carries its own format
+# (developers.openai.com/api/docs/guides/audio-understanding and the `input_audio` part of the
+# Responses reference, read 2026-12-11). Raw PCM is left out: the API needs its sample rate, which a
+# MIME type need not carry.
+_OPENAI_AUDIO_TYPES = {
+    "audio/wav": "audio/wav",
+    "audio/wave": "audio/wav",
+    "audio/x-wav": "audio/wav",
+    "audio/mpeg": "audio/mpeg",
+    "audio/mp3": "audio/mpeg",
+    "audio/mp4": "audio/mp4",
+    "audio/m4a": "audio/mp4",
+    "audio/x-m4a": "audio/mp4",
+    "audio/webm": "audio/webm",
+    "audio/ogg": "audio/ogg",
+}
+
+
+def openai_audio_part(data: bytes, mime_type: str) -> dict[str, str] | None:
+    """
+    The OpenAI Responses API's audio input part for audio bytes: an `input_audio` part holding a base64
+    data URL, which the API takes in a user message only.
+
+    Args:
+        data (bytes): The audio file's bytes.
+        mime_type (str): The MIME type of the `inline_data` item.
+
+    Returns:
+        dict[str, str] | None: The part, or None for a type the API does not read.
+    """
+    audio_type = _OPENAI_AUDIO_TYPES.get(mime_type.split(";")[0].strip().lower())
+    if audio_type is None:
+        return None
+    return {"type": "input_audio", "audio_url": f"data:{audio_type};base64,{base64.b64encode(data).decode('ascii')}"}
+
+
 def openai_image_detail(model: str, image_url: str) -> Literal["high"] | None:
     """
     The `detail` an OpenAI image part needs so that the API reads the image.
