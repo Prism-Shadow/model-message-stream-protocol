@@ -4,6 +4,8 @@
 
 > Our go-to model for everyday work, from coding to powering agents at scale.
 
+**Latest** · Price-performance balance
+
 Model ID: `gpt-6.2-sol`
 
 GPT-6.2 Sol accepts text and image inputs and produces text. Use it with the
@@ -93,6 +95,14 @@ Tools supported by this model when using the Responses API.
 ## Model IDs
 
 - `gpt-6.2-sol`
+
+## Cloud providers
+
+Model IDs across cloud providers.
+
+| Provider | Model ID |
+| --- | --- |
+| [Google Cloud](/api/docs/guides/google-cloud) | `gpt-6.2-sol` |
 
 ## Rate limits
 

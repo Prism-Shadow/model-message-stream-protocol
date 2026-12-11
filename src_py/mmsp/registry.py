@@ -254,7 +254,7 @@ def _cny(
 # its notes. Gateway rows list only the input modalities their client can send: the
 # OpenAI-protocol clients carry text and images, not video, and audio only to a transcription.
 _SUPPORTED_MODELS: list[SupportedModel] = [
-    # --- Official vendor endpoints (70 rows; each vendor's own key variable; list prices from each
+    # --- Official vendor endpoints (71 rows; each vendor's own key variable; list prices from each
     # vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-4-neon
@@ -541,6 +541,22 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 1000000,
         "pricing": _usd(3.0, 15.0, cached=0.3, tool=0.01),
+    },
+    {
+        # developers.openai.com/api/docs/models/gpt-6.3-astra and /api/docs/pricing (standard tier, read
+        # 2026-12-11) per 1M tokens: $0.40 cached input, $8 uncached input, $10 cache writes ($20 with the
+        # 12-hour lifetime), $40 output, above 272K input tokens 2x input and cache and 1.5x output. The
+        # prompt bucket carries the 30-minute cache-write rate, as for gpt-6.1-sol. Audio input, the only
+        # OpenAI model's in the Responses API (/api/docs/guides/audio-understanding), is $8 and $0.40
+        # cached, 1,200 tokens a minute; the usage reports no audio count, so the audio bucket prices only
+        # what a server splits out.
+        "model": "gpt-6.3-astra",
+        "base_url": _OPENAI,
+        "client": "openai-official",
+        "input_modalities": ["Text", "Image", "Audio"],
+        "output_modalities": ["Text"],
+        "context_window": 1050000,
+        "pricing": _usd(10.0, 40.0, cached=0.4, audio={"prompt": 8.0, "cached": 0.4}),
     },
     {
         # developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-11-18) per 1M tokens: $0.40
@@ -1009,7 +1025,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Web"],
         "pricing": _usd(0.05, None, tool=0.0),
     },
-    # --- OpenRouter (146 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
+    # --- OpenRouter (147 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
     # from the live models API https://openrouter.ai/api/v1/models and each model's
     # /api/v1/models/{slug}/endpoints list, read 2026-10-24, the rows added 2026-11-16 naming their
     # read date). The API quotes one endpoint per model; where that endpoint runs a promotion (a
@@ -1764,6 +1780,20 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 262144,
         "pricing": _usd(0.3, 2.4, cached=0.15),
+    },
+    {
+        # default OpenAI endpoint, no discount (openrouter.ai/api/v1/models/openai/gpt-6.3-astra/endpoints,
+        # read 2026-12-11): $8 input, $40 output, $0.4 cache read, $10 cache write; the prompt bucket
+        # carries the cache-write rate. Audio input is listed (GET /api/v1/models) and passes OpenRouter's
+        # request validator as an input_audio part (checked 2026-12-11); it is priced as OpenAI prices it,
+        # $8 and $0.40 cached
+        "model": "openai/gpt-6.3-astra",
+        "base_url": _OPENROUTER,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image", "Audio"],
+        "output_modalities": ["Text"],
+        "context_window": 1050000,
+        "pricing": _usd(10.0, 40.0, cached=0.4, audio={"prompt": 8.0, "cached": 0.4}),
     },
     {
         # $8 input, $40 output, $0.4 cache read, $10 cache write; the prompt bucket carries the

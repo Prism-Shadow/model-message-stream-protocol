@@ -4,6 +4,8 @@
 
 > A fast, efficient model for visual reasoning, precise computer use, and clear, natural writing.
 
+**Latest** · Fast responses
+
 Model ID: `gpt-6.1-terra`
 
 Use GPT-6.1 Terra to match product photos to catalog entries, interpret
@@ -117,7 +119,7 @@ Model IDs across cloud providers.
 | Provider | Model ID |
 | --- | --- |
 | [Amazon Bedrock](/api/docs/guides/amazon-bedrock) | `openai.gpt-6.1-terra` |
-| [Google Cloud](/api/docs/guides/google-cloud)<br>Private preview | `gpt-6.1-terra` |
+| [Google Cloud](/api/docs/guides/google-cloud) | `gpt-6.1-terra` |
 
 ## Rate limits
 

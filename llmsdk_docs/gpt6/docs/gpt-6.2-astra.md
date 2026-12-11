@@ -2,7 +2,7 @@
 
 > For the complete documentation index, see [llms.txt](/llms.txt). Markdown versions of documentation pages are available by appending `.md` to the page URL.
 
-> Our most capable model for your hardest projects, from start to finish.
+> A reasoning model for coding, computer use, and document editing.
 
 Model ID: `gpt-6.2-astra`
 
@@ -93,6 +93,14 @@ Tools supported by this model when using the Responses API.
 ## Model IDs
 
 - `gpt-6.2-astra`
+
+## Cloud providers
+
+Model IDs across cloud providers.
+
+| Provider | Model ID |
+| --- | --- |
+| [Google Cloud](/api/docs/guides/google-cloud) | `gpt-6.2-astra` |
 
 ## Rate limits
 

@@ -290,6 +290,12 @@ const IMAGE_DETAIL_CASES: ImageDetailCase[] = [
   },
   {
     expectedClient: "OpenAIOfficialClient",
+    model: "gpt-6.3-astra",
+    protocol: "responses",
+    shrinks: true,
+  },
+  {
+    expectedClient: "OpenAIOfficialClient",
     model: "gpt-5.5",
     protocol: "responses",
     shrinks: false,
@@ -311,6 +317,13 @@ const IMAGE_DETAIL_CASES: ImageDetailCase[] = [
   {
     expectedClient: "OpenaiResponsesClient",
     model: "openai/gpt-6.2-astra",
+    clientType: "openai-responses",
+    protocol: "responses",
+    shrinks: true,
+  },
+  {
+    expectedClient: "OpenaiResponsesClient",
+    model: "openai/gpt-6.3-astra",
     clientType: "openai-responses",
     protocol: "responses",
     shrinks: true,

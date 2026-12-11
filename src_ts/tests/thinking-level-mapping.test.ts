@@ -401,6 +401,9 @@ const THINKING_EFFORT_CASES: Array<
   ["gpt-6.2-sol", undefined, ThinkingLevel.NONE, "low"],
   ["gpt-6.2-sol", undefined, ThinkingLevel.MAX, "max"],
   ["openai/gpt-6.2-sol", "openai-responses", ThinkingLevel.NONE, "low"],
+  ["gpt-6.3-astra", undefined, ThinkingLevel.NONE, "low"],
+  ["gpt-6.3-astra", undefined, ThinkingLevel.MAX, "max"],
+  ["openai/gpt-6.3-astra", "openai-responses", ThinkingLevel.NONE, "low"],
   ["gpt-7", undefined, ThinkingLevel.NONE, "low"],
   ["gpt-6.3", "openai-responses", ThinkingLevel.NONE, "low"],
   // GPT-5 itself takes "minimal" to "high", not "none"

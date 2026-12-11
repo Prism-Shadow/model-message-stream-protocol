@@ -10,7 +10,7 @@ description: MMSP 的客户端构成、各客户端支持的模型，以及如�
 
 | `client_type` | 模型 | 协议 | Key 与端点 |
 | --- | --- | --- | --- |
-| `openai-official` | `gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6-astra`、`gpt-5.6-sol`、`gpt-5.5`；`text-embedding-3-large`、`text-embedding-3-small`；`gpt-image-2.6-sunburst`、`gpt-image-2.6-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.5-flare`；`gpt-transcribe` | OpenAI Responses；`text-embedding-*` 走 Embeddings；`gpt-image-*` 走 Images；`gpt-transcribe` 走 Audio Transcriptions | `OPENAI_API_KEY` `OPENAI_BASE_URL` |
+| `openai-official` | `gpt-6.3-astra`、`gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6-astra`、`gpt-5.6-sol`、`gpt-5.5`；`text-embedding-3-large`、`text-embedding-3-small`；`gpt-image-2.6-sunburst`、`gpt-image-2.6-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.5-flare`；`gpt-transcribe` | OpenAI Responses；`text-embedding-*` 走 Embeddings；`gpt-image-*` 走 Images；`gpt-transcribe` 走 Audio Transcriptions | `OPENAI_API_KEY` `OPENAI_BASE_URL` |
 | `anthropic-official` | `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-1`、`claude-opus-5`、`claude-sonnet-5` | Anthropic Messages | `ANTHROPIC_API_KEY` `ANTHROPIC_BASE_URL` |
 | `google-official` | `gemini-4-neon`、`gemini-4-hydrogen`、`gemini-4-carbon`、`gemini-4-argon`、`gemini-3.8-flash`、`gemini-3.1-pro-preview`；`gemini-nano-banana-3`、`gemini-nano-banana-2.1`、`gemini-3.1-flash-image`、`gemini-3.8-flash-tts`、`gemini-omni-1.2-flash`；`gemini-embedding-2` | Gemini Interactions | `GEMINI_API_KEY` `GEMINI_BASE_URL` |
 | `zai-official` | `glm-5.4`、`glm-5.3`、`glm-5.3-flash`、`glm-5.2` | Chat Completions | `ZAI_API_KEY` `ZAI_BASE_URL` |
@@ -28,6 +28,8 @@ Gemini 4 Neon（`gemini-4-neon`）和 Gemini 4 Hydrogen（`gemini-4-hydrogen`）
 Gemini Omni 1.2 Flash（`gemini-omni-1.2-flash`）生成视频：它以一个 `inline_data` 内容项返回带音轨的 MP4，默认采用 Google 的设置（16:9、720p、10 秒；每段视频约 0.70 美元），`video_config` 可以设置 `aspect_ratio`（`16:9`、`9:16`）、`resolution`（`360p` 到 `4K`）和 `duration`（3 到 15 秒）。MMSP 只发送最新一条消息中的文本和图片，并且不发送 `max_tokens`，因为视频本身的 token 也计入 Google 的上限。它支持 `low` 和 `high` 两档思考：`none` 和 `low` 按 `low` 运行，其余按 `high`。`tools`、`tool_choice`、`image_config` 和 `fast_mode` 会抛出 `UnsupportedParameterError`。
 
 MiniMax-M4（`MiniMax-M4`）和 MiniMax-M3.1-Flash（`MiniMax-M3.1-Flash`）始终思考，支持 `low` 到 `max` 档位（默认 `max`）。MMSP 将 `none` 映射为 `low`，`xhigh` 和 `max` 原样传递。它们没有 priority 档位，也会忽略 `tool_choice: "none"`，因此 `fast_mode` 和 `tool_choice: "none"` 会抛出 `UnsupportedParameterError`。
+
+GPT-6.3 Astra（`gpt-6.3-astra`，以及 OpenRouter 上的 `openai/gpt-6.3-astra`）可以读取音频：用户消息中 MIME 类型为 `audio/*` 的 `inline_data` 项以 Responses API 的 `input_audio` 部件发送，`openai-official` 支持 WAV、MP3、M4A、WebM 与 Ogg，OpenRouter 只接受 WAV 与 MP3。其他 GPT 模型收到音频、助手消息中含音频或格式不受支持时，抛出 `UnsupportedContentError`。OpenAI 的用量不单列音频计数，因此除非服务端报告 `audio_tokens`，音频 token 按文本计。
 
 GLM-5.4（`glm-5.4`）沿用 GLM-5.3 的思考约定（始终思考，档位为 `low`、`high` 和 `max`），并与 `glm-5.3-flash` 一样支持图像输入；`zai-official` 只向这两个 GLM 发送图像。
 

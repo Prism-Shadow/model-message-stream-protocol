@@ -1,13 +1,20 @@
 # GPT-6 SDK Documentation
 
 This directory contains the official-documentation snapshot for OpenAI's GPT-6 generation
-(`gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.1-terra` and `gpt-6-luna`,
-each its only snapshot and its own alias), snapshotted as raw markdown from
+(`gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6-astra`, `gpt-6.1-sol`, `gpt-6.1-terra` and
+`gpt-6-luna`, each its only snapshot and its own alias), snapshotted as raw markdown from
 https://developers.openai.com/ on 2026-09-09 and refreshed on 2026-11-02, when GPT-6.1 Terra was
-added, and on 2026-11-18, when GPT-6.2 Astra and GPT-6.2 Sol were added.
+added, on 2026-11-18, when GPT-6.2 Astra and GPT-6.2 Sol were added, and on 2026-12-11, when GPT-6.3
+Astra was added.
 
 ## Documentation
 
+- [gpt-6.3-astra.md](./docs/gpt-6.3-astra.md) - GPT-6.3 Astra model page: text, image and audio in,
+  effort `low` to `max`, $8 input, $0.40 cached input, $10 cache write ($20 for 12 hours) and $40
+  output per 1M tokens, no Pro or Ultrafast mode, endpoints, tools
+- [audio-understanding.md](./docs/audio-understanding.md) - Audio input in the Responses API
+  (GPT-6.3 Astra only): `input_audio` items by file id or data URL, 1,200 billed input tokens per
+  minute, 20-minute and 64 MiB decoded-audio limits, the accepted formats
 - [gpt-6.2-astra.md](./docs/gpt-6.2-astra.md) - GPT-6.2 Astra model page: effort `low` to `max`
   (the API rejects `none`), $8 input, $0.40 cached input, $10 cache write ($20 for 12 hours) and
   $40 output per 1M tokens, endpoints, tools
@@ -20,10 +27,9 @@ added, and on 2026-11-18, when GPT-6.2 Astra and GPT-6.2 Sol were added.
 - [gpt-6.1-terra.md](./docs/gpt-6.1-terra.md) - GPT-6.1 Terra model page: effort `none` to `max`,
   pricing with 30-minute and 12-hour cache writes, endpoints
 - [gpt-6-luna.md](./docs/gpt-6-luna.md) - GPT-6 Luna model page: effort `none` to `max`, pricing, endpoints
-- [latest-model.md](./docs/latest-model.md) - Using GPT-6.2: Astra and Sol, what is new (the API
-  drops reasoning items when the history's prefix, the model, the end user or the organization
-  changes mid-conversation), prompting guidance, and the migration checklist (`low` in place of
-  `none` or `minimal`; tool calling needs the Responses API)
+- [latest-model.md](./docs/latest-model.md) - Using GPT-6.3: what is new (persistent reasoning,
+  audio understanding, video understanding), migrating from GPT-6.2 Astra (drop `reasoning.mode:
+  "pro"` and the `"ultrafast"` service tier), prompting guidance
 - [reasoning.md](./docs/reasoning.md) - The reasoning guide: the `reasoning.effort` scale,
   `reasoning.mode`, persisted reasoning with `encrypted_content` under `store: false`, and the
   `phase` parameter
@@ -62,7 +68,8 @@ added, and on 2026-11-18, when GPT-6.2 Astra and GPT-6.2 Sol were added.
 
 ## Official sources
 
-- https://developers.openai.com/api/docs/models (the catalog; read 2026-11-18)
+- https://developers.openai.com/api/docs/models (the catalog; read 2026-12-11)
+- https://developers.openai.com/api/docs/models/gpt-6.3-astra
 - https://developers.openai.com/api/docs/models/gpt-6.2-astra
 - https://developers.openai.com/api/docs/models/gpt-6.2-sol
 - https://developers.openai.com/api/docs/models/gpt-6-astra
@@ -74,6 +81,7 @@ added, and on 2026-11-18, when GPT-6.2 Astra and GPT-6.2 Sol were added.
 - https://developers.openai.com/api/docs/guides/prompt-caching
 - https://developers.openai.com/api/docs/pricing
 - https://developers.openai.com/api/docs/guides/images-vision
+- https://developers.openai.com/api/docs/guides/audio-understanding
 - https://developers.openai.com/api/docs/guides/fast-mode
   (snapshotted in [`../gpt5_6/docs/fast-mode.md`](../gpt5_6/docs/fast-mode.md) and
   [`../openai_responses/docs/openai-fast-mode.md`](../openai_responses/docs/openai-fast-mode.md))
@@ -183,3 +191,36 @@ outcomes under `api_captures/openai_responses/gpt-6.2-astra/`, `gpt-6.2-sol/` an
 The openai-official client serves both as GPT-6 models: `none` runs at `low`, `prompt_caching`
 `enhance` sends the 12-hour lifetime, and an oversize image is sent at `high`.
 
+## GPT-6.3 Astra (added 2026-12-11)
+
+[`gpt-6.3-astra`](docs/gpt-6.3-astra.md) takes text, image and audio input and returns text, with a
+1,050,000-token context, at most 922,000 input tokens, up to 128,000 output tokens and a May 18, 2026
+knowledge cutoff. Standard short-context prices per million tokens are $8 input, $0.40 cached input,
+$10 cache write ($20 for 12 hours) and $40 output, the GPT-6.2 Astra prices; above 272K input tokens
+input is $16, cached input $0.80, cache writes $20 ($40) and output $60. Audio input costs $8 and
+$0.40 cached ([pricing.md](docs/pricing.md), "Audio understanding"), billed at 1,200 input tokens per
+minute ([audio-understanding.md](docs/audio-understanding.md)). It supports Fast mode, not Ultrafast
+mode, and not `reasoning.mode: "pro"` ([latest-model.md](docs/latest-model.md)).
+`reasoning.effort` takes `low`, `medium`, `high`, `xhigh` and `max` ([reasoning.md](docs/reasoning.md));
+OpenRouter's `GET /api/v1/models` lists the same five efforts for `openai/gpt-6.3-astra`, reasoning
+as mandatory, and the same prices on its default OpenAI endpoint (no discount; its `openai/fast`
+endpoint is the priority tier at twice the rate). OpenRouter lists no Pro variant of GPT-6.3 Astra.
+
+The model was not probed live on 2026-12-11: no OpenAI key was available, and OpenRouter answered
+every routed call for `openai/gpt-6.3-astra` from the test host with 403 "This model is not available
+in your region"; the facts above are the documentation's. The openai-official client and the `gpt`
+plugin of openai-responses serve it as a GPT-6 model by the `gpt-6` marker: `none` runs at `low`,
+`prompt_caching` `enhance` sends the 12-hour lifetime, and an oversize image is sent at `high`.
+Persistent reasoning and the video understanding tool are not sent.
+
+Audio goes out as an `inline_data` item with an `audio/*` MIME type in a user message. openai-official
+sends OpenAI's part, `{"type": "input_audio", "audio_url": "data:<type>;base64,<data>"}`, for WAV, MP3,
+M4A, WebM and Ogg ([audio-understanding.md](docs/audio-understanding.md); raw PCM, which needs
+`format.sample_rate`, is refused). OpenRouter takes another shape,
+`{"type": "input_audio", "input_audio": {"data": <base64>, "format": "wav" | "mp3"}}`, and its request
+validator answers `audio_url`, Ogg and M4A with 400 "Invalid Responses API request" before routing
+(checked 2026-12-11; WAV and MP3 passed the validator and met the region 403), so the `openrouter`
+plugin of openai-responses rewrites the part and refuses other formats. Audio on any other GPT model,
+or in an assistant message, is refused. The usage documents no audio count
+(`input_tokens_details` holds `cached_tokens` and the cache-write counts), so audio tokens land in the
+text bucket unless a server reports `input_tokens_details.audio_tokens`.

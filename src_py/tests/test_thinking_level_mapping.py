@@ -330,6 +330,9 @@ THINKING_EFFORT_CASES = [
     ("gpt-6.2-sol", None, ThinkingLevel.NONE, "low"),
     ("gpt-6.2-sol", None, ThinkingLevel.MAX, "max"),
     ("openai/gpt-6.2-sol", "openai-responses", ThinkingLevel.NONE, "low"),
+    ("gpt-6.3-astra", None, ThinkingLevel.NONE, "low"),
+    ("gpt-6.3-astra", None, ThinkingLevel.MAX, "max"),
+    ("openai/gpt-6.3-astra", "openai-responses", ThinkingLevel.NONE, "low"),
     ("gpt-7", None, ThinkingLevel.NONE, "low"),
     ("gpt-6.3", "openai-responses", ThinkingLevel.NONE, "low"),
     # GPT-5 itself takes "minimal" to "high", not "none"
