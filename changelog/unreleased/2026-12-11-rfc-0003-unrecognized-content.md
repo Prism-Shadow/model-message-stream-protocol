@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** process
 - **Scope:** `design`
+- **PR:** [#378](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/378)
 
 [中文版](2026-12-11-rfc-0003-unrecognized-content.zh.md)
 
