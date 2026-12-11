@@ -202,14 +202,12 @@ async def _check_event_integrity(event: dict) -> None:
         assert "thoughts_tokens" in event["usage_metadata"]
         assert "response_tokens" in event["usage_metadata"]
 
-        if event["usage_metadata"]["cached_tokens"] is not None:
-            assert event["usage_metadata"]["cached_tokens"] >= 0
-        if event["usage_metadata"]["prompt_tokens"] is not None:
-            assert event["usage_metadata"]["prompt_tokens"] >= 0
-        if event["usage_metadata"]["thoughts_tokens"] is not None:
-            assert event["usage_metadata"]["thoughts_tokens"] >= 0
-        if event["usage_metadata"]["response_tokens"] is not None:
-            assert event["usage_metadata"]["response_tokens"] >= 0
+        # each bucket is a ModalityCounts or None
+        for bucket in ("cached_tokens", "prompt_tokens", "thoughts_tokens", "response_tokens"):
+            counts = event["usage_metadata"][bucket]
+            if counts is not None:
+                assert set(counts) == {"text", "image", "video", "audio", "tool"}
+                assert all(value >= 0 for value in counts.values())
 
 
 @pytest.mark.asyncio

@@ -17,6 +17,7 @@
 - `deepseek-webtool`（`deepseek-search`、`deepseek-fetch`）对每个计费请求记 `1` 个 `response_tokens.tool`，取代原先的 1,000 个 `prompt_tokens`，`prompt_tokens` 为 null。`openai-transcription` 与 `deepseek-transcription` 把计费秒数记入 `prompt_tokens.audio`；`openai-speech` 与 `deepseek-speech` 把字节数或计费字符数记入 `prompt_tokens.text`。`openai-image` 把图像输出记入 `response_tokens.image`。
 - `openai-speech` 的 `gemini` 插件（`gemini-.*tts`，即 OpenRouter 的 `google/gemini-3.8-flash-tts` 与 `google/gemini-3.8-flash-lite-tts`）对每个响应记 ⌈音频秒数 × 25⌉ 个 `response_tokens.audio`，再按消息求和；秒数由 16 位 PCM 的字节长度与其内容类型中的 `rate`、`channels` 算出（[MMSP-RFC-0012](../../design/rfcs/MMSP-RFC-0012-thinking-priced-as-output.zh.md) §6）。`openai-speech` 通过 `on_wire_event` / `onWireEvent` 把每个响应的计数交给插件。
 - `fixOpenrouterUsageMetadata` / `fix_openrouter_usage_metadata` 在 `response_tokens.text` 小于零时把思考加回其中。Tracer、Playground 与服务端指标用 `sumModalityCounts` 相加每个分桶；Tracer 与 Playground 列出含媒体分桶的各模态，并单独显示工具调用次数。
+- 两种语言的共享实时测试把每个用量分桶作为 `ModalityCounts` 检查：五个键齐全且均不为负，不再把分桶与 `0` 比较。
 - `llmsdk_docs/gemini_interactions/README.md` 与 `llmsdk_docs/openrouter_media/README.md` 记录了 2026-11-28 实测 API 为 Nano Banana、Gemini TTS、Vertex AI 的 `gemini-3.1-flash-image` 以及 Gemini API 的 `gemini-embedding-2` 返回的用量。
 
 ## 按模态的用量
