@@ -128,6 +128,10 @@ def _client_class(client_type: str, model: str) -> type[LLMClient]:
             from .deepseek_transcription import DeepSeekTranscriptionClient
 
             return DeepSeekTranscriptionClient
+        case "dashscope-video":
+            from .dashscope_video import DashscopeVideoClient
+
+            return DashscopeVideoClient
         case "mmsp":
             from .mmsp import MmspClient
 

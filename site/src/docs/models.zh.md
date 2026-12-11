@@ -68,7 +68,7 @@ models = list_supported_models(currency="CNY")  # 默认 "USD"
 
 ## 兼容客户端
 
-十三个兼容客户端可调用任何提供对应协议的端点。使用时需用 `client_type` 指定协议，并同时提供端点和 key：可以传入 `base_url` 和 `api_key` 参数，或在环境变量中设置 `OPENAI_BASE_URL` 和 `OPENAI_API_KEY`（`ant-messages` 对应 `ANTHROPIC_` 变量对，`google-genai` 对应 `GEMINI_` 变量对，`deepseek-webtool`、`deepseek-speech` 和 `deepseek-transcription` 对应 `DEEPSEEK_` 变量对，`openai-chat-vllm-adapter` 对应 `VLLM_` 变量对，`mmsp` 对应 `MMSP_` 变量对）。如果传入的 `base_url` 不是客户端的默认端点，又不提供 `api_key`，会报错：环境变量中的 key 不会自动用于代码指定的端点（[规则](/zh/docs/client/)）。`openai-chat-vllm-adapter` 和 `mmsp` 例外：它们的服务端可以不要 key，因此改为不带 key 调用；两者都不传时，分别发往 `http://127.0.0.1:8000/v1` 和 `http://127.0.0.1:25752/v1`。
+十四个兼容客户端可调用任何提供对应协议的端点。使用时需用 `client_type` 指定协议，并同时提供端点和 key：可以传入 `base_url` 和 `api_key` 参数，或在环境变量中设置 `OPENAI_BASE_URL` 和 `OPENAI_API_KEY`（`ant-messages` 对应 `ANTHROPIC_` 变量对，`google-genai` 对应 `GEMINI_` 变量对，`deepseek-webtool`、`deepseek-speech` 和 `deepseek-transcription` 对应 `DEEPSEEK_` 变量对，`dashscope-video` 对应 `DASHSCOPE_` 变量对，`openai-chat-vllm-adapter` 对应 `VLLM_` 变量对，`mmsp` 对应 `MMSP_` 变量对）。如果传入的 `base_url` 不是客户端的默认端点，又不提供 `api_key`，会报错：环境变量中的 key 不会自动用于代码指定的端点（[规则](/zh/docs/client/)）。`openai-chat-vllm-adapter` 和 `mmsp` 例外：它们的服务端可以不要 key，因此改为不带 key 调用；两者都不传时，分别发往 `http://127.0.0.1:8000/v1` 和 `http://127.0.0.1:25752/v1`。
 
 | `client_type` | 协议 | 提供方 |
 | --- | --- | --- |
@@ -84,6 +84,7 @@ models = list_supported_models(currency="CNY")  # 默认 "USD"
 | `deepseek-webtool` | DeepSeek 的网页搜索与网页抓取，`/v1/tools/search` 和 `/v1/tools/fetch` | DeepSeek、TokenDance |
 | `deepseek-speech` | DeepSeek 的语音合成，`/v1/tools/tts`：边生成边流出原始 PCM | DeepSeek |
 | `deepseek-transcription` | DeepSeek 的语音识别，`/v1/tools/asr`：每条消息一个 WAV 或 Ogg Opus 内容项 | DeepSeek、TokenDance |
+| `dashscope-video` | DashScope 的异步视频生成，先 `/services/aigc/video-generation/video-synthesis` 再 `/tasks/{task_id}`：每条消息一段视频 | DashScope、TokenDance |
 | `mmsp` | MMSP 本身 | [MMSP 服务端](/zh/docs/server/) |
 
 如果网关支持多种协议，优先选择 `openai-responses`。OpenRouter 为其所有托管模型提供此协议；SiliconFlow 仅提供 Chat Completions。
@@ -202,5 +203,6 @@ client = AutoLLMClient(
 | `deepseek-webtool`，以及 `deepseek-search` 和 `deepseek-fetch` 下的 `deepseek-official` | `deepseek-webtool` |
 | `deepseek-speech`，以及 `deepseek-tts` 下的 `deepseek-official` | `deepseek-speech` |
 | `deepseek-transcription`，以及 `deepseek-asr` 下的 `deepseek-official` | `deepseek-transcription` |
+| `dashscope-video` | `dashscope-video` |
 | `jina-webtool` | `jina-webtool` |
 | `mmsp` | `mmsp` |

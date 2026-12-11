@@ -68,7 +68,7 @@ models = list_supported_models(currency="CNY")  # "USD" by default
 
 ## Compatible clients
 
-Thirteen compatible clients call any endpoint that serves their protocol. Name one with `client_type`, and give it the endpoint and its key together: as `base_url` and `api_key`, or as `OPENAI_BASE_URL` and `OPENAI_API_KEY` in the environment (the `ANTHROPIC_` pair for `ant-messages`, the `GEMINI_` pair for `google-genai`, the `DEEPSEEK_` pair for `deepseek-webtool`, `deepseek-speech` and `deepseek-transcription`, the `VLLM_` pair for `openai-chat-vllm-adapter`, the `MMSP_` pair for `mmsp`). A `base_url` other than the client's default endpoint without an `api_key` raises: the environment's key is not sent to an endpoint named in code ([the rule](/docs/client/)). `openai-chat-vllm-adapter` and `mmsp` call it keyless instead, because their servers may take no key; without either, they reach `http://127.0.0.1:8000/v1` and `http://127.0.0.1:25752/v1`.
+Fourteen compatible clients call any endpoint that serves their protocol. Name one with `client_type`, and give it the endpoint and its key together: as `base_url` and `api_key`, or as `OPENAI_BASE_URL` and `OPENAI_API_KEY` in the environment (the `ANTHROPIC_` pair for `ant-messages`, the `GEMINI_` pair for `google-genai`, the `DEEPSEEK_` pair for `deepseek-webtool`, `deepseek-speech` and `deepseek-transcription`, the `DASHSCOPE_` pair for `dashscope-video`, the `VLLM_` pair for `openai-chat-vllm-adapter`, the `MMSP_` pair for `mmsp`). A `base_url` other than the client's default endpoint without an `api_key` raises: the environment's key is not sent to an endpoint named in code ([the rule](/docs/client/)). `openai-chat-vllm-adapter` and `mmsp` call it keyless instead, because their servers may take no key; without either, they reach `http://127.0.0.1:8000/v1` and `http://127.0.0.1:25752/v1`.
 
 | `client_type` | Protocol | Served by |
 | --- | --- | --- |
@@ -84,6 +84,7 @@ Thirteen compatible clients call any endpoint that serves their protocol. Name o
 | `deepseek-webtool` | DeepSeek's web search and page fetch, `/v1/tools/search` and `/v1/tools/fetch` | DeepSeek, TokenDance |
 | `deepseek-speech` | DeepSeek's speech, `/v1/tools/tts`: raw PCM streams as it is made | DeepSeek |
 | `deepseek-transcription` | DeepSeek's recognition, `/v1/tools/asr`: one WAV or Ogg Opus item per message | DeepSeek, TokenDance |
+| `dashscope-video` | DashScope's asynchronous video synthesis, `/services/aigc/video-generation/video-synthesis` then `/tasks/{task_id}`: one video per message | DashScope, TokenDance |
 | `mmsp` | MMSP itself | An [MMSP server](/docs/server/) |
 
 Where a gateway serves more than one, prefer `openai-responses`. OpenRouter serves it for every model it hosts; SiliconFlow serves Chat Completions only.
@@ -202,5 +203,6 @@ Every client speaks one protocol on the wire, whichever `client_type` reaches it
 | `deepseek-webtool`, and `deepseek-official` for `deepseek-search` and `deepseek-fetch` | `deepseek-webtool` |
 | `deepseek-speech`, and `deepseek-official` for `deepseek-tts` | `deepseek-speech` |
 | `deepseek-transcription`, and `deepseek-official` for `deepseek-asr` | `deepseek-transcription` |
+| `dashscope-video` | `dashscope-video` |
 | `jina-webtool` | `jina-webtool` |
 | `mmsp` | `mmsp` |

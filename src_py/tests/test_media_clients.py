@@ -13,7 +13,7 @@
 # limitations under the License.
 
 
-"""The image, speech and transcription clients against a local server: what each request carries and what its answer becomes."""
+"""The image, speech, transcription and video clients against a local server: what each request carries and what its answer becomes."""
 
 import asyncio
 import base64
@@ -46,6 +46,7 @@ from mmsp import (
     text_counts,
 )
 from mmsp.abort_signal import AbortSignal
+from mmsp.dashscope_video.plugins import PLUGINS as VIDEO_PLUGINS
 from mmsp.openai_image.plugins import PLUGINS as IMAGE_PLUGINS
 from mmsp.plugin import enabled_plugins
 
@@ -1109,3 +1110,284 @@ async def test_a_media_client_refuses_fast_mode_and_what_it_cannot_send_before_a
     with pytest.raises(UnsupportedParameterError):
         [event async for event in client.streaming_response(messages=[_text("x")], config={"fast_mode": True})]
     assert _MediaServer.requests == []
+
+
+# --- dashscope-video: the task created, read until it ends, its video downloaded, the seconds billed
+
+_MP4 = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 52
+
+# TokenDance's answers for happywan in the shape they returned live (api_captures/dashscope-video/,
+# 2026-12-11): the created task, the task while it runs and once it has succeeded; the failed task
+# is DashScope's documented one. The link is filled in with the local server's address.
+_TASK_ID = "30f6976e-d7c0-4a31-8b7d-44480ed9c73f"
+_CREATED = {"output": {"task_id": _TASK_ID, "task_status": "PENDING"}, "request_id": "72fb3f26"}
+_RUNNING = {
+    "request_id": "a5426942",
+    "model": "happywan",
+    "output": {
+        "task_id": _TASK_ID,
+        "task_status": "RUNNING",
+        "submit_time": "2026-12-12 05:23:32.877",
+        "scheduled_time": "2026-12-12 05:23:32.925",
+    },
+}
+_SUCCEEDED = {
+    "request_id": "bef45f0d",
+    "model": "happywan",
+    "output": {
+        "task_id": _TASK_ID,
+        "task_status": "SUCCEEDED",
+        "submit_time": "2026-12-12 05:23:32.877",
+        "scheduled_time": "2026-12-12 05:23:32.925",
+        "end_time": "2026-12-12 05:25:48.860",
+        "video_url": "{origin}/storage/video.mp4?Expires=1797110746&Signature=abc",
+        "orig_prompt": "A paper plane glides from left to right across a clear blue sky.",
+        "output_format": "mp4",
+    },
+    "usage": {
+        "duration": 2.0,
+        "SR": 480,
+        "video_count": 1,
+        "output_video_duration": 2.0,
+        "input_video_duration": 0.0,
+        "fps": 24,
+        "ratio": "16:9",
+    },
+}
+_FAILED = {
+    "request_id": "e5e57877",
+    "output": {
+        "task_id": _TASK_ID,
+        "task_status": "FAILED",
+        "code": "InvalidParameter",
+        "message": "The two modes are mutually exclusive.",
+    },
+}
+
+
+class _VideoServer(BaseHTTPRequestHandler):
+    """Records every request and answers as TokenDance's DashScope gateway does: the task runs for
+    one read and then succeeds, fails for the prompt "fail" and runs forever for the prompt "slow"."""
+
+    requests: list[dict[str, Any]] = []
+    prompt = ""
+
+    def _send(self, status: int, content_type: str, payload: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_POST(self) -> None:  # noqa: N802 - the name is BaseHTTPRequestHandler's
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        headers = {name.lower(): value for name, value in self.headers.items()}
+        type(self).requests.append({"method": "POST", "path": self.path, "headers": headers, "body": body})
+        type(self).prompt = body["input"].get("prompt", "")
+        self._send(200, "application/json", json.dumps(_CREATED).encode())
+
+    def do_GET(self) -> None:  # noqa: N802 - the name is BaseHTTPRequestHandler's
+        headers = {name.lower(): value for name, value in self.headers.items()}
+        reads = [request for request in type(self).requests if request["path"].endswith(f"/tasks/{_TASK_ID}")]
+        type(self).requests.append({"method": "GET", "path": self.path, "headers": headers, "body": None})
+        if self.path.startswith("/storage/video.mp4"):
+            self._send(200, "video/mp4", _MP4)
+            return
+        if type(self).prompt == "slow" or not reads:
+            task = _RUNNING
+        elif type(self).prompt == "fail":
+            task = _FAILED
+        else:
+            task = _SUCCEEDED
+        origin = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self._send(200, "application/json", json.dumps(task).replace("{origin}", origin).encode())
+
+    def log_message(self, *args: object) -> None:
+        """Keep the request log out of the test output."""
+
+
+@pytest.fixture
+def video_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    # the client under test reaches the local endpoint directly
+    for name in ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+    _VideoServer.requests = []
+    _VideoServer.prompt = ""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _VideoServer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}/v1"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _video_client(base_url: str, endpoint: str | None = None) -> AutoLLMClient:
+    """happywan on the local server, read every 10 ms, with the plugins of the given endpoint."""
+    client = AutoLLMClient(model="happywan", client_type="dashscope-video", api_key="sk-PROBE", base_url=base_url)
+    client._client.poll_interval = 0.01  # noqa: SLF001
+    if endpoint is not None:
+        sdk = client._client._client  # noqa: SLF001
+        client._client._plugins = enabled_plugins(VIDEO_PLUGINS, "happywan", endpoint, sdk)  # noqa: SLF001
+        assert client._client._plugins  # noqa: SLF001
+    return client
+
+
+@pytest.mark.parametrize(
+    ("video_config", "parameters"),
+    [
+        (
+            {"aspect_ratio": "9:16", "resolution": "360p", "duration": 3},
+            {"resolution": "480P", "ratio": "9:16", "duration": 3},
+        ),
+        ({"resolution": "720p"}, {"resolution": "720P"}),
+        ({"resolution": "1080p", "aspect_ratio": "21:9"}, {"resolution": "1080P", "ratio": "21:9"}),
+        (None, {}),
+    ],
+)
+def test_a_video_config_is_sent_as_dashscopes_resolution_tier_ratio_and_duration(
+    video_config: dict[str, Any] | None, parameters: dict[str, Any]
+):
+    client = AutoLLMClient(model="happywan", client_type="dashscope-video", api_key="sk-PROBE")
+    config = {} if video_config is None else {"video_config": video_config}
+
+    assert client.transform_uni_config_to_model_config(config) == parameters
+
+
+@pytest.mark.parametrize("video_config", [{"resolution": "4K"}, {"aspect_ratio": "2:3"}, {"aspect_ratio": "3:2"}])
+def test_a_video_config_dashscope_has_no_tier_or_ratio_for_is_refused(video_config: dict[str, Any]):
+    client = AutoLLMClient(model="happywan", client_type="dashscope-video", api_key="sk-PROBE")
+
+    with pytest.raises(UnsupportedParameterError):
+        client.transform_uni_config_to_model_config({"video_config": video_config})
+
+
+@pytest.mark.asyncio
+async def test_a_tokendance_video_task_is_created_read_until_it_succeeds_and_its_video_downloaded(video_server: str):
+    client = _video_client(video_server, "https://tokendance.space/gateway/alibaba/happywan/v1")
+
+    events = [
+        event
+        async for event in client.streaming_response(
+            messages=[_text("A paper plane")],
+            config={"video_config": {"resolution": "360p", "duration": 2}},
+        )
+    ]
+
+    assert_stream_grammar(events)
+    create, *reads, download = _VideoServer.requests
+    assert create["path"] == "/v1/video-synthesis"
+    assert create["headers"]["authorization"] == "Bearer sk-PROBE"
+    assert create["headers"]["x-dashscope-async"] == "enable"
+    assert create["body"] == {
+        "model": "happywan",
+        "input": {"prompt": "A paper plane"},
+        "parameters": {"resolution": "480P", "duration": 2},
+    }
+    assert [read["path"] for read in reads] == [f"/v1/tasks/{_TASK_ID}"] * 2
+    # the link points at object storage: no credential goes there
+    assert download["path"].startswith("/storage/video.mp4?")
+    assert "authorization" not in download["headers"]
+    assert _done(events, "inline_data.done") == [{"type": "inline_data.done", "data": _MP4, "mime_type": "video/mp4"}]
+    usage = events[-1]["usage_metadata"]
+    assert usage == {
+        "cached_tokens": None,
+        "prompt_tokens": empty_modality_counts(),
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "video": 2000},
+    }
+    assert events[-1]["finish_reason"] == "stop"
+    # TokenDance bills ¥0.828 a second at 1080P, the rate the row stores
+    row = next(model for model in list_supported_models(currency="CNY") if model["model"] == "happywan")
+    assert compute_cost(usage, row["pricing"]) == pytest.approx(2 * 0.828)
+
+
+@pytest.mark.asyncio
+async def test_a_video_task_on_dashscope_itself_is_created_on_dashscopes_path(video_server: str):
+    client = _video_client(video_server)
+
+    [event async for event in client.streaming_response(messages=[_text("A paper plane")], config={})]
+
+    assert _VideoServer.requests[0]["path"] == "/v1/services/aigc/video-generation/video-synthesis"
+    assert _VideoServer.requests[0]["body"]["parameters"] == {}
+
+
+@pytest.mark.asyncio
+async def test_the_images_and_audio_of_a_message_are_its_reference_media(video_server: str):
+    client = _video_client(video_server)
+    message = {
+        "role": "user",
+        "content_items": [
+            {"type": "text.done", "text": "The ball in image 1 bounces to audio 1"},
+            {"type": "image_url.done", "image_url": "https://example.com/ball.png"},
+            {"type": "inline_data.done", "data": _PNG, "mime_type": "image/png"},
+            {"type": "inline_data.done", "data": b"RIFF", "mime_type": "audio/wav"},
+        ],
+    }
+
+    [event async for event in client.streaming_response(messages=[message], config={})]
+
+    assert _VideoServer.requests[0]["body"]["input"] == {
+        "prompt": "The ball in image 1 bounces to audio 1",
+        "media": [
+            {"type": "reference_image", "url": "https://example.com/ball.png"},
+            {"type": "reference_image", "url": f"data:image/png;base64,{base64.b64encode(_PNG).decode()}"},
+            {"type": "reference_audio", "url": f"data:audio/wav;base64,{base64.b64encode(b'RIFF').decode()}"},
+        ],
+    }
+    assert "reference_task_type" not in _VideoServer.requests[0]["body"]["parameters"]
+
+
+@pytest.mark.asyncio
+async def test_a_video_reference_is_refused_before_any_request(video_server: str):
+    client = _video_client(video_server)
+    video = {"role": "user", "content_items": [{"type": "inline_data.done", "data": _MP4, "mime_type": "video/mp4"}]}
+
+    with pytest.raises(UnsupportedContentError):
+        [event async for event in client.streaming_response(messages=[video], config={})]
+    assert _VideoServer.requests == []
+
+
+@pytest.mark.asyncio
+async def test_a_failed_video_task_raises_with_its_code_and_message(video_server: str):
+    client = _video_client(video_server)
+
+    with pytest.raises(ProviderStreamError, match="FAILED: The two modes are mutually exclusive") as exc_info:
+        [event async for event in client.streaming_response(messages=[_text("fail")], config={})]
+    assert exc_info.value.code == "InvalidParameter"
+
+
+@pytest.mark.asyncio
+async def test_a_video_task_still_running_after_the_timeout_raises(video_server: str):
+    client = _video_client(video_server)
+    client._client.poll_timeout = 0.05  # noqa: SLF001
+
+    with pytest.raises(ProviderStreamError, match="still RUNNING") as exc_info:
+        [event async for event in client.streaming_response(messages=[_text("slow")], config={})]
+    assert exc_info.value.code == "RUNNING"
+
+
+@pytest.mark.asyncio
+async def test_an_abort_stops_reading_a_video_task(video_server: str):
+    client = _video_client(video_server)
+    client._client.poll_interval = 30.0  # noqa: SLF001
+    signal = AbortSignal()
+
+    reading = asyncio.create_task(anext(client.streaming_response(messages=[_text("slow")], config={}, signal=signal)))
+    await asyncio.sleep(0.2)
+    signal.abort("stop")
+
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(reading, 1.0)
+    assert [request["method"] for request in _VideoServer.requests] == ["POST"]
+
+
+@pytest.mark.asyncio
+async def test_dashscope_video_refuses_fast_mode_and_lists_no_models(video_server: str):
+    client = _video_client(video_server)
+
+    with pytest.raises(UnsupportedParameterError):
+        [event async for event in client.streaming_response(messages=[_text("x")], config={"fast_mode": True})]
+    with pytest.raises(UnsupportedOperationError):
+        await client.list_models()
+    assert _VideoServer.requests == []
