@@ -249,7 +249,8 @@ class MiniMaxOfficialClient(LLMClient):
         finish_reason: FinishReason | None = None
 
         minimax_event_type = model_output.type
-        if minimax_event_type == "response.output_text.delta":
+        if minimax_event_type in ("response.output_text.delta", "response.refusal.delta"):
+            # a refusal is the answer, streamed on its own content part of the message item
             content_items.append(
                 {
                     "type": "text.delta",
@@ -339,6 +340,7 @@ class MiniMaxOfficialClient(LLMClient):
                 "response.created",
                 "response.in_progress",
                 "response.output_text.done",
+                "response.refusal.done",
                 "response.reasoning_text.done",
                 "response.reasoning_summary_part.added",
                 "response.reasoning_summary_part.done",

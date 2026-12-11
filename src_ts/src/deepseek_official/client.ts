@@ -373,7 +373,11 @@ export class DeepSeekOfficialClient extends LLMClient {
     let finishReason: FinishReason | null = null;
 
     const deepseekEventType = modelOutput.type;
-    if (deepseekEventType === "response.output_text.delta") {
+    if (
+      deepseekEventType === "response.output_text.delta" ||
+      deepseekEventType === "response.refusal.delta"
+    ) {
+      // a refusal is the answer, streamed on its own content part of the message item
       contentItems.push({
         type: "text.delta",
         text: modelOutput.delta,
@@ -464,6 +468,7 @@ export class DeepSeekOfficialClient extends LLMClient {
         "response.in_progress",
         "response.output_item.done",
         "response.output_text.done",
+        "response.refusal.done",
         "response.reasoning_text.done",
         "response.reasoning_summary_part.added",
         "response.reasoning_summary_part.done",

@@ -385,7 +385,11 @@ export class OpenaiResponsesClient extends LLMClient {
     let finishReason: FinishReason | null = null;
 
     const openaiEventType = modelOutput.type;
-    if (openaiEventType === "response.output_text.delta") {
+    if (
+      openaiEventType === "response.output_text.delta" ||
+      openaiEventType === "response.refusal.delta"
+    ) {
+      // a refusal is the answer, streamed on its own content part of the message item
       contentItems.push({
         type: "text.delta",
         text: modelOutput.delta,
@@ -495,6 +499,7 @@ export class OpenaiResponsesClient extends LLMClient {
         "response.created",
         "response.in_progress",
         "response.output_text.done",
+        "response.refusal.done",
         "response.function_call_arguments.done",
         "response.reasoning_text.done",
         "response.reasoning_summary_part.added",

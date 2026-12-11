@@ -1240,7 +1240,7 @@ async def test_clients_map_or_deliberately_ignore_every_recorded_upstream_event(
 
 
 # A content-bearing shape inside each protocol that no client maps: an item of a built-in tool, a
-# block of a server tool, a citations delta, a refusal field
+# block of a server tool, a citations delta, an image field
 UNMAPPED_CONTENT = [
     (
         "responses-item",
@@ -1262,7 +1262,12 @@ UNMAPPED_CONTENT = [
             "choices": [
                 {
                     "index": 0,
-                    "delta": {"role": "assistant", "refusal": "I can't help with that."},
+                    # OpenRouter's image output, as llmsdk_docs/openrouter_media records it
+                    "delta": {
+                        "role": "assistant",
+                        "content": "",
+                        "images": [{"type": "image_url", "image_url": {"url": "data:image/png;base64,iVBORw0KGgo="}}],
+                    },
                     "finish_reason": None,
                 }
             ],

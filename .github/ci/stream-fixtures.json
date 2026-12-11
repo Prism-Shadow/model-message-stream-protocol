@@ -604,6 +604,79 @@
     ]
   },
   {
+    "name": "A refusal on the Responses API",
+    "protocol": "responses",
+    "source": "synthetic: built around the response.refusal.delta and response.refusal.done examples of llmsdk_docs/openai_responses/docs/openrouter-create-a-response.md; no capture has shown a refusal",
+    "base_url": "https://api.openai.com/v1",
+    "model": "gpt-6-luna",
+    "client_types": [
+      "openai-official",
+      "openai-responses",
+      "deepseek-official",
+      "minimax-official"
+    ],
+    "expected": {
+      "items": [
+        [
+          "text",
+          "I'm sorry, but I can't assist with that request."
+        ]
+      ],
+      "finish_reason": "stop",
+      "usage_metadata": {
+        "cached_tokens": 0,
+        "prompt_tokens": 20,
+        "thoughts_tokens": 0,
+        "response_tokens": 12
+      }
+    },
+    "events": [
+      {"type":"response.created","sequence_number":0,"response":{"id":"resp_refusal_1","status":"in_progress","usage":null}},
+        {"type":"response.output_item.added","sequence_number":1,"output_index":0,"item":{"id":"msg_refusal_1","type":"message","status":"in_progress","role":"assistant","content":[]}},
+        {"type":"response.content_part.added","sequence_number":2,"item_id":"msg_refusal_1","output_index":0,"content_index":0,"part":{"type":"refusal","refusal":""}},
+        {"type":"response.refusal.delta","sequence_number":3,"item_id":"msg_refusal_1","output_index":0,"content_index":0,"delta":"I'm sorry, but I can't"},
+        {"type":"response.refusal.delta","sequence_number":4,"item_id":"msg_refusal_1","output_index":0,"content_index":0,"delta":" assist with that request."},
+        {"type":"response.refusal.done","sequence_number":5,"item_id":"msg_refusal_1","output_index":0,"content_index":0,"refusal":"I'm sorry, but I can't assist with that request."},
+        {"type":"response.content_part.done","sequence_number":6,"item_id":"msg_refusal_1","output_index":0,"content_index":0,"part":{"type":"refusal","refusal":"I'm sorry, but I can't assist with that request."}},
+        {"type":"response.output_item.done","sequence_number":7,"output_index":0,"item":{"id":"msg_refusal_1","type":"message","status":"completed","role":"assistant","content":[{"type":"refusal","refusal":"I'm sorry, but I can't assist with that request."}]}},
+        {"type":"response.completed","sequence_number":8,"response":{"id":"resp_refusal_1","status":"completed","usage":{"input_tokens":20,"output_tokens":12,"input_tokens_details":{"cached_tokens":0},"output_tokens_details":{"reasoning_tokens":0}}}}
+    ]
+  },
+  {
+    "name": "A refusal on Chat Completions",
+    "protocol": "chat",
+    "source": "synthetic: the refusal delta field the OpenAI SDKs declare on a Chat Completions chunk, which every captured chunk carries as null; no capture has shown a refusal",
+    "base_url": "https://api.openai.com/v1",
+    "model": "gpt-6-luna",
+    "client_types": [
+      "openai-chat",
+      "zai-official",
+      "moonshot-official"
+    ],
+    "expected": {
+      "items": [
+        [
+          "text",
+          "I'm sorry, but I can't assist with that request."
+        ]
+      ],
+      "finish_reason": "stop",
+      "usage_metadata": {
+        "cached_tokens": 0,
+        "prompt_tokens": 20,
+        "thoughts_tokens": 0,
+        "response_tokens": 12
+      }
+    },
+    "events": [
+      {"id":"chatcmpl-refusal-1","object":"chat.completion.chunk","model":"gpt-6-luna","choices":[{"index":0,"delta":{"role":"assistant","content":null,"refusal":""},"finish_reason":null}]},
+        {"id":"chatcmpl-refusal-1","object":"chat.completion.chunk","model":"gpt-6-luna","choices":[{"index":0,"delta":{"refusal":"I'm sorry, but I can't"},"finish_reason":null}]},
+        {"id":"chatcmpl-refusal-1","object":"chat.completion.chunk","model":"gpt-6-luna","choices":[{"index":0,"delta":{"refusal":" assist with that request."},"finish_reason":null}]},
+        {"id":"chatcmpl-refusal-1","object":"chat.completion.chunk","model":"gpt-6-luna","choices":[{"index":0,"delta":{},"finish_reason":"stop"}]},
+        {"id":"chatcmpl-refusal-1","object":"chat.completion.chunk","model":"gpt-6-luna","choices":[],"usage":{"prompt_tokens":20,"completion_tokens":12,"total_tokens":32,"prompt_tokens_details":{"cached_tokens":0},"completion_tokens_details":{"reasoning_tokens":0}}}
+    ]
+  },
+  {
     "name": "Claude tool use, documented stream",
     "protocol": "messages",
     "source": "documented example, not a capture: the tool-use stream of llmsdk_docs/claude4_6/docs/streaming.md",

@@ -274,7 +274,8 @@ class OpenaiResponsesClient(LLMClient):
         finish_reason: FinishReason | None = None
 
         openai_event_type = model_output.type
-        if openai_event_type == "response.output_text.delta":
+        if openai_event_type in ("response.output_text.delta", "response.refusal.delta"):
+            # a refusal is the answer, streamed on its own content part of the message item
             content_items.append(
                 {
                     "type": "text.delta",
@@ -376,6 +377,7 @@ class OpenaiResponsesClient(LLMClient):
             "response.created",
             "response.in_progress",
             "response.output_text.done",
+            "response.refusal.done",
             "response.function_call_arguments.done",
             "response.reasoning_text.done",
             "response.reasoning_summary_part.added",

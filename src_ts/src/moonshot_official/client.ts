@@ -475,6 +475,15 @@ export class MoonshotOfficialClient extends LLMClient {
         });
       }
 
+      // a refusal is the answer, sent in a field of its own
+      if (delta?.refusal) {
+        contentItems.push({
+          type: "text.delta",
+          text: delta.refusal,
+          fidelity: { item_id: "refusal" },
+        });
+      }
+
       if (delta?.tool_calls) {
         for (const toolCall of delta.tool_calls) {
           contentItems.push({
@@ -499,6 +508,7 @@ export class MoonshotOfficialClient extends LLMClient {
           "reasoning_content",
           "reasoning",
           "reasoning_details",
+          "refusal",
         ];
         for (const [field, value] of Object.entries(delta ?? {})) {
           const empty =

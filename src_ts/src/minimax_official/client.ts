@@ -346,7 +346,11 @@ export class MiniMaxOfficialClient extends LLMClient {
     let finishReason: FinishReason | null = null;
 
     const minimaxEventType = modelOutput.type;
-    if (minimaxEventType === "response.output_text.delta") {
+    if (
+      minimaxEventType === "response.output_text.delta" ||
+      minimaxEventType === "response.refusal.delta"
+    ) {
+      // a refusal is the answer, streamed on its own content part of the message item
       contentItems.push({
         type: "text.delta",
         text: modelOutput.delta,
@@ -451,6 +455,7 @@ export class MiniMaxOfficialClient extends LLMClient {
         "response.created",
         "response.in_progress",
         "response.output_text.done",
+        "response.refusal.done",
         "response.reasoning_text.done",
         "response.reasoning_summary_part.added",
         "response.reasoning_summary_part.done",
