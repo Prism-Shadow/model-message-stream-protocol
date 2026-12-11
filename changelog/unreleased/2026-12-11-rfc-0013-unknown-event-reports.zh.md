@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** process
 - **Scope:** `design`
+- **PR:** [#379](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/379)
 
 [English](2026-12-11-rfc-0013-unknown-event-reports.md)
 

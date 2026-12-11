@@ -2,7 +2,8 @@
 
 - Feature Name: `unknown_event_reports`
 - Start Date: 2026-12-11
-- RFC PR: [#N](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/N)
+- RFC PR: [#379](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/379)
+- Implementation PR: [#380](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/380)
 - Kind: change
 
 [English](MMSP-RFC-0013-unknown-event-reports.md)
