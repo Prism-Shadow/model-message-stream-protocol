@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** feature
 - **Scope:** `auto_client`, `base_client`, `site`, `skills`, `tests`
+- **PR:** [#380](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/380)
 
 [English](2026-12-11-unknown-event-reports.md)
 
