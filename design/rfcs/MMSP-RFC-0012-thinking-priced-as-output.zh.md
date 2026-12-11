@@ -4,7 +4,7 @@
 - Start Date: 2026-11-20
 - RFC PR: [#359](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/359)
 - Updated by: [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)
-- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366), [#367](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/367), [#369](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/369)
+- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366), [#367](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/367), [#369](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/369), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381)
 - Kind: change
 
 [English](MMSP-RFC-0012-thinking-priced-as-output.md)
@@ -143,6 +143,7 @@ cost = Σ over m in text, image, video, audio of
 | **UTF-8 字节** | `openai-speech` | `prompt_tokens.text` = 输入的 UTF-8 字节数。 | `prompt_tokens.text` 存每百万字节的价格。 |
 | **计费字符** | `deepseek-speech` | `prompt_tokens.text` = DeepSeek 计费的字符数（汉字记 2，其他记 1）。 | `prompt_tokens.text` 存每百万字符的价格。 |
 | **秒数** | `openai-transcription`、`deepseek-transcription` | `prompt_tokens.audio` = 音频秒数，向上取整到整秒。 | `prompt_tokens.audio` 存每百万秒的价格。 |
+| **视频秒数** | `dashscope-video`（TokenDance 的 `happywan`、`happywan-prime`、`wan3.0-video`、`wan3.0-video-prime`、`happyhorse-1.1-t2v`、`happyhorse-1.1-r2v`） | `response_tokens.video` = 输出视频每秒记 1,000（取 `usage.output_video_duration`）；发送的文本、图片和音频不计费，`prompt_tokens` 全为 `0`。 | `response_tokens.video` 存默认分辨率（DashScope 的 1080P）下一秒的价格 × 1,000（`happywan` 为 ¥0.828 → 每百万 ¥828）；其他分辨率的费率（720P ¥0.414、480P ¥0.207）写在该行的注释中，因为一行只存一个档位。 |
 | **按次** | `deepseek-webtool`；按次计费的服务端工具（§3） | `response_tokens.tool` = 平台计费的每次调用记 1，不计费的调用记 `0`。 | `response_tokens.tool` 存一次调用的价格。 |
 
 ## 7. 模型索引

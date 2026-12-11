@@ -4,7 +4,7 @@
 - Start Date: 2026-11-20
 - RFC PR: [#359](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/359)
 - Updated by: [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)
-- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366), [#367](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/367), [#369](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/369)
+- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366), [#367](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/367), [#369](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/369), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381)
 - Kind: change
 
 [中文版](MMSP-RFC-0012-thinking-priced-as-output.zh.md)
@@ -143,6 +143,7 @@ cost = Σ over m in text, image, video, audio of
 | **UTF-8 bytes** | `openai-speech` | `prompt_tokens.text` = the UTF-8 byte length of the input. | Per million bytes in `prompt_tokens.text`. |
 | **Billed characters** | `deepseek-speech` | `prompt_tokens.text` = the characters DeepSeek bills (Han = 2, other = 1). | Per million characters in `prompt_tokens.text`. |
 | **Seconds** | `openai-transcription`, `deepseek-transcription` | `prompt_tokens.audio` = the audio seconds, rounded up to a whole second. | Per million seconds in `prompt_tokens.audio`. |
+| **Seconds of video** | `dashscope-video` (TokenDance's `happywan`, `happywan-prime`, `wan3.0-video`, `wan3.0-video-prime`, `happyhorse-1.1-t2v`, `happyhorse-1.1-r2v`) | `response_tokens.video` = 1,000 per second of output video (`usage.output_video_duration`); `prompt_tokens` all `0`, as the text, images and audio sent are not billed. | The price of one second at the default resolution (DashScope's 1080P) × 1,000 in `response_tokens.video` (¥0.828 → ¥828 per million on `happywan`); the other resolutions' rates (720P ¥0.414, 480P ¥0.207) in the row's comment, as a row stores one tier. |
 | **Per call** | `deepseek-webtool`; server-side tools billed by the call (§3) | `response_tokens.tool` = 1 per call the platform bills, `0` per call it does not. | The price of one call in `response_tokens.tool`. |
 
 ## 7. The Model Index
