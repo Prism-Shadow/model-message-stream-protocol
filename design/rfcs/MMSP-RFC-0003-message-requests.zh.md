@@ -32,6 +32,7 @@
 | 2026-11-20 ([#353](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/353)) | **只计计费的请求**：DeepSeek 只对产生结果的搜索与抓取计费（「只有返回 HTTP 200 且产生结果的请求才会计费（Search 的 `results` 必须非空，Fetch 必须返回网页正文）」），故不计费的请求记 `0`；自 [#337](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/337) 起每次得到答案的请求都记 `1,000`，什么也没搜到的搜索也计量 ¥0.005（§3.2）。 |
 | 2026-11-20 ([#356](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/356)) | **最小安全子集思考默认值与 Gemini 4 Neon**：官方客户端中没有任何标记匹配的思考分支，发送厂商最新一代每个模型都接受的请求，使新一代模型沿用最新的约定，而不是沿用会被它拒绝的旧约定（Gemini 4 Neon 对 `minimal` 返回 400 "Thinking level THINKING_LEVEL_MINIMAL is not supported for this model"，2026-11-19 实测）；仍在提供、但接受其他请求的各代显式匹配，包括 Claude 4.5（`disabled`；自适应思考返回 400）与 Gemini 2.5（Interactions 上为 `low`/`high`；generateContent 上不发送级别），思考等级标记在小写化的 id 上匹配。Gemini 4 Neon 接受 `xhigh`，拒绝 `minimal`/`max`。更新 §6.1 与 §6.3。 |
 | 2026-11-20 ([#356](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/356)、[#355](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/355)) | **`openai-speech` 上的 Gemini TTS 与空 `tts_config`**：OpenRouter 拒绝不带 `voice` 的 Gemini TTS 请求（`400 An explicit voice is required for this TTS provider.`，2026-11-19 实测），因此 `gemini` 插件（`gemini-.*tts`）在未设置 `tts_config` 时发送 Google 客户端的默认音色 `voice: "Kore"`；[#355](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/355) 让所有客户端都把空的 `tts_config` 视为未设置，此前 TypeScript 的 Google 客户端会抛出 "0 speakers"。更新 §6.1 与 §6.4。 |
+| 2026-12-11 ([#377](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/377)) | **已知事件中的未知内容**：服务 DeepSeek 的某网关以 `response.reasoning_summary_text.*` 流式输出思考，而 api.deepseek.com 发送的是 `response.reasoning_text.*`；只读取前者的客户端在没有任何报错的情况下丢弃了思考，思考因此从未被回放，单轮缓存命中率从 80% 跌到 57%（[说明](https://github.com/Prism-Shadow/self-evolving-agent-daily/pull/6)）。已知事件中的未知条目、块、delta 类型与 delta 字段自此一律视为不认识的事件，客户端须逐一列明它不读取的内容。修订 §4.1。 |
 
 ## 2. Conventions and Terminology
 
@@ -77,6 +78,8 @@
 
 - **只产出 delta**：服务商流中每来一个事件，客户端流必须产出一个 `UniEvent`——只产出 delta，从不产出完整内容项。`stop` 事件携带线上报告的用量与结束原因（可分多次携带）；`delta` 事件两者都不携带。
 - **空事件、收尾事件与未知事件**：不含通用内容的线上事件产出空 delta；表示内容项结束的事件不为内容项收尾，只产出新增字段（如推理项的 `fidelity`）。不认识的事件必须跳过（设置 `MMSP_DEBUG` 时改为抛出 `UnknownEventError`）。
+- **已知事件中的未知内容**：客户端认识的事件里出现它不认识的条目、内容块、delta 类型或 delta 字段（其他类型的 Responses 条目、Messages 的 `server_tool_use` 块或 `citations_delta`、客户端既不读取也未列出的 Chat Completions delta 字段），同样属于不认识的事件：必须跳过，设置 `MMSP_DEBUG` 时改为抛出 `UnknownEventError`。
+- **逐一列明，绝不静默**：客户端必须映射上游发送的每个事件与字段，或将其列为忽略并写明理由；对它所服务的端点被观察到用来表示同一内容的每种拼写（`response.reasoning_text.*` 与 `response.reasoning_summary_text.*`、`reasoning_content` 与 `reasoning`），客户端都必须接受。
 - **线上已完成的项**：从线上直接读取完整内容项的客户端（如 MiniMax 工具调用）将其作为单个片段流出，不得再同时流出其 delta。
 
 ### 4.2 基类做什么
