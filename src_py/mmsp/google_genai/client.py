@@ -577,7 +577,8 @@ class GoogleGenaiClient(LLMClient):
                 finish_reason = stop_reason_mapping.get(candidate.finish_reason, "unknown")
 
         # Vertex AI puts a usage object carrying only its traffic type on every chunk; the counts arrive with
-        # the last one
+        # the last one. tool_use_prompt_token_count counts the prompts of built-in tools, which no request
+        # enables
         usage = model_output.usage_metadata
         if usage is not None and usage.prompt_token_count is not None:
             event_type = "stop"
