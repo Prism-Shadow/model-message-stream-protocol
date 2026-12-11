@@ -50,7 +50,7 @@ description: UniConfig, the options of a request, and what each client sends for
 | `session_id` | string | The conversation the request belongs to. Recommended: one stable id per conversation raises the prompt cache hit rate. |
 | `fast_mode` | boolean | Ask for the provider's faster tier. |
 | `image_config` | object | For image output, Gemini's and `openai-image`'s: `aspect_ratio` (`1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `9:16`, `16:9`, `21:9`) and `resolution` (`1K`, `2K`). |
-| `video_config` | object | For video output, Gemini Omni's: `aspect_ratio`, `resolution` (`360p`, `720p`, `1080p`, `4K`) and `duration` in whole seconds. |
+| `video_config` | object | For video output, Gemini Omni's and `dashscope-video`'s: `aspect_ratio`, `resolution` (`360p`, `720p`, `1080p`, `4K`) and `duration` in whole seconds. |
 | `tts_config` | list | For speech: one entry per speaker, with `voice` and an optional `speaker`. With two speakers, which Gemini speech takes, the text is a script with one `Name: line` per turn; `openai-speech` takes one. |
 | `embedding_config` | object | For embeddings: `dimensions`, the size of the vector. |
 | `webtool_config` | object | For web search: `count`, how many results a search returns. |
@@ -64,7 +64,7 @@ A value a client cannot send raises `UnsupportedParameterError` before the reque
 
 ## What each client sends
 
-Clients are named by their `client_type` ([Models and endpoints](/docs/models/)); `openai-official` serves the `text-embedding-*` models through `openai-embedding`, the `gpt-image-*` models through `openai-image`, and `gpt-transcribe` through `openai-transcription`, and `deepseek-official` serves `deepseek-search` and `deepseek-fetch` through `deepseek-webtool`, `deepseek-tts` through `deepseek-speech` and `deepseek-asr` through `deepseek-transcription`. The media clients, `openai-image`, `openai-speech`, `openai-transcription`, `deepseek-speech` and `deepseek-transcription`, send nothing but the model (the DeepSeek ones name none), the prompt, input or file, and `image_config` or `tts_config`; `deepseek-speech` also asks for `format: "pcm"`. The web tool clients, `deepseek-webtool` and `jina-webtool`, tell a search from a fetch by the `-search` or `-fetch` in the id. On both Google clients, a speech model is one whose id contains `tts` and an embedding model one whose id contains `embedding`; on `google-official`, Gemini Omni is a model whose id contains `gemini-omni`. The `mmsp` client sends the configuration unchanged, and the server applies it through the model's own client, so that client's rows hold.
+Clients are named by their `client_type` ([Models and endpoints](/docs/models/)); `openai-official` serves the `text-embedding-*` models through `openai-embedding`, the `gpt-image-*` models through `openai-image`, and `gpt-transcribe` through `openai-transcription`, and `deepseek-official` serves `deepseek-search` and `deepseek-fetch` through `deepseek-webtool`, `deepseek-tts` through `deepseek-speech` and `deepseek-asr` through `deepseek-transcription`. The media clients, `openai-image`, `openai-speech`, `openai-transcription`, `deepseek-speech` and `deepseek-transcription`, send nothing but the model (the DeepSeek ones name none), the prompt, input or file, and `image_config` or `tts_config`; `deepseek-speech` also asks for `format: "pcm"`. `dashscope-video` sends the model, the prompt and the references as `input`, and `video_config` as `parameters`. The web tool clients, `deepseek-webtool` and `jina-webtool`, tell a search from a fetch by the `-search` or `-fetch` in the id. On both Google clients, a speech model is one whose id contains `tts` and an embedding model one whose id contains `embedding`; on `google-official`, Gemini Omni is a model whose id contains `gemini-omni`. The `mmsp` client sends the configuration unchanged, and the server applies it through the model's own client, so that client's rows hold.
 
 ### `max_tokens`
 
@@ -247,6 +247,7 @@ The sizes are Gemini's for each ratio, and every one keeps OpenAI's rules for GP
 | Client | Sent as |
 | --- | --- |
 | Gemini Omni on `google-official` | `response_format`: one video entry carrying the `aspect_ratio`, the `resolution` (`4K` as `4k`) and the `duration` as `"<n>s"`, each only when given; no `video_config` sends no `response_format`, so Google's defaults hold (16:9, 720p, 10 seconds) |
+| `dashscope-video` | the task's `parameters`: `resolution` as DashScope's tier (`360p` as `480P`, `720p` as `720P`, `1080p` as `1080P`; `4K` raises), `aspect_ratio` as `ratio` (`2:3` and `3:2` raise) and `duration` as it is, each only when given; without them DashScope's defaults hold (1080P, an adaptive ratio, a duration the model decides) |
 | Other models on `google-official` | raises |
 | Every other client | ignored |
 

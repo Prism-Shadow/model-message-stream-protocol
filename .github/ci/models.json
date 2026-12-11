@@ -57,6 +57,21 @@
       }
     ]
   },
+  "dashscope-video": {
+    "models": [
+      {
+        "api_key_env": "TOKENDANCE_API_KEY",
+        "name": "happywan",
+        "support_text": false,
+        "support_image_understanding": false,
+        "support_video_generation": true,
+        "provider": "tokendance",
+        "client_type": "dashscope-video",
+        "base_url": "https://tokendance.space/gateway/alibaba/happywan/v1",
+        "slow": true
+      }
+    ]
+  },
   "deepseek-official": {
     "models": [
       {

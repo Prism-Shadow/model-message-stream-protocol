@@ -51,6 +51,8 @@ const CREDENTIAL_ENV = [
   "MINIMAX_BASE_URL",
   "JINA_API_KEY",
   "JINA_BASE_URL",
+  "DASHSCOPE_API_KEY",
+  "DASHSCOPE_BASE_URL",
   "ANTHROPIC_API_KEY",
   "ANTHROPIC_AUTH_TOKEN",
   "ANTHROPIC_BASE_URL",
@@ -294,6 +296,7 @@ const CLIENT_CASES: Record<
   "deepseek-webtool": { model: "deepseek-search", held: openaiHeld },
   "deepseek-speech": { model: "deepseek-tts", held: openaiHeld },
   "deepseek-transcription": { model: "deepseek-asr", held: openaiHeld },
+  "dashscope-video": { model: "happywan", held: openaiHeld },
   mmsp: { model: "gpt-5.5", held: mmspHeld },
 };
 

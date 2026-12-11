@@ -150,6 +150,10 @@ const BEDROCK = "bedrock://us-east-1";
 const TOKENDANCE = "https://tokendance.space/gateway/v1";
 const TOKENDANCE_ANTHROPIC = "https://tokendance.space/gateway";
 const TOKENDANCE_DEEPSEEK = "https://tokendance.space/gateway/deepseek";
+const TOKENDANCE_HAPPYWAN = "https://tokendance.space/gateway/alibaba/happywan/v1";
+const TOKENDANCE_WAN3 = "https://tokendance.space/gateway/alibaba/wan3/v1";
+const TOKENDANCE_HAPPYHORSE =
+  "https://tokendance.space/gateway/alibaba/happyhorse/v1";
 const OPENCODE_GO = "https://opencode.ai/inference/go/openai/v1";
 const OPENCODE_GO_ANTHROPIC = "https://opencode.ai/inference/go/anthropic";
 const OPENCODE_GO_GOOGLE = "https://opencode.ai/inference/go/google";
@@ -2764,7 +2768,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     context_window: 1000000,
     pricing: usd(3.0, 15.0, { cached: 0.3, tool: 0.01 }),
   },
-  // --- TokenDance (73 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
+  // --- TokenDance (79 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
   // catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the rows added or
   // repriced since naming their read date). The `items` rate is what TokenDance bills, below the
   // `reference` price the catalog shows beside some models. Each row's client speaks a protocol
@@ -2772,7 +2776,9 @@ const SUPPORTED_MODELS: SupportedModel[] = [
   // the catalog tiers it by prompt length. The two web tool rows near the end bill ¥0.005 per
   // request that returned a result (TokenDance's console, read 2026-11-02), stored as the
   // per-call tool price; the image rows after them bill by the image, stored per million image
-  // response tokens at 1,000 an image.
+  // response tokens at 1,000 an image; the video rows last bill by the second at the video's
+  // resolution, stored at the 1080P rate, DashScope's default, per million video response tokens
+  // at 1,000 a second.
   {
     // tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
     // weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double on this row and the
@@ -3493,6 +3499,68 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     input_modalities: ["Text", "Image"],
     output_modalities: ["Image"],
     pricing: cny(0.0, null, { image: { response: 250.0 } }),
+  },
+  {
+    // ¥0.828 a second of output video at 1080P, ¥0.414 at 720P and ¥0.207 at 480P (the catalog's
+    // items rate, below reference ¥1.2, ¥0.6 and ¥0.3; read 2026-12-11); an input video, which
+    // dashscope-video never sends, bills at the same rate
+    model: "happywan",
+    base_url: TOKENDANCE_HAPPYWAN,
+    client: "dashscope-video",
+    input_modalities: ["Text", "Image", "Audio"],
+    output_modalities: ["Video"],
+    pricing: cny(0.0, null, { video: { response: 828.0 } }),
+  },
+  {
+    // ¥1.422 a second of output video at 1080P, ¥0.711 at 720P and ¥0.3555 at 480P (the catalog's
+    // items rate, below reference ¥1.8, ¥0.9 and ¥0.45; read 2026-12-11); an input video bills
+    // ¥0.8532, ¥0.4266 and ¥0.2133 a second
+    model: "happywan-prime",
+    base_url: TOKENDANCE_HAPPYWAN,
+    client: "dashscope-video",
+    input_modalities: ["Text", "Image", "Audio"],
+    output_modalities: ["Video"],
+    pricing: cny(0.0, null, { video: { response: 1422.0 } }),
+  },
+  {
+    // ¥1.2 a second of video at 1080P, ¥0.6 at 720P and ¥0.3 at 480P (the catalog's items rate,
+    // read 2026-12-11), input and output seconds together
+    model: "wan3.0-video",
+    base_url: TOKENDANCE_WAN3,
+    client: "dashscope-video",
+    input_modalities: ["Text", "Image", "Audio"],
+    output_modalities: ["Video"],
+    pricing: cny(0.0, null, { video: { response: 1200.0 } }),
+  },
+  {
+    // ¥1.8 a second of video at 1080P, ¥0.9 at 720P and ¥0.45 at 480P (the catalog's items rate,
+    // read 2026-12-11), input and output seconds together
+    model: "wan3.0-video-prime",
+    base_url: TOKENDANCE_WAN3,
+    client: "dashscope-video",
+    input_modalities: ["Text", "Image", "Audio"],
+    output_modalities: ["Video"],
+    pricing: cny(0.0, null, { video: { response: 1800.0 } }),
+  },
+  {
+    // ¥0.6 a second of video at 1080P, ¥0.45 at 720P and ¥0.225 at 480P (the catalog's items rate,
+    // below reference ¥1.2, ¥0.9 and ¥0.45; read 2026-12-11)
+    model: "happyhorse-1.1-t2v",
+    base_url: TOKENDANCE_HAPPYHORSE,
+    client: "dashscope-video",
+    input_modalities: ["Text"],
+    output_modalities: ["Video"],
+    pricing: cny(0.0, null, { video: { response: 600.0 } }),
+  },
+  {
+    // ¥0.6 a second of video at 1080P, ¥0.45 at 720P and ¥0.225 at 480P (the catalog's items rate,
+    // below reference ¥1.2, ¥0.9 and ¥0.45; read 2026-12-11); up to 9 reference images
+    model: "happyhorse-1.1-r2v",
+    base_url: TOKENDANCE_HAPPYHORSE,
+    client: "dashscope-video",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Video"],
+    pricing: cny(0.0, null, { video: { response: 600.0 } }),
   },
   // --- OpenCode Go (34 rows; key OPENCODE_API_KEY; ids and each row's protocol from the endpoints
   // table of https://opencode.ai/v2/docs/console/go/, USD per-token rates from its usage-limits

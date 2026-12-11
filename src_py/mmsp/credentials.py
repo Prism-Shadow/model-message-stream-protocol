@@ -52,6 +52,7 @@ COMPATIBLE_CLIENT_TYPES = (
     "deepseek-webtool",
     "deepseek-speech",
     "deepseek-transcription",
+    "dashscope-video",
     "mmsp",
 )
 
@@ -131,6 +132,10 @@ CLIENT_CREDENTIALS: dict[str, ClientCredentials] = {
     "deepseek-webtool": _DEEPSEEK,
     "deepseek-speech": _DEEPSEEK,
     "deepseek-transcription": _DEEPSEEK,
+    # DashScope's Beijing endpoint; the HappyWan models answer only on a workspace's own host
+    "dashscope-video": ClientCredentials(
+        "DASHSCOPE_API_KEY", "DASHSCOPE_BASE_URL", "https://dashscope.aliyuncs.com/api/v1"
+    ),
     "mmsp": ClientCredentials("MMSP_API_KEY", "MMSP_BASE_URL", "http://127.0.0.1:25752/v1", open_server=True),
 }
 

@@ -45,6 +45,7 @@ export const COMPATIBLE_CLIENT_TYPES = [
   "deepseek-webtool",
   "deepseek-speech",
   "deepseek-transcription",
+  "dashscope-video",
   "mmsp",
 ] as const;
 
@@ -155,6 +156,12 @@ export const CLIENT_CREDENTIALS: Readonly<Record<string, ClientCredentials>> = {
   "deepseek-webtool": DEEPSEEK,
   "deepseek-speech": DEEPSEEK,
   "deepseek-transcription": DEEPSEEK,
+  // DashScope's Beijing endpoint; the HappyWan models answer only on a workspace's own host
+  "dashscope-video": {
+    apiKeyEnv: "DASHSCOPE_API_KEY",
+    baseUrlEnv: "DASHSCOPE_BASE_URL",
+    defaultBaseUrl: "https://dashscope.aliyuncs.com/api/v1",
+  },
   mmsp: {
     apiKeyEnv: "MMSP_API_KEY",
     baseUrlEnv: "MMSP_BASE_URL",

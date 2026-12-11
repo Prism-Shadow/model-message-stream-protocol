@@ -359,9 +359,9 @@ export interface UniConfig {
   // vLLM adapter), google-official and minimax-official send service_tier="priority";
   // anthropic-official and ant-messages send speed="fast"; google-genai, deepseek-official,
   // moonshot-official, zai-official, openai-embedding, openai-image, openai-speech,
-  // openai-transcription, deepseek-webtool, deepseek-speech, deepseek-transcription and
-  // jina-webtool raise UnsupportedParameterError, and so does a sending client for a model without
-  // a fast tier
+  // openai-transcription, deepseek-webtool, deepseek-speech, deepseek-transcription,
+  // dashscope-video and jina-webtool raise UnsupportedParameterError, and so does a sending
+  // client for a model without a fast tier
   fast_mode?: boolean;
   image_config?: ImageConfig;
   video_config?: VideoConfig;

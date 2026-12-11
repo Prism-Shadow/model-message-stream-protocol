@@ -161,6 +161,7 @@ const VENDORS: [RegExp, Vendor][] = [
   [/minimax/, { id: "minimax", name: "MiniMax", mark: "minimax" }],
   [/(^|\/)jina-/, { id: "jina", name: "Jina AI", mark: "jina" }],
   [/qwen/, { id: "qwen", name: "Qwen", mark: "qwen" }],
+  [/(^|\/)(happywan|happyhorse|wan\d)/, { id: "alibaba", name: "Alibaba" }],
   [/nvidia\/|nemotron/, { id: "nvidia", name: "NVIDIA", mark: "nvidia" }],
   [/stepfun\/|(^|\/)step-/, { id: "stepfun", name: "StepFun", mark: "stepfun" }],
   [/tencent\/|hunyuan|(^|\/)hy\d/, { id: "tencent", name: "Tencent", mark: "hunyuan" }],
