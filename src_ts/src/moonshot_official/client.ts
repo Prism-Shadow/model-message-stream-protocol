@@ -24,7 +24,6 @@ import { CLIENT_CREDENTIALS } from "../credentials";
 import {
   ApiKeyRequiredError,
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedParameterError,
 } from "../errors";
 import {
@@ -41,7 +40,6 @@ import {
 } from "../types";
 import {
   fixOpenrouterUsageMetadata,
-  isDebugEnabled,
   openaiClientOptions,
   promptCacheKey,
   resolveCredentials,
@@ -496,31 +494,27 @@ export class MoonshotOfficialClient extends LLMClient {
         }
       }
 
-      if (isDebugEnabled()) {
-        // every field a delta carries is read above, except the speaker's role, which is always
-        // the assistant, and OpenRouter's reasoning_details, whose reasoning.text blocks repeat
-        // the text it also streams as reasoning (capture of GLM-5.2 on OpenRouter); a field of
-        // another name would carry content no item maps
-        const knownFields = [
-          "role",
-          "content",
-          "tool_calls",
-          "reasoning_content",
-          "reasoning",
-          "reasoning_details",
-          "refusal",
-        ];
-        for (const [field, value] of Object.entries(delta ?? {})) {
-          const empty =
-            value == null ||
-            value === "" ||
-            (Array.isArray(value) && value.length === 0);
-          if (!empty && !knownFields.includes(field)) {
-            throw new UnknownEventError({
-              client: this.constructor.name,
-              event: JSON.stringify(modelOutput),
-            });
-          }
+      // every field a delta carries is read above, except the speaker's role, which is always
+      // the assistant, and OpenRouter's reasoning_details, whose reasoning.text blocks repeat
+      // the text it also streams as reasoning (capture of GLM-5.2 on OpenRouter); a field of
+      // another name would carry content no item maps
+      const knownFields = [
+        "role",
+        "content",
+        "tool_calls",
+        "reasoning_content",
+        "reasoning",
+        "reasoning_details",
+        "refusal",
+      ];
+      for (const [field, value] of Object.entries(delta ?? {})) {
+        const empty =
+          value == null ||
+          value === "" ||
+          (Array.isArray(value) && value.length === 0);
+        if (!empty && !knownFields.includes(field)) {
+          this._skipUnrecognized(modelOutput);
+          break;
         }
       }
 

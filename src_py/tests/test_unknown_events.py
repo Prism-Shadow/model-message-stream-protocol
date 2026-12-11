@@ -15,6 +15,7 @@
 import base64
 import copy
 import json
+import logging
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from pathlib import Path
@@ -1207,6 +1208,18 @@ def _done_item_summary(events: list[dict]) -> list[list[str]]:
     return summary
 
 
+def _install_fixture_stream(client: AutoLLMClient, fixture: dict) -> None:
+    events = [_sdk_event(fixture["protocol"], event) for event in fixture["events"]]
+    endpoint = _FakeCreateEndpoint(events)
+    if fixture["protocol"] == "responses":
+        fake = SimpleNamespace(base_url=fixture["base_url"], responses=endpoint)
+    elif fixture["protocol"] == "chat":
+        fake = SimpleNamespace(base_url=fixture["base_url"], chat=SimpleNamespace(completions=endpoint))
+    else:
+        fake = SimpleNamespace(base_url=fixture["base_url"], beta=SimpleNamespace(messages=endpoint))
+    client._client._client = fake  # noqa: SLF001
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
     ("fixture", "client_type"),
@@ -1221,15 +1234,7 @@ async def test_clients_map_or_deliberately_ignore_every_recorded_upstream_event(
     client = AutoLLMClient(
         model=fixture["model"], api_key="test-key", client_type=client_type, base_url=fixture["base_url"]
     )
-    events = [_sdk_event(fixture["protocol"], event) for event in fixture["events"]]
-    endpoint = _FakeCreateEndpoint(events)
-    if fixture["protocol"] == "responses":
-        fake = SimpleNamespace(base_url=fixture["base_url"], responses=endpoint)
-    elif fixture["protocol"] == "chat":
-        fake = SimpleNamespace(base_url=fixture["base_url"], chat=SimpleNamespace(completions=endpoint))
-    else:
-        fake = SimpleNamespace(base_url=fixture["base_url"], beta=SimpleNamespace(messages=endpoint))
-    client._client._client = fake  # noqa: SLF001
+    _install_fixture_stream(client, fixture)
 
     streamed = [event async for event in client.streaming_response(MESSAGES, {})]
 
@@ -1314,3 +1319,138 @@ def test_clients_reject_unmapped_content_inside_a_known_event_with_mmsp_debug_se
     client = _create_auto_client(case)
     with pytest.raises(UnknownEventError):
         client.transform_model_output_to_uni_event(_sdk_event(protocol, wire_event))
+
+
+# MMSP-RFC-0013: without MMSP_DEBUG a skipped unknown event is reported, not raised
+
+
+def _reporting_client(case: StreamCase, reports: list[UnknownEventError]) -> AutoLLMClient:
+    return AutoLLMClient(
+        model=case.model, api_key="test-key", client_type=case.client_type, on_unknown_event=reports.append
+    )
+
+
+@pytest.mark.parametrize(("protocol", "case", "wire_event"), UNMAPPED_CONTENT_CASES, ids=UNMAPPED_CONTENT_IDS)
+def test_clients_report_unmapped_content_they_skip_to_on_unknown_event(
+    protocol: str, case: StreamCase, wire_event: dict, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("MMSP_DEBUG", raising=False)
+    reports: list[UnknownEventError] = []
+    client = _reporting_client(case, reports)
+
+    assert client.transform_model_output_to_uni_event(_sdk_event(protocol, wire_event)) == EMPTY_EVENT
+    assert len(reports) == 1
+    assert isinstance(reports[0], UnknownEventError)
+    assert reports[0].client == case.expected_client
+    assert "does not recognize the event" in str(reports[0])
+
+
+@pytest.mark.parametrize(("protocol", "case", "wire_event"), UNMAPPED_CONTENT_CASES, ids=UNMAPPED_CONTENT_IDS)
+def test_clients_raise_instead_of_reporting_with_mmsp_debug_set(
+    protocol: str, case: StreamCase, wire_event: dict, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("MMSP_DEBUG", "1")
+    reports: list[UnknownEventError] = []
+    client = _reporting_client(case, reports)
+
+    with pytest.raises(UnknownEventError):
+        client.transform_model_output_to_uni_event(_sdk_event(protocol, wire_event))
+    assert reports == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fixture", "client_type"),
+    STREAM_FIXTURE_CASES,
+    ids=[f"{client_type}-{fixture['name']}" for fixture, client_type in STREAM_FIXTURE_CASES],
+)
+async def test_clients_report_nothing_for_a_recorded_upstream_stream(
+    fixture: dict, client_type: str, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.delenv("MMSP_DEBUG", raising=False)
+    reports: list[UnknownEventError] = []
+    client = AutoLLMClient(
+        model=fixture["model"],
+        api_key="test-key",
+        client_type=client_type,
+        base_url=fixture["base_url"],
+        on_unknown_event=reports.append,
+    )
+    _install_fixture_stream(client, fixture)
+
+    streamed = [event async for event in client.streaming_response(MESSAGES, {})]
+
+    assert reports == []
+    assert _done_item_summary(streamed) == fixture["expected"]["items"]
+
+
+@pytest.mark.asyncio
+async def test_a_stream_keeps_its_output_when_an_unknown_event_is_reported(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("MMSP_DEBUG", raising=False)
+    case = RESPONSES_STREAM_CASES[0]
+    reports: list[UnknownEventError] = []
+    client = _reporting_client(case, reports)
+    _install_fake_responses_stream(
+        client, [_responses_unknown_event(), _responses_text_delta_event("Here is"), _responses_completed_event()]
+    )
+
+    streamed = [event async for event in client.streaming_response(MESSAGES, {})]
+
+    assert_stream_grammar(streamed)
+    assert _collected_texts(streamed) == ["Here is"]
+    assert streamed[-1]["finish_reason"] == "stop"
+    assert [report.client for report in reports] == [case.expected_client]
+
+
+@pytest.mark.asyncio
+async def test_an_error_raised_by_on_unknown_event_reaches_the_stream_consumer(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.delenv("MMSP_DEBUG", raising=False)
+    case = RESPONSES_STREAM_CASES[0]
+
+    def reject(report: UnknownEventError) -> None:
+        raise RuntimeError(f"stopped on {report.client}")
+
+    client = AutoLLMClient(model=case.model, api_key="test-key", client_type=case.client_type, on_unknown_event=reject)
+    _install_fake_responses_stream(
+        client, [_responses_unknown_event(), _responses_text_delta_event("Here is"), _responses_completed_event()]
+    )
+
+    with pytest.raises(RuntimeError, match=f"stopped on {case.expected_client}"):
+        [event async for event in client.streaming_response(MESSAGES, {})]
+
+
+@pytest.mark.parametrize(("protocol", "case", "wire_event"), UNMAPPED_CONTENT_CASES, ids=UNMAPPED_CONTENT_IDS)
+def test_clients_log_unmapped_content_they_skip_at_debug_on_the_mmsp_logger(
+    protocol: str,
+    case: StreamCase,
+    wire_event: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+):
+    monkeypatch.delenv("MMSP_DEBUG", raising=False)
+    client = _create_auto_client(case)
+
+    with caplog.at_level(logging.DEBUG, logger="mmsp"):
+        client.transform_model_output_to_uni_event(_sdk_event(protocol, wire_event))
+
+    [record] = caplog.records
+    assert record.name == "mmsp"
+    assert record.levelno == logging.DEBUG
+    assert record.getMessage().startswith(f"{case.expected_client} does not recognize the event")
+
+
+@pytest.mark.parametrize(("protocol", "case", "wire_event"), UNMAPPED_CONTENT_CASES, ids=UNMAPPED_CONTENT_IDS)
+def test_clients_log_nothing_while_the_mmsp_logger_is_unconfigured(
+    protocol: str,
+    case: StreamCase,
+    wire_event: dict,
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+):
+    monkeypatch.delenv("MMSP_DEBUG", raising=False)
+    client = _create_auto_client(case)
+
+    with caplog.at_level(logging.WARNING):
+        client.transform_model_output_to_uni_event(_sdk_event(protocol, wire_event))
+
+    assert caplog.records == []

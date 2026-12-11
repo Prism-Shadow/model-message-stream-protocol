@@ -19,7 +19,7 @@ from openai.types.responses import ResponseStreamEvent
 
 from ..base_client import LLMClient
 from ..credentials import CLIENT_CREDENTIALS
-from ..errors import ApiKeyRequiredError, InvalidMessageError, UnknownEventError, UnsupportedParameterError
+from ..errors import ApiKeyRequiredError, InvalidMessageError, UnsupportedParameterError
 from ..types import (
     EventContentItem,
     EventType,
@@ -32,7 +32,7 @@ from ..types import (
     UniMessage,
     UsageMetadata,
 )
-from ..utils import is_debug_enabled, openai_client_options, prompt_cache_key, resolve_credentials
+from ..utils import openai_client_options, prompt_cache_key, resolve_credentials
 
 
 class MiniMaxOfficialClient(LLMClient):
@@ -285,9 +285,9 @@ class MiniMaxOfficialClient(LLMClient):
                         "fidelity": {"item_id": getattr(model_output.item, "id", None)},
                     }
                 )
-            elif model_output.item.type != "function_call" and is_debug_enabled():
+            elif model_output.item.type != "function_call":
                 # a call is read whole from response.output_item.done
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+                self._skip_unrecognized(model_output)
 
         elif minimax_event_type == "response.output_item.done":
             # MiniMax's tool calls are read from the completed item alone: the argument deltas are
@@ -307,12 +307,12 @@ class MiniMaxOfficialClient(LLMClient):
                         "fidelity": {"item_id": item.id or item.call_id},
                     }
                 )
-            elif item.type not in ("message", "reasoning") and is_debug_enabled():
+            elif item.type not in ("message", "reasoning"):
                 # only a call is read here: a completed message or reasoning item repeats what its
                 # deltas carried. TokenDance also puts encrypted_content on the reasoning item, left
                 # unread because a replay of the thinking text alone is billed the same input and cached
                 # tokens as one carrying it (replay probe 2026-12-11)
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+                self._skip_unrecognized(model_output)
 
         elif minimax_event_type in ("response.completed", "response.incomplete"):
             event_type = "stop"
@@ -334,26 +334,22 @@ class MiniMaxOfficialClient(LLMClient):
                     "response_tokens": response.usage.output_tokens - (reasoning_tokens or 0),
                 }
 
-        elif (
-            minimax_event_type
-            not in (
-                "response.created",
-                "response.in_progress",
-                "response.output_text.done",
-                "response.refusal.done",
-                "response.reasoning_text.done",
-                "response.reasoning_summary_part.added",
-                "response.reasoning_summary_part.done",
-                "response.reasoning_summary_text.done",
-                "response.function_call_arguments.delta",
-                "response.function_call_arguments.done",
-                "response.content_part.added",
-                "response.content_part.done",
-                "keepalive",  # gateway heartbeat on long generations; carries no content
-            )
-            and is_debug_enabled()
+        elif minimax_event_type not in (
+            "response.created",
+            "response.in_progress",
+            "response.output_text.done",
+            "response.refusal.done",
+            "response.reasoning_text.done",
+            "response.reasoning_summary_part.added",
+            "response.reasoning_summary_part.done",
+            "response.reasoning_summary_text.done",
+            "response.function_call_arguments.delta",
+            "response.function_call_arguments.done",
+            "response.content_part.added",
+            "response.content_part.done",
+            "keepalive",  # gateway heartbeat on long generations; carries no content
         ):
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",

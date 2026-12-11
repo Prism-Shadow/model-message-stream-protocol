@@ -1,0 +1,14 @@
+# Unknown events reported in production
+
+- **Date:** 2026-12-11
+- **Type:** feature
+- **Scope:** `auto_client`, `base_client`, `site`, `skills`, `tests`
+
+[中文版](2026-12-11-unknown-event-reports.zh.md)
+
+## What changed
+
+- `AutoLLMClient` took `on_unknown_event` (Python) / `onUnknownEvent` (TypeScript), per [MMSP-RFC-0013](../../design/rfcs/MMSP-RFC-0013-unknown-event-reports.md). Without `MMSP_DEBUG`, every streaming client called it with an unraised `UnknownEventError` for each event, item, block, delta type or delta field it skipped, and went on with the stream unchanged; an error the callback raised reached the stream's consumer. With `MMSP_DEBUG` set, the client raised as before and did not call it.
+- The Python clients also logged each skipped event at `DEBUG` on the `mmsp` logger, which MMSP gave no handler or level.
+- Every skip site went through one base-class helper, `_skip_unrecognized` / `_skipUnrecognized`, which builds the error only when it is raised, reported or logged. The Chat Completions clients checked delta fields on every chunk, not only under `MMSP_DEBUG`.
+- The client and error docs, the README and the user skills described the option.

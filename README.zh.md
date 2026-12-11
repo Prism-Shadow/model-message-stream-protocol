@@ -147,7 +147,7 @@ MMSP 提供适用于 Codex / Claude Code 的 Skill 文件，帮助编码助手�
 
 ## API 概览
 
-`AutoLLMClient` 是与 MMSP SDK 交互的核心类，接收 `model` 以及可选的 `client_type`、`api_key`、`base_url` 和 `default_headers`（详见[客户端 API](https://mmsp.penguin.ooo/zh/docs/client/)）：
+`AutoLLMClient` 是与 MMSP SDK 交互的核心类，接收 `model` 以及可选的 `client_type`、`api_key`、`base_url`、`default_headers` 和 `on_unknown_event`（详见[客户端 API](https://mmsp.penguin.ooo/zh/docs/client/)）：
 
 - `(async) streaming_response(messages, config)`：以无状态方式流式获取模型响应。
 - `(async) streaming_response_stateful(message, config)`：以有状态方式流式获取模型响应并自动维护对话历史。

@@ -14,8 +14,10 @@
 
 import asyncio
 import copy
+import logging
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from contextlib import aclosing, suppress
 from typing import Any, AsyncIterator
 
@@ -26,12 +28,18 @@ from .errors import (
     IncompleteStreamError,
     InvalidMessageError,
     StreamProtocolError,
+    UnknownEventError,
     tool_call_arguments_error,
 )
 from .legacy import normalize_legacy_messages
 from .plugin import ClientPlugin
 from .stream_items import StreamItems
 from .types import ContentItem, FinishReason, UniConfig, UniEvent, UniMessage, UsageMetadata
+from .utils import is_debug_enabled
+
+
+# reports of skipped unknown events (MMSP-RFC-0013 §3.2); MMSP gives it no handler or level
+_logger = logging.getLogger("mmsp")
 
 
 def _stamp_created_at(messages: list[UniMessage]) -> None:
@@ -55,6 +63,8 @@ class LLMClient(ABC):
     _in_flight: dict[str, AbortSignal | None] | None = None
     # the plugins the client runs, built in its constructor from its plugins/ folder (MMSP-RFC-0009 §9)
     _plugins: tuple[ClientPlugin, ...] = ()
+    # the on_unknown_event callback AutoLLMClient was given, if any (MMSP-RFC-0013 §3.1)
+    _on_unknown_event: Callable[[UnknownEventError], None] | None = None
 
     @abstractmethod
     def transform_uni_config_to_model_config(self, config: UniConfig) -> Any:
@@ -81,6 +91,25 @@ class LLMClient(ABC):
         field by field, and "delta" otherwise; a "delta" event carries neither. It is an empty delta
         event when the wire event carries nothing universal.
         """
+
+    def _skip_unrecognized(self, event: Any) -> None:
+        """Skip a wire event, or content inside one, that the client neither maps nor lists as ignored.
+
+        With MMSP_DEBUG set it raises UnknownEventError (MMSP-RFC-0003 §4.1). Otherwise the error, unraised,
+        is logged at DEBUG on the ``mmsp`` logger and handed to the on_unknown_event callback, if any
+        (MMSP-RFC-0013 §3).
+        """
+        debug = is_debug_enabled()
+        logged = not debug and _logger.isEnabledFor(logging.DEBUG)
+        if not debug and not logged and self._on_unknown_event is None:
+            return
+        report = UnknownEventError(self.__class__.__name__, event if isinstance(event, str) else str(event))
+        if debug:
+            raise report
+        if logged:
+            _logger.debug("%s", report)
+        if self._on_unknown_event is not None:
+            self._on_unknown_event(report)
 
     def concat_uni_events_to_uni_message(self, events: list[UniEvent]) -> UniMessage:
         """

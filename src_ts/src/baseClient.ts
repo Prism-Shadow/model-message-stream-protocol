@@ -19,6 +19,7 @@ import {
   InvalidMessageError,
   StreamProtocolError,
   toolCallArgumentsError,
+  UnknownEventError,
 } from "./errors";
 import type { Tracer } from "./integration/tracer";
 import { normalizeLegacyMessages } from "./legacy";
@@ -33,6 +34,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "./types";
+import { isDebugEnabled } from "./utils";
 
 /**
  * Stamp each message that has no created_at with the time it is sent, on the caller's own object.
@@ -77,6 +79,8 @@ export abstract class LLMClient {
   private _inFlight: { signal?: AbortSignal } | null;
   // the plugins the client runs, built in its constructor from its plugins/ folder (MMSP-RFC-0009 §9)
   protected _plugins: readonly ClientPlugin[] = [];
+  // the onUnknownEvent callback AutoLLMClient was given, if any (MMSP-RFC-0013 §3.1)
+  _onUnknownEvent?: (report: UnknownEventError) => void;
 
   constructor() {
     this._model = "";
@@ -113,6 +117,27 @@ export abstract class LLMClient {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   abstract transformModelOutputToUniEvent(modelOutput: any): UniEvent;
+
+  /**
+   * Skip a wire event, or content inside one, that the client neither maps nor lists as ignored:
+   * raise UnknownEventError with MMSP_DEBUG set (MMSP-RFC-0003 §4.1), otherwise hand the error,
+   * unraised, to the onUnknownEvent callback, if any (MMSP-RFC-0013 §3.1).
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  protected _skipUnrecognized(event: any): void {
+    const debug = isDebugEnabled();
+    if (!debug && !this._onUnknownEvent) {
+      return;
+    }
+    const report = new UnknownEventError({
+      client: this.constructor.name,
+      event: typeof event === "string" ? event : JSON.stringify(event),
+    });
+    if (debug) {
+      throw report;
+    }
+    this._onUnknownEvent?.(report);
+  }
 
   /**
    * Concatenate a stream of universal events into a single universal message.

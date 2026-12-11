@@ -63,6 +63,7 @@ client = AutoLLMClient(
 | Key | `api_key` | `apiKey` | Defaults to the client's `<P>_API_KEY`, for the endpoint the environment names or the client's default endpoint only. |
 | Endpoint | `base_url` | `baseUrl` | Defaults to the client's `<P>_BASE_URL`, then to its default endpoint. |
 | Headers | `default_headers` | `defaultHeaders` | Sent with every request, for endpoints that demand their own. |
+| Unknown events | `on_unknown_event` | `onUnknownEvent` | Called with each event the client skips because it does not recognize it. See [Output MMSP does not recognize](/docs/errors/#output-mmsp-does-not-recognize). |
 
 A key goes only where it was given for. Every client follows one rule, `<P>` being its variable prefix (`DEEPSEEK` for `deepseek-official`, `OPENAI` for `openai-chat`; see [Models and endpoints](/docs/models/)):
 
