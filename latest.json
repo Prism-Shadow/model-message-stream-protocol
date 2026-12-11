@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-10T20:04:42Z",
-  "run_id": "48635063631",
+  "generated_at": "2026-12-11T21:19:33Z",
+  "run_id": "48877346896",
   "samples": 3,
   "targets": {
     "deepseek-official+https://api.deepseek.com+deepseek-flash": {
@@ -9,17 +9,17 @@
       "base_url": "https://api.deepseek.com",
       "status": "up",
       "ok": 3,
-      "ttft_ms": 482,
-      "tps": 166.3,
+      "ttft_ms": 648,
+      "tps": 143.7,
       "usage": {
         "cached_tokens": 0,
         "prompt_tokens": 168,
-        "thoughts_tokens": 186,
-        "response_tokens": 999
+        "thoughts_tokens": 270,
+        "response_tokens": 1003
       },
-      "cost_usd": 0.00070114,
+      "cost_usd": 0.00075143,
       "error": null,
-      "checked_at": "2026-12-10T20:03:44Z"
+      "checked_at": "2026-12-11T21:18:16Z"
     },
     "google-genai+https://aiplatform.googleapis.com+gemini-3.8-flash": {
       "model": "gemini-3.8-flash",
@@ -27,17 +27,17 @@
       "base_url": "https://aiplatform.googleapis.com",
       "status": "up",
       "ok": 3,
-      "ttft_ms": 1517,
-      "tps": 83.3,
+      "ttft_ms": 958,
+      "tps": 109.2,
       "usage": {
         "cached_tokens": 0,
         "prompt_tokens": 84,
         "thoughts_tokens": 0,
-        "response_tokens": 1145
+        "response_tokens": 1193
       },
-      "cost_usd": 0.0087135,
+      "cost_usd": 0.0090735,
       "error": null,
-      "checked_at": "2026-12-10T20:03:53Z"
+      "checked_at": "2026-12-11T21:18:21Z"
     },
     "deepseek-official+https://tokendance.space/gateway/v1+deepseek-v4.1-flash": {
       "model": "deepseek-v4.1-flash",
@@ -45,17 +45,17 @@
       "base_url": "https://tokendance.space/gateway/v1",
       "status": "up",
       "ok": 3,
-      "ttft_ms": 3023,
-      "tps": 137.1,
+      "ttft_ms": 3086,
+      "tps": 173.7,
       "usage": {
         "cached_tokens": 0,
         "prompt_tokens": 168,
-        "thoughts_tokens": 626,
-        "response_tokens": 1119
+        "thoughts_tokens": 940,
+        "response_tokens": 999
       },
-      "cost_usd": 0.00081691,
+      "cost_usd": 0.0009056,
       "error": null,
-      "checked_at": "2026-12-10T20:03:58Z"
+      "checked_at": "2026-12-11T21:18:29Z"
     },
     "zai-official+https://tokendance.space/gateway/v1+glm-5.3-flash": {
       "model": "glm-5.3-flash",
@@ -63,17 +63,17 @@
       "base_url": "https://tokendance.space/gateway/v1",
       "status": "up",
       "ok": 3,
-      "ttft_ms": 2129,
-      "tps": 46.4,
+      "ttft_ms": 1646,
+      "tps": 46.9,
       "usage": {
         "cached_tokens": 0,
         "prompt_tokens": 117,
-        "thoughts_tokens": 13,
-        "response_tokens": 1162
+        "thoughts_tokens": 31,
+        "response_tokens": 1186
       },
-      "cost_usd": 0.00043503,
+      "cost_usd": 0.00045015,
       "error": null,
-      "checked_at": "2026-12-10T20:04:09Z"
+      "checked_at": "2026-12-11T21:18:36Z"
     },
     "openai-responses+https://tokendance.space/gateway/v1+qwen3.8-flash": {
       "model": "qwen3.8-flash",
@@ -81,17 +81,17 @@
       "base_url": "https://tokendance.space/gateway/v1",
       "status": "up",
       "ok": 3,
-      "ttft_ms": 819,
-      "tps": 75.4,
+      "ttft_ms": 873,
+      "tps": 94.2,
       "usage": {
         "cached_tokens": 0,
         "prompt_tokens": 330,
-        "thoughts_tokens": 291,
-        "response_tokens": 1212
+        "thoughts_tokens": 315,
+        "response_tokens": 1202
       },
-      "cost_usd": 0.00061744,
+      "cost_usd": 0.00062284,
       "error": null,
-      "checked_at": "2026-12-10T20:04:11Z"
+      "checked_at": "2026-12-11T21:18:40Z"
     },
     "openai-responses+https://tokendance.space/gateway/v1+mimo-v2.6-flash": {
       "model": "mimo-v2.6-flash",
@@ -99,17 +99,17 @@
       "base_url": "https://tokendance.space/gateway/v1",
       "status": "up",
       "ok": 3,
-      "ttft_ms": 920,
-      "tps": 29.4,
+      "ttft_ms": 867,
+      "tps": 21.7,
       "usage": {
         "cached_tokens": 0,
         "prompt_tokens": 108,
-        "thoughts_tokens": 89,
-        "response_tokens": 1129
+        "thoughts_tokens": 94,
+        "response_tokens": 1345
       },
-      "cost_usd": 0.00036343,
+      "cost_usd": 0.00042657,
       "error": null,
-      "checked_at": "2026-12-10T20:04:42Z"
+      "checked_at": "2026-12-11T21:19:33Z"
     },
     "anthropic-official+bedrock://us-east-1+global.anthropic.claude-sonnet-4-6": {
       "model": "global.anthropic.claude-sonnet-4-6",
@@ -117,17 +117,17 @@
       "base_url": "bedrock://us-east-1",
       "status": "up",
       "ok": 3,
-      "ttft_ms": 695,
-      "tps": 79.1,
+      "ttft_ms": 635,
+      "tps": 81.3,
       "usage": {
         "cached_tokens": 0,
         "prompt_tokens": 102,
         "thoughts_tokens": 0,
-        "response_tokens": 1243
+        "response_tokens": 1236
       },
-      "cost_usd": 0.018951,
+      "cost_usd": 0.018846,
       "error": null,
-      "checked_at": "2026-12-10T20:04:22Z"
+      "checked_at": "2026-12-11T21:18:52Z"
     }
   }
 }
