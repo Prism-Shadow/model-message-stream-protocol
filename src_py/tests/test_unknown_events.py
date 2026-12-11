@@ -1324,6 +1324,15 @@ def test_clients_reject_unmapped_content_inside_a_known_event_with_mmsp_debug_se
 # MMSP-RFC-0013: without MMSP_DEBUG a skipped unknown event is reported, not raised
 
 
+# the wire type, then the unknown item, block or delta type, or field, each case names
+UNMAPPED_CONTENT_EVENT_TYPES = {
+    ("responses", "response.output_item.added"): "response.output_item.added/web_search_call",
+    ("chat", None): "chat.completion.chunk/images",
+    ("messages", "content_block_start"): "content_block_start/server_tool_use",
+    ("messages", "content_block_delta"): "content_block_delta/citations_delta",
+}
+
+
 def _reporting_client(case: StreamCase, reports: list[UnknownEventError]) -> AutoLLMClient:
     return AutoLLMClient(
         model=case.model, api_key="test-key", client_type=case.client_type, on_unknown_event=reports.append
@@ -1342,6 +1351,7 @@ def test_clients_report_unmapped_content_they_skip_to_on_unknown_event(
     assert len(reports) == 1
     assert isinstance(reports[0], UnknownEventError)
     assert reports[0].client == case.expected_client
+    assert reports[0].event_type == UNMAPPED_CONTENT_EVENT_TYPES[protocol, wire_event.get("type")]
     assert "does not recognize the event" in str(reports[0])
 
 

@@ -541,7 +541,7 @@ class GoogleOfficialClient(LLMClient):
                 # their content arrives in the step's deltas
                 pass
             else:
-                self._skip_unrecognized(model_output)
+                self._skip_unrecognized(model_output, step.type)
 
         elif model_output.event_type == "step.delta":
             item_id = str(model_output.index)
@@ -620,7 +620,7 @@ class GoogleOfficialClient(LLMClient):
                     }
                 )
             else:
-                self._skip_unrecognized(model_output)
+                self._skip_unrecognized(model_output, delta.type)
 
         elif model_output.event_type == "interaction.completed":
             event_type = "stop"

@@ -381,7 +381,7 @@ class MoonshotOfficialClient(LLMClient):
             fields = {**vars(delta), **(getattr(delta, "model_extra", None) or {})}
             for field, value in fields.items():
                 if value not in (None, "", []) and field not in known_fields:
-                    self._skip_unrecognized(model_output)
+                    self._skip_unrecognized(model_output, field)
                     break
 
             if choice.finish_reason:

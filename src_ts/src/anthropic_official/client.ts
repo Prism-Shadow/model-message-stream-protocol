@@ -515,7 +515,7 @@ export class AnthropicOfficialClient extends LLMClient {
       ) {
         // a text or thinking block opens empty and streams its content as deltas; a block of
         // another type (a server tool's call or result, say) carries content no item maps
-        this._skipUnrecognized(modelOutput);
+        this._skipUnrecognized(modelOutput, block.type);
       }
     } else if (claudeEventType === "content_block_delta") {
       const itemId = String(modelOutput.index);
@@ -549,7 +549,7 @@ export class AnthropicOfficialClient extends LLMClient {
         });
       } else {
         // a delta of another type (citations_delta, say) carries content no item maps
-        this._skipUnrecognized(modelOutput);
+        this._skipUnrecognized(modelOutput, delta.type);
       }
     } else if (claudeEventType === "message_start") {
       eventType = "stop";

@@ -513,7 +513,7 @@ export class MoonshotOfficialClient extends LLMClient {
           value === "" ||
           (Array.isArray(value) && value.length === 0);
         if (!empty && !knownFields.includes(field)) {
-          this._skipUnrecognized(modelOutput);
+          this._skipUnrecognized(modelOutput, field);
           break;
         }
       }

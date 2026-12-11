@@ -1518,6 +1518,16 @@ describe("Recorded upstream streams", () => {
 });
 
 // MMSP-RFC-0013: without MMSP_DEBUG a skipped unknown event is reported, not thrown
+
+// the wire type, then the unknown item, block or delta type, or field, each case names
+const UNMAPPED_CONTENT_EVENT_TYPES: Record<string, string> = {
+  "a Responses item of another type":
+    "response.output_item.added/web_search_call",
+  "a Chat Completions delta field of another name":
+    "chat.completion.chunk/images",
+  "a Messages block of another type": "content_block_start/server_tool_use",
+  "a Messages delta of another type": "content_block_delta/citations_delta",
+};
 function reportingClient(
   testCase: StreamCase,
   reports: UnknownEventError[],
@@ -1533,7 +1543,7 @@ function reportingClient(
 describe("Unknown event reports", () => {
   test.each(UNMAPPED_CONTENT_CASES)(
     "$testCase.clientType reports $label it skips to onUnknownEvent",
-    ({ testCase, wireEvent }) => {
+    ({ label, testCase, wireEvent }) => {
       const reports: UnknownEventError[] = [];
       const client = reportingClient(testCase, reports);
 
@@ -1543,6 +1553,7 @@ describe("Unknown event reports", () => {
       expect(reports).toHaveLength(1);
       expect(reports[0]).toBeInstanceOf(UnknownEventError);
       expect(reports[0].client).toBe(testCase.expectedClient);
+      expect(reports[0].eventType).toBe(UNMAPPED_CONTENT_EVENT_TYPES[label]);
       expect(reports[0].message).toContain("does not recognize the event");
     },
   );

@@ -753,7 +753,14 @@ export class GoogleGenaiClient extends LLMClient {
             });
           }
         } else {
-          this._skipUnrecognized(part);
+          // a part has no type: the first field it carries names its kind
+          this._skipUnrecognized(
+            part,
+            Object.entries(part).find(
+              ([key, value]) =>
+                value != null && key !== "thought" && key !== "thoughtSignature",
+            )?.[0],
+          );
         }
       }
 

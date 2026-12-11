@@ -566,7 +566,17 @@ class GoogleGenaiClient(LLMClient):
                             {"type": "text.delta", "text": part.text, "fidelity": {"item_id": "text", **fidelity}}
                         )
                 else:
-                    self._skip_unrecognized(part)
+                    # a part has no type: the first field it carries names its kind
+                    fields = getattr(type(part), "model_fields", None) or vars(part)
+                    kind = next(
+                        (
+                            key
+                            for key in fields
+                            if key not in ("thought", "thought_signature") and getattr(part, key, None) is not None
+                        ),
+                        None,
+                    )
+                    self._skip_unrecognized(part, kind)
 
             if candidate.finish_reason:
                 event_type = "stop"

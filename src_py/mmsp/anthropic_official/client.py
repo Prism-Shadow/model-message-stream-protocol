@@ -394,7 +394,7 @@ class AnthropicOfficialClient(LLMClient):
             elif block.type not in ("text", "thinking"):
                 # a text or thinking block opens empty and streams its content as deltas; a block of
                 # another type (a server tool's call or result, say) carries content no item maps
-                self._skip_unrecognized(model_output)
+                self._skip_unrecognized(model_output, block.type)
 
         elif claude_event_type == "content_block_delta":
             item_id = str(model_output.index)
@@ -426,7 +426,7 @@ class AnthropicOfficialClient(LLMClient):
                 )
             else:
                 # a delta of another type (citations_delta, say) carries content no item maps
-                self._skip_unrecognized(model_output)
+                self._skip_unrecognized(model_output, delta.type)
 
         elif claude_event_type == "message_start":
             event_type = "stop"

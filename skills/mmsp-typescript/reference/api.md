@@ -89,5 +89,5 @@ The others, with their fields:
 - `UnsupportedOperationError` (`client`, `operation`): a call the client cannot make at all, such as listing models on Amazon Bedrock or a web tool.
 - `ConcurrentCallError` (`client`): `streamingResponseStateful` called while another stateful call on the same client is in flight.
 - `ProviderStreamError` (`client`, `code`): the provider reported an error inside an open stream.
-- `UnknownEventError` (`client`, `event`): a wire event the client does not recognize, thrown only with `MMSP_DEBUG` set.
+- `UnknownEventError` (`client`, `event`, `eventType`): a wire event the client does not recognize, thrown only with `MMSP_DEBUG` set.
 - `UpstreamError` (`client`, `status`, `errorType`, `error`): anything the `mmsp` client's server reported; `errorType` names the server-side class and `error` carries its fields.

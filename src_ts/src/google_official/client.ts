@@ -727,7 +727,7 @@ export class GoogleOfficialClient extends LLMClient {
       } else if (step.type === "thought" || step.type === "model_output") {
         // their content arrives in the step's deltas
       } else {
-        this._skipUnrecognized(modelOutput);
+        this._skipUnrecognized(modelOutput, step.type);
       }
     } else if (modelOutput.event_type === "step.delta") {
       const itemId = String(modelOutput.index);
@@ -805,7 +805,7 @@ export class GoogleOfficialClient extends LLMClient {
           fidelity: { item_id: itemId },
         });
       } else {
-        this._skipUnrecognized(modelOutput);
+        this._skipUnrecognized(modelOutput, delta.type);
       }
     } else if (modelOutput.event_type === "interaction.completed") {
       eventType = "stop";

@@ -67,6 +67,22 @@ function deepCopy(value: unknown): unknown {
 }
 
 /**
+ * The wire event's own type (`type`, `event_type` or a chunk's `object`), then `detail`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function wireType(event: any, detail?: string): string | null {
+  let name: string | null = null;
+  for (const key of ["type", "event_type", "object"]) {
+    const value = event != null && typeof event === "object" ? event[key] : undefined;
+    if (typeof value === "string" && value) {
+      name = value;
+      break;
+    }
+  }
+  return [name, detail].filter((part) => part).join("/") || null;
+}
+
+/**
  * Abstract base class for LLM clients.
  *
  * All model-specific clients must inherit from this class and implement
@@ -121,10 +137,11 @@ export abstract class LLMClient {
   /**
    * Skip a wire event, or content inside one, that the client neither maps nor lists as ignored:
    * raise UnknownEventError with MMSP_DEBUG set (MMSP-RFC-0003 §4.1), otherwise hand the error,
-   * unraised, to the onUnknownEvent callback, if any (MMSP-RFC-0013 §3.1).
+   * unraised, to the onUnknownEvent callback, if any (MMSP-RFC-0013 §3.1). `detail` names the
+   * unknown item, block or delta type, or delta field, inside a known event.
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  protected _skipUnrecognized(event: any): void {
+  protected _skipUnrecognized(event: any, detail?: string): void {
     const debug = isDebugEnabled();
     if (!debug && !this._onUnknownEvent) {
       return;
@@ -132,6 +149,7 @@ export abstract class LLMClient {
     const report = new UnknownEventError({
       client: this.constructor.name,
       event: typeof event === "string" ? event : JSON.stringify(event),
+      eventType: wireType(event, detail),
     });
     if (debug) {
       throw report;

@@ -52,7 +52,7 @@ Gateways put their own frames into a stream: heartbeats, cost tickers. MMSP skip
 
 Set the environment variable `MMSP_DEBUG` to anything other than `0`, `false`, `no` or `off` and it raises `UnknownEventError` instead, carrying `client` and `event`, a preview of the frame. That is what you want while adding a provider.
 
-To see in production what a client skips, pass `on_unknown_event` (TypeScript: `onUnknownEvent`) to `AutoLLMClient`. Without `MMSP_DEBUG`, it is called with an `UnknownEventError` for each skipped event, unraised, and the stream goes on unchanged; an error the callback raises ends the stream. Python also logs each one at `DEBUG` on the `mmsp` logger, which prints nothing until you configure logging.
+To see in production what a client skips, pass `on_unknown_event` (TypeScript: `onUnknownEvent`) to `AutoLLMClient`. Without `MMSP_DEBUG`, it is called with an `UnknownEventError` for each skipped event, unraised, and the stream goes on unchanged; an error the callback raises ends the stream. Python also logs each one at `DEBUG` on the `mmsp` logger, which prints nothing until you configure logging. The error's `event_type` (TypeScript: `eventType`) names what was skipped without its content, such as `chat.completion.chunk/images`. The MMSP server and the playground write it, with the client and model, as one line to standard error.
 
 ```python
 client = AutoLLMClient(model="gpt-5.5", on_unknown_event=lambda report: print(report))

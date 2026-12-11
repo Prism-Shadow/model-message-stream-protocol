@@ -287,7 +287,7 @@ class MiniMaxOfficialClient(LLMClient):
                 )
             elif model_output.item.type != "function_call":
                 # a call is read whole from response.output_item.done
-                self._skip_unrecognized(model_output)
+                self._skip_unrecognized(model_output, model_output.item.type)
 
         elif minimax_event_type == "response.output_item.done":
             # MiniMax's tool calls are read from the completed item alone: the argument deltas are
@@ -312,7 +312,7 @@ class MiniMaxOfficialClient(LLMClient):
                 # deltas carried. TokenDance also puts encrypted_content on the reasoning item, left
                 # unread because a replay of the thinking text alone is billed the same input and cached
                 # tokens as one carrying it (replay probe 2026-12-11)
-                self._skip_unrecognized(model_output)
+                self._skip_unrecognized(model_output, item.type)
 
         elif minimax_event_type in ("response.completed", "response.incomplete"):
             event_type = "stop"

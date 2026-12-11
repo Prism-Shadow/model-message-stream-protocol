@@ -384,7 +384,7 @@ export class MiniMaxOfficialClient extends LLMClient {
         modelOutput.item.type !== "function_call"
       ) {
         // a call is read whole from response.output_item.done
-        this._skipUnrecognized(modelOutput);
+        this._skipUnrecognized(modelOutput, modelOutput.item.type);
       }
     } else if (minimaxEventType === "response.output_item.done") {
       // MiniMax's tool calls are read from the completed item alone: the argument deltas are
@@ -410,7 +410,7 @@ export class MiniMaxOfficialClient extends LLMClient {
         // deltas carried. TokenDance also puts encrypted_content on the reasoning item, left
         // unread because a replay of the thinking text alone is billed the same input and cached
         // tokens as one carrying it (replay probe 2026-12-11)
-        this._skipUnrecognized(modelOutput);
+        this._skipUnrecognized(modelOutput, item.type);
       }
     } else if (
       minimaxEventType === "response.completed" ||

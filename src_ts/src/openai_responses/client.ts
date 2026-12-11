@@ -431,7 +431,7 @@ export class OpenaiResponsesClient extends LLMClient {
         });
       } else {
         // an item of another type (a built-in tool's call, say) would carry output no item maps
-        this._skipUnrecognized(modelOutput);
+        this._skipUnrecognized(modelOutput, modelOutput.item?.type);
       }
     } else if (openaiEventType === "response.output_item.done") {
       const item = modelOutput.item;

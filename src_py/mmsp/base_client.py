@@ -49,6 +49,17 @@ def _stamp_created_at(messages: list[UniMessage]) -> None:
             message["created_at"] = int(time.time() * 1000)
 
 
+def _wire_type(event: Any, detail: str | None) -> str | None:
+    """The wire event's own type (``type``, ``event_type`` or a chunk's ``object``), then ``detail``."""
+    name = None
+    for key in ("type", "event_type", "object"):
+        value = event.get(key) if isinstance(event, dict) else getattr(event, key, None)
+        if isinstance(value, str) and value:
+            name = value
+            break
+    return "/".join(part for part in (name, detail) if part) or None
+
+
 class LLMClient(ABC):
     """
     Abstract base class for LLM clients.
@@ -92,18 +103,21 @@ class LLMClient(ABC):
         event when the wire event carries nothing universal.
         """
 
-    def _skip_unrecognized(self, event: Any) -> None:
+    def _skip_unrecognized(self, event: Any, detail: str | None = None) -> None:
         """Skip a wire event, or content inside one, that the client neither maps nor lists as ignored.
 
         With MMSP_DEBUG set it raises UnknownEventError (MMSP-RFC-0003 §4.1). Otherwise the error, unraised,
         is logged at DEBUG on the ``mmsp`` logger and handed to the on_unknown_event callback, if any
-        (MMSP-RFC-0013 §3).
+        (MMSP-RFC-0013 §3). ``detail`` names the unknown item, block or delta type, or delta field, inside a
+        known event.
         """
         debug = is_debug_enabled()
         logged = not debug and _logger.isEnabledFor(logging.DEBUG)
         if not debug and not logged and self._on_unknown_event is None:
             return
-        report = UnknownEventError(self.__class__.__name__, event if isinstance(event, str) else str(event))
+        report = UnknownEventError(
+            self.__class__.__name__, event if isinstance(event, str) else str(event), _wire_type(event, detail)
+        )
         if debug:
             raise report
         if logged:

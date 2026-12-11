@@ -363,7 +363,7 @@ class OpenAIOfficialClient(LLMClient):
                 )
             else:
                 # an item of another type (a built-in tool's call, say) would carry output no item maps
-                self._skip_unrecognized(model_output)
+                self._skip_unrecognized(model_output, model_output.item.type)
 
         elif openai_event_type == "response.output_item.done":
             item = model_output.item

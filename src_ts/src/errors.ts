@@ -307,14 +307,18 @@ export class UnsupportedContentError extends MMSPError {
 export class UnknownEventError extends MMSPError {
   readonly client: string;
   readonly event: string;
+  // the wire event's type, then the unknown item, block or delta type, or delta field, inside it:
+  // "response.output_item.added/web_search_call"; an identifier, never content (MMSP-RFC-0013 §3.1)
+  readonly eventType: string | null;
 
-  constructor(args: { client: string; event: string }) {
+  constructor(args: { client: string; event: string; eventType?: string | null }) {
     // a preview, cut as tool call arguments are: an unknown frame may carry a whole image
     const event = previewToolCallArguments(args.event);
     super(`${args.client} does not recognize the event ${event}`);
     this.name = "UnknownEventError";
     this.client = args.client;
     this.event = event;
+    this.eventType = args.eventType ?? null;
   }
 }
 
