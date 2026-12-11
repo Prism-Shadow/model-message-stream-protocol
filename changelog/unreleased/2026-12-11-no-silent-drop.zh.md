@@ -3,6 +3,7 @@
 - **Date:** 2026-12-11
 - **Type:** fix
 - **Scope:** `minimax_official`, `moonshot_official`, `openai_chat`, `ant_messages`, `tests`
+- **PR:** [#377](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/377)
 
 [English](2026-12-11-no-silent-drop.md)
 
