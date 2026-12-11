@@ -31,6 +31,8 @@ const clientWithType = new AutoLLMClient({
 
 A key goes only where it was given for. A key passed in is used, with the `baseUrl` passed in, else the client's `<P>_BASE_URL`, else its default endpoint. Without a key, a client reads its `<P>_API_KEY` only when it is given no `baseUrl` or its own default endpoint (`deepseek-official` with `https://api.deepseek.com` uses `DEEPSEEK_API_KEY`); any other `baseUrl` throws `ApiKeyRequiredError` at construction, so pass `apiKey` with it, or drop it and set `<P>_API_KEY` (plus `<P>_BASE_URL` for another endpoint). The `mmsp` and `openai-chat-vllm-adapter` clients call a `baseUrl` given without a key keyless, as an open server, and their default endpoint too when `<P>_API_KEY` is unset. `environmentCredential(clientType, baseUrl)` from `@prismshadow/mmsp/credentials`, which imports nothing and fits a browser bundle, says what a client will do.
 
+`onUnknownEvent` is called, without `MMSP_DEBUG`, with an unthrown `UnknownEventError` for each event the client skips because it does not recognize it.
+
 ## Method signatures
 
 ```typescript

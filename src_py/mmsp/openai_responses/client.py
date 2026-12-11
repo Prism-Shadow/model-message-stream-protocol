@@ -18,7 +18,7 @@ from openai import AsyncOpenAI
 from openai.types.responses import ResponseInputParam, ResponseStreamEvent
 
 from ..base_client import LLMClient
-from ..errors import InvalidMessageError, UnknownEventError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnsupportedParameterError
 from ..plugin import enabled_plugins
 from ..types import (
     EventContentItem,
@@ -32,7 +32,7 @@ from ..types import (
     UniMessage,
     UsageMetadata,
 )
-from ..utils import is_debug_enabled, openai_client_options, prompt_cache_key, resolve_credentials
+from ..utils import openai_client_options, prompt_cache_key, resolve_credentials
 from .plugins import PLUGINS
 
 
@@ -321,9 +321,9 @@ class OpenaiResponsesClient(LLMClient):
                 content_items.append(
                     {"type": "thinking.delta", "thinking": "", "fidelity": {"item_id": getattr(item, "id", None)}}
                 )
-            elif is_debug_enabled():
+            else:
                 # an item of another type (a built-in tool's call, say) would carry output no item maps
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+                self._skip_unrecognized(model_output)
 
         elif openai_event_type == "response.output_item.done":
             item = model_output.item
@@ -390,13 +390,10 @@ class OpenaiResponsesClient(LLMClient):
             # lifecycle events, and repeats of what the deltas carry
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
-
         else:
             # a gateway injects its own events (heartbeats, cost tickers) into the stream, and
             # killing a long generation over one costs more than dropping it
-            pass
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",

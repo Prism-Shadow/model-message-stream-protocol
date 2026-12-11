@@ -27,7 +27,6 @@ from ..errors import (
     InvalidMessageError,
     ProviderStreamError,
     RoutingError,
-    UnknownEventError,
     UnsupportedContentError,
     UnsupportedParameterError,
 )
@@ -43,7 +42,7 @@ from ..types import (
     UniMessage,
     UsageMetadata,
 )
-from ..utils import is_debug_enabled, resolve_credentials, speaker_turns
+from ..utils import resolve_credentials, speaker_turns
 
 
 class GoogleOfficialClient(LLMClient):
@@ -541,8 +540,8 @@ class GoogleOfficialClient(LLMClient):
             elif step.type in ("thought", "model_output"):
                 # their content arrives in the step's deltas
                 pass
-            elif is_debug_enabled():
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+            else:
+                self._skip_unrecognized(model_output)
 
         elif model_output.event_type == "step.delta":
             item_id = str(model_output.index)
@@ -620,8 +619,8 @@ class GoogleOfficialClient(LLMClient):
                         "fidelity": {"item_id": item_id},
                     }
                 )
-            elif is_debug_enabled():
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+            else:
+                self._skip_unrecognized(model_output)
 
         elif model_output.event_type == "interaction.completed":
             event_type = "stop"
@@ -661,8 +660,8 @@ class GoogleOfficialClient(LLMClient):
             # last item is done when the next step begins or the stream ends
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
+        else:
+            self._skip_unrecognized(model_output)
 
         # the API adds event, step and delta types over time (the SDK surfaces them as its Unknown*
         # types), and killing a long generation over one costs more than dropping it

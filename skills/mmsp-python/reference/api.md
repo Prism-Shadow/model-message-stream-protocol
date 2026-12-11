@@ -31,6 +31,8 @@ client = AutoLLMClient(
 
 A key goes only where it was given for. A key passed in is used, with the `base_url` passed in, else the client's `<P>_BASE_URL`, else its default endpoint. Without a key, a client reads its `<P>_API_KEY` only when it is given no `base_url` or its own default endpoint (`deepseek-official` with `https://api.deepseek.com` uses `DEEPSEEK_API_KEY`); any other `base_url` raises `ApiKeyRequiredError` at construction, so pass `api_key` with it, or drop it and set `<P>_API_KEY` (plus `<P>_BASE_URL` for another endpoint). The `mmsp` and `openai-chat-vllm-adapter` clients call a `base_url` given without a key keyless, as an open server, and their default endpoint too when `<P>_API_KEY` is unset. `mmsp.credentials.environment_credential(client_type, base_url)` says what a client will do.
 
+`on_unknown_event` is called, without `MMSP_DEBUG`, with an unraised `UnknownEventError` for each event the client skips because it does not recognize it; Python also logs each one at `DEBUG` on the `mmsp` logger.
+
 ## Method signatures
 
 ```python

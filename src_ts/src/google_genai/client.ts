@@ -40,7 +40,6 @@ import * as path from "path";
 import { LLMClient } from "../baseClient";
 import {
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
@@ -56,7 +55,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import { isDebugEnabled, resolveCredentials, speakerTurns } from "../utils";
+import { resolveCredentials, speakerTurns } from "../utils";
 
 /**
  * Split a message's parts into consecutive runs of functionResponse and
@@ -753,11 +752,8 @@ export class GoogleGenaiClient extends LLMClient {
               fidelity: { item_id: "text", ...fidelity },
             });
           }
-        } else if (isDebugEnabled()) {
-          throw new UnknownEventError({
-            client: this.constructor.name,
-            event: JSON.stringify(part),
-          });
+        } else {
+          this._skipUnrecognized(part);
         }
       }
 

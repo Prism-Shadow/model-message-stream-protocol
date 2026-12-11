@@ -51,3 +51,16 @@ Python 将这些字段命名为 `tool_name`、`tool_call_id`、`raw_arguments_le
 网关会往流里插入自己的帧，比如心跳、计费提示。MMSP 会跳过它不认识的内容，因此这类帧不会中断一次长生成。
 
 将环境变量 `MMSP_DEBUG` 设为 `0`、`false`、`no`、`off` 之外的任何值，遇到不认识的帧就会抛出 `UnknownEventError`，携带 `client` 和 `event`（该帧的预览）。接入新服务商时，你会需要这个功能。
+
+要在生产环境中看到客户端跳过了什么，可以向 `AutoLLMClient` 传入 `on_unknown_event`（TypeScript 为 `onUnknownEvent`）。未设置 `MMSP_DEBUG` 时，每跳过一个事件，它就以一个不抛出的 `UnknownEventError` 被调用一次，流照常继续；回调抛出的错误会终止该流。Python 还会在 `mmsp` logger 上为每个事件记一条 `DEBUG` 日志，配置日志之前不会打印任何内容。
+
+```python
+client = AutoLLMClient(model="gpt-5.5", on_unknown_event=lambda report: print(report))
+```
+
+```typescript
+const client = new AutoLLMClient({
+  model: "gpt-5.5",
+  onUnknownEvent: (report) => console.debug(report.message),
+});
+```

@@ -23,7 +23,7 @@ from anthropic import AsyncAnthropic, AsyncAnthropicBedrock
 from anthropic.types.beta import BetaMessageParam, BetaRawMessageStreamEvent
 
 from ..base_client import LLMClient
-from ..errors import InvalidMessageError, UnknownEventError, UnsupportedOperationError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnsupportedOperationError, UnsupportedParameterError
 from ..types import (
     EventContentItem,
     EventType,
@@ -36,7 +36,7 @@ from ..types import (
     UniMessage,
     UsageMetadata,
 )
-from ..utils import is_debug_enabled, resolve_credentials
+from ..utils import resolve_credentials
 
 
 REDACTED_THINKING = "_REDACTED_THINKING"
@@ -391,10 +391,10 @@ class AnthropicOfficialClient(LLMClient):
                         "fidelity": {"item_id": item_id, "signature": block.data},
                     }
                 )
-            elif block.type not in ("text", "thinking") and is_debug_enabled():
+            elif block.type not in ("text", "thinking"):
                 # a text or thinking block opens empty and streams its content as deltas; a block of
                 # another type (a server tool's call or result, say) carries content no item maps
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+                self._skip_unrecognized(model_output)
 
         elif claude_event_type == "content_block_delta":
             item_id = str(model_output.index)
@@ -424,9 +424,9 @@ class AnthropicOfficialClient(LLMClient):
                         "fidelity": {"item_id": item_id, "signature": delta.signature},
                     }
                 )
-            elif is_debug_enabled():
+            else:
                 # a delta of another type (citations_delta, say) carries content no item maps
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+                self._skip_unrecognized(model_output)
 
         elif claude_event_type == "message_start":
             event_type = "stop"
@@ -475,13 +475,10 @@ class AnthropicOfficialClient(LLMClient):
             # relabel it onto another event
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
-
         else:
             # a gateway injects its own events (heartbeats, cost tickers) into the stream, and
             # killing a long generation over one costs more than dropping it
-            pass
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",

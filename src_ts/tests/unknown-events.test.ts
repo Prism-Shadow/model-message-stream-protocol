@@ -1467,6 +1467,29 @@ function doneItemSummary(events: UniEvent[]): string[][] {
     });
 }
 
+function installFixtureStream(
+  client: StreamClient,
+  fixture: StreamFixture,
+): void {
+  // a plugin may rewrite a wire event in place
+  const events = structuredClone(fixture.events);
+  if (fixture.protocol === "responses") {
+    installFakeResponsesStream(client, events);
+  } else if (fixture.protocol === "chat") {
+    installFakeStream(client, {
+      baseURL: fixture.base_url,
+      chat: {
+        completions: { create: async () => streamFromEvents(events) },
+      },
+    });
+  } else {
+    installFakeStream(client, {
+      baseURL: fixture.base_url,
+      beta: { messages: { create: async () => streamFromEvents(events) } },
+    });
+  }
+}
+
 describe("Recorded upstream streams", () => {
   test.each(STREAM_FIXTURE_CASES)(
     "$clientType maps or deliberately ignores every event of $name",
@@ -1479,23 +1502,7 @@ describe("Recorded upstream streams", () => {
         clientType,
         baseUrl: fixture.base_url,
       });
-      // a plugin may rewrite a wire event in place
-      const events = structuredClone(fixture.events);
-      if (fixture.protocol === "responses") {
-        installFakeResponsesStream(client, events);
-      } else if (fixture.protocol === "chat") {
-        installFakeStream(client, {
-          baseURL: fixture.base_url,
-          chat: {
-            completions: { create: async () => streamFromEvents(events) },
-          },
-        });
-      } else {
-        installFakeStream(client, {
-          baseURL: fixture.base_url,
-          beta: { messages: { create: async () => streamFromEvents(events) } },
-        });
-      }
+      installFixtureStream(client, fixture);
 
       const streamed = await collectEvents(
         client.streamingResponse({ messages, config: {} }),
@@ -1508,4 +1515,114 @@ describe("Recorded upstream streams", () => {
       expect(stop.usage_metadata).toEqual(fixture.expected.usage_metadata);
     },
   );
+});
+
+// MMSP-RFC-0013: without MMSP_DEBUG a skipped unknown event is reported, not thrown
+function reportingClient(
+  testCase: StreamCase,
+  reports: UnknownEventError[],
+): AutoLLMClient {
+  return new AutoLLMClient({
+    model: testCase.model,
+    apiKey: "test-key",
+    clientType: testCase.clientType,
+    onUnknownEvent: (report) => reports.push(report),
+  });
+}
+
+describe("Unknown event reports", () => {
+  test.each(UNMAPPED_CONTENT_CASES)(
+    "$testCase.clientType reports $label it skips to onUnknownEvent",
+    ({ testCase, wireEvent }) => {
+      const reports: UnknownEventError[] = [];
+      const client = reportingClient(testCase, reports);
+
+      expect(
+        client.transformModelOutputToUniEvent(structuredClone(wireEvent)),
+      ).toEqual(EMPTY_EVENT);
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).toBeInstanceOf(UnknownEventError);
+      expect(reports[0].client).toBe(testCase.expectedClient);
+      expect(reports[0].message).toContain("does not recognize the event");
+    },
+  );
+
+  test.each(UNMAPPED_CONTENT_CASES)(
+    "$testCase.clientType throws instead of reporting $label with MMSP_DEBUG set",
+    ({ testCase, wireEvent }) => {
+      process.env.MMSP_DEBUG = "1";
+      const reports: UnknownEventError[] = [];
+      const client = reportingClient(testCase, reports);
+
+      expect(() =>
+        client.transformModelOutputToUniEvent(structuredClone(wireEvent)),
+      ).toThrow(UnknownEventError);
+      expect(reports).toEqual([]);
+    },
+  );
+
+  test.each(STREAM_FIXTURE_CASES)(
+    "$clientType reports nothing for $name",
+    async ({ clientType, fixture }) => {
+      const reports: UnknownEventError[] = [];
+      const client = new AutoLLMClient({
+        model: fixture.model,
+        apiKey: "test-key",
+        clientType,
+        baseUrl: fixture.base_url,
+        onUnknownEvent: (report) => reports.push(report),
+      });
+      installFixtureStream(client, fixture);
+
+      const streamed = await collectEvents(
+        client.streamingResponse({ messages, config: {} }),
+      );
+
+      expect(reports).toEqual([]);
+      expect(doneItemSummary(streamed)).toEqual(fixture.expected.items);
+    },
+  );
+
+  test("a stream keeps its output when an unknown event is reported", async () => {
+    const testCase = RESPONSES_STREAM_CASES[0];
+    const reports: UnknownEventError[] = [];
+    const client = reportingClient(testCase, reports);
+    installFakeResponsesStream(client, [
+      { type: "response.mystery_event" },
+      responsesTextDeltaEvent("Here is"),
+      responsesCompletedEvent(),
+    ]);
+
+    const events = await collectEvents(
+      client.streamingResponse({ messages, config: {} }),
+    );
+
+    assertStreamGrammar(events);
+    expect(collectedTexts(events)).toEqual(["Here is"]);
+    expect(events[events.length - 1].finish_reason).toBe("stop");
+    expect(reports.map((report) => report.client)).toEqual([
+      testCase.expectedClient,
+    ]);
+  });
+
+  test("an error thrown by onUnknownEvent reaches the stream consumer", async () => {
+    const testCase = RESPONSES_STREAM_CASES[0];
+    const client = new AutoLLMClient({
+      model: testCase.model,
+      apiKey: "test-key",
+      clientType: testCase.clientType,
+      onUnknownEvent: (report) => {
+        throw new Error(`stopped on ${report.client}`);
+      },
+    });
+    installFakeResponsesStream(client, [
+      { type: "response.mystery_event" },
+      responsesTextDeltaEvent("Here is"),
+      responsesCompletedEvent(),
+    ]);
+
+    await expect(
+      collectEvents(client.streamingResponse({ messages, config: {} })),
+    ).rejects.toThrow(`stopped on ${testCase.expectedClient}`);
+  });
 });

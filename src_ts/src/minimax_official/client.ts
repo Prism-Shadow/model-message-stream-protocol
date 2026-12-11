@@ -22,7 +22,6 @@ import { CLIENT_CREDENTIALS } from "../credentials";
 import {
   ApiKeyRequiredError,
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedParameterError,
 } from "../errors";
 import {
@@ -38,7 +37,6 @@ import {
   UsageMetadata,
 } from "../types";
 import {
-  isDebugEnabled,
   openaiClientOptions,
   promptCacheKey,
   resolveCredentials,
@@ -383,14 +381,10 @@ export class MiniMaxOfficialClient extends LLMClient {
           fidelity: { item_id: modelOutput.item.id },
         });
       } else if (
-        modelOutput.item.type !== "function_call" &&
-        isDebugEnabled()
+        modelOutput.item.type !== "function_call"
       ) {
         // a call is read whole from response.output_item.done
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+        this._skipUnrecognized(modelOutput);
       }
     } else if (minimaxEventType === "response.output_item.done") {
       // MiniMax's tool calls are read from the completed item alone: the argument deltas are
@@ -410,17 +404,13 @@ export class MiniMaxOfficialClient extends LLMClient {
         });
       } else if (
         item.type !== "message" &&
-        item.type !== "reasoning" &&
-        isDebugEnabled()
+        item.type !== "reasoning"
       ) {
         // only a call is read here: a completed message or reasoning item repeats what its
         // deltas carried. TokenDance also puts encrypted_content on the reasoning item, left
         // unread because a replay of the thinking text alone is billed the same input and cached
         // tokens as one carrying it (replay probe 2026-12-11)
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+        this._skipUnrecognized(modelOutput);
       }
     } else if (
       minimaxEventType === "response.completed" ||
@@ -466,13 +456,9 @@ export class MiniMaxOfficialClient extends LLMClient {
         "response.content_part.done",
         // gateway heartbeat on long generations; carries no content
         "keepalive",
-      ].includes(minimaxEventType) &&
-      isDebugEnabled()
+      ].includes(minimaxEventType)
     ) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

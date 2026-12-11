@@ -22,7 +22,7 @@ from openai.types.chat import ChatCompletionChunk, ChatCompletionMessageParam
 
 from ..base_client import LLMClient
 from ..credentials import CLIENT_CREDENTIALS
-from ..errors import ApiKeyRequiredError, InvalidMessageError, UnknownEventError, UnsupportedParameterError
+from ..errors import ApiKeyRequiredError, InvalidMessageError, UnsupportedParameterError
 from ..types import (
     EventContentItem,
     EventType,
@@ -37,7 +37,6 @@ from ..types import (
 )
 from ..utils import (
     fix_openrouter_usage_metadata,
-    is_debug_enabled,
     openai_client_options,
     prompt_cache_key,
     resolve_credentials,
@@ -365,25 +364,25 @@ class MoonshotOfficialClient(LLMClient):
                         }
                     )
 
-            if is_debug_enabled():
-                # every field a delta carries is read above, except the speaker's role, which is always
-                # the assistant, and OpenRouter's reasoning_details, whose reasoning.text blocks repeat the
-                # text it also streams as reasoning (capture of GLM-5.2 on OpenRouter); a field of another
-                # name would carry content no item maps
-                known_fields = (
-                    "role",
-                    "content",
-                    "refusal",
-                    "tool_calls",
-                    "reasoning_content",
-                    "reasoning",
-                    "reasoning_details",
-                )
-                # the SDK keeps the fields it does not declare apart from the ones it does
-                fields = {**vars(delta), **(getattr(delta, "model_extra", None) or {})}
-                for field, value in fields.items():
-                    if value not in (None, "", []) and field not in known_fields:
-                        raise UnknownEventError(self.__class__.__name__, str(model_output))
+            # every field a delta carries is read above, except the speaker's role, which is always
+            # the assistant, and OpenRouter's reasoning_details, whose reasoning.text blocks repeat the
+            # text it also streams as reasoning (capture of GLM-5.2 on OpenRouter); a field of another
+            # name would carry content no item maps
+            known_fields = (
+                "role",
+                "content",
+                "refusal",
+                "tool_calls",
+                "reasoning_content",
+                "reasoning",
+                "reasoning_details",
+            )
+            # the SDK keeps the fields it does not declare apart from the ones it does
+            fields = {**vars(delta), **(getattr(delta, "model_extra", None) or {})}
+            for field, value in fields.items():
+                if value not in (None, "", []) and field not in known_fields:
+                    self._skip_unrecognized(model_output)
+                    break
 
             if choice.finish_reason:
                 event_type = "stop"
