@@ -327,6 +327,9 @@ class DeepSeekOfficialClient(LLMClient):
                 content_items.append(
                     {"type": "thinking.delta", "thinking": "", "fidelity": {"item_id": getattr(item, "id", None)}}
                 )
+            elif is_debug_enabled():
+                # an item of another type (a built-in tool's call, say) would carry output no item maps
+                raise UnknownEventError(self.__class__.__name__, str(model_output))
 
         elif deepseek_event_type == "response.function_call_arguments.delta":
             content_items.append(

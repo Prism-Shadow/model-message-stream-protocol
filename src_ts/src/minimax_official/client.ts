@@ -352,7 +352,13 @@ export class MiniMaxOfficialClient extends LLMClient {
         text: modelOutput.delta,
         fidelity: { item_id: modelOutput.item_id },
       });
-    } else if (minimaxEventType === "response.reasoning_text.delta") {
+    } else if (
+      minimaxEventType === "response.reasoning_text.delta" ||
+      minimaxEventType === "response.reasoning_summary_text.delta"
+    ) {
+      // api.minimax.io and TokenDance (live captures 2026-12-11) stream the chain of thought as
+      // reasoning_text; a gateway that streams it on the summary channel, as TokenDance does for
+      // DeepSeek, sends the same thinking, so both spellings are read
       contentItems.push({
         type: "thinking.delta",
         thinking: modelOutput.delta,
@@ -372,6 +378,15 @@ export class MiniMaxOfficialClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: modelOutput.item.id },
         });
+      } else if (
+        modelOutput.item.type !== "function_call" &&
+        isDebugEnabled()
+      ) {
+        // a call is read whole from response.output_item.done
+        throw new UnknownEventError({
+          client: this.constructor.name,
+          event: JSON.stringify(modelOutput),
+        });
       }
     } else if (minimaxEventType === "response.output_item.done") {
       // MiniMax's tool calls are read from the completed item alone: the argument deltas are
@@ -388,6 +403,19 @@ export class MiniMaxOfficialClient extends LLMClient {
           tool_call_id: item.call_id,
           // a server that sends no item id still sends the call id
           fidelity: { item_id: item.id || item.call_id },
+        });
+      } else if (
+        item.type !== "message" &&
+        item.type !== "reasoning" &&
+        isDebugEnabled()
+      ) {
+        // only a call is read here: a completed message or reasoning item repeats what its
+        // deltas carried. TokenDance also puts encrypted_content on the reasoning item, left
+        // unread because a replay of the thinking text alone is billed the same input and cached
+        // tokens as one carrying it (replay probe 2026-12-11)
+        throw new UnknownEventError({
+          client: this.constructor.name,
+          event: JSON.stringify(modelOutput),
         });
       }
     } else if (
@@ -424,6 +452,9 @@ export class MiniMaxOfficialClient extends LLMClient {
         "response.in_progress",
         "response.output_text.done",
         "response.reasoning_text.done",
+        "response.reasoning_summary_part.added",
+        "response.reasoning_summary_part.done",
+        "response.reasoning_summary_text.done",
         "response.function_call_arguments.delta",
         "response.function_call_arguments.done",
         "response.content_part.added",

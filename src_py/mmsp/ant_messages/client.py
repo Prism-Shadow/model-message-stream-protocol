@@ -284,6 +284,10 @@ class AntMessagesClient(LLMClient):
                         "fidelity": {"item_id": item_id, "signature": block.data},
                     }
                 )
+            elif block.type not in ("text", "thinking") and is_debug_enabled():
+                # a text or thinking block opens empty and streams its content as deltas; a block of
+                # another type (a server tool's call or result, say) carries content no item maps
+                raise UnknownEventError(self.__class__.__name__, str(model_output))
 
         elif ant_event_type == "content_block_delta":
             item_id = str(model_output.index)
@@ -313,6 +317,9 @@ class AntMessagesClient(LLMClient):
                         "fidelity": {"item_id": item_id, "signature": delta.signature},
                     }
                 )
+            elif is_debug_enabled():
+                # a delta of another type (citations_delta, say) carries content no item maps
+                raise UnknownEventError(self.__class__.__name__, str(model_output))
 
         elif ant_event_type == "message_start":
             event_type = "stop"

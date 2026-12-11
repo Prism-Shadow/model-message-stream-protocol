@@ -13,6 +13,8 @@
 // limitations under the License.
 
 import { expect, describe, test, afterEach } from "@jest/globals";
+import { readFileSync } from "fs";
+import { resolve } from "path";
 import {
   AutoLLMClient,
   EventContentItem,
@@ -1325,3 +1327,175 @@ describe.each(USAGE_CASES)(
     });
   },
 );
+
+// A content-bearing shape inside each protocol that no client maps: an item of a built-in tool, a
+// block of a server tool, a citations delta, a refusal field
+const UNMAPPED_CONTENT: [string, StreamCase[], unknown][] = [
+  [
+    "a Responses item of another type",
+    RESPONSES_STREAM_CASES,
+    {
+      type: "response.output_item.added",
+      output_index: 0,
+      item: { id: "ws_1", type: "web_search_call", status: "in_progress" },
+    },
+  ],
+  [
+    "a Chat Completions delta field of another name",
+    CHAT_STREAM_CASES,
+    {
+      id: "chatcmpl-1",
+      object: "chat.completion.chunk",
+      choices: [
+        {
+          index: 0,
+          delta: { role: "assistant", refusal: "I can't help with that." },
+          finish_reason: null,
+        },
+      ],
+    },
+  ],
+  [
+    "a Messages block of another type",
+    MESSAGES_STREAM_CASES,
+    {
+      type: "content_block_start",
+      index: 0,
+      content_block: {
+        type: "server_tool_use",
+        id: "srvtoolu_1",
+        name: "web_search",
+        input: {},
+      },
+    },
+  ],
+  [
+    "a Messages delta of another type",
+    MESSAGES_STREAM_CASES,
+    {
+      type: "content_block_delta",
+      index: 0,
+      delta: {
+        type: "citations_delta",
+        citation: { type: "char_location", cited_text: "Paris" },
+      },
+    },
+  ],
+];
+
+const UNMAPPED_CONTENT_CASES = UNMAPPED_CONTENT.flatMap(
+  ([label, cases, wireEvent]) =>
+    cases.map((testCase) => ({ label, testCase, wireEvent })),
+);
+
+describe("Unmapped content inside a known event", () => {
+  test.each(UNMAPPED_CONTENT_CASES)(
+    "$testCase.clientType skips $label",
+    ({ testCase, wireEvent }) => {
+      const client = createAutoClient(testCase);
+      expect(
+        client.transformModelOutputToUniEvent(structuredClone(wireEvent)),
+      ).toEqual(EMPTY_EVENT);
+    },
+  );
+
+  test.each(UNMAPPED_CONTENT_CASES)(
+    "$testCase.clientType rejects $label with MMSP_DEBUG set",
+    ({ testCase, wireEvent }) => {
+      process.env.MMSP_DEBUG = "1";
+      const client = createAutoClient(testCase);
+      expect(() =>
+        client.transformModelOutputToUniEvent(structuredClone(wireEvent)),
+      ).toThrow(UnknownEventError);
+    },
+  );
+});
+
+interface StreamFixture {
+  name: string;
+  protocol: "responses" | "chat" | "messages";
+  source: string;
+  base_url: string;
+  model: string;
+  client_types: string[];
+  events: unknown[];
+  expected: {
+    items: string[][];
+    finish_reason: FinishReason;
+    usage_metadata: UsageMetadata;
+  };
+}
+
+// The streams each endpoint a registry row routes to was seen sending, every one replayed through
+// each client that reads that endpoint's protocol; a fixture's source says whether it was captured,
+// documented or synthesized
+const STREAM_FIXTURES: StreamFixture[] = JSON.parse(
+  readFileSync(
+    resolve(__dirname, "../../.github/ci/stream-fixtures.json"),
+    "utf8",
+  ),
+).fixtures;
+
+const STREAM_FIXTURE_CASES = STREAM_FIXTURES.flatMap((fixture) =>
+  fixture.client_types.map((clientType) => ({
+    name: fixture.name,
+    clientType,
+    fixture,
+  })),
+);
+
+function doneItemSummary(events: UniEvent[]): string[][] {
+  return events
+    .flatMap((event): EventContentItem[] => event.content_items)
+    .flatMap((item): string[][] => {
+      if (item.type === "thinking.done") return [["thinking", item.thinking]];
+      if (item.type === "text.done") return [["text", item.text]];
+      if (item.type === "tool_call.done") {
+        return [["tool_call", item.name, item.arguments]];
+      }
+      return [];
+    });
+}
+
+describe("Recorded upstream streams", () => {
+  test.each(STREAM_FIXTURE_CASES)(
+    "$clientType maps or deliberately ignores every event of $name",
+    async ({ clientType, fixture }) => {
+      // a debug run raises on any event, item or field the client neither maps nor lists as ignored
+      process.env.MMSP_DEBUG = "1";
+      const client = new AutoLLMClient({
+        model: fixture.model,
+        apiKey: "test-key",
+        clientType,
+        baseUrl: fixture.base_url,
+      });
+      // a plugin may rewrite a wire event in place
+      const events = structuredClone(fixture.events);
+      if (fixture.protocol === "responses") {
+        installFakeResponsesStream(client, events);
+      } else if (fixture.protocol === "chat") {
+        installFakeStream(client, {
+          baseURL: fixture.base_url,
+          chat: {
+            completions: { create: async () => streamFromEvents(events) },
+          },
+        });
+      } else {
+        installFakeStream(client, {
+          baseURL: fixture.base_url,
+          beta: { messages: { create: async () => streamFromEvents(events) } },
+        });
+      }
+
+      const streamed = await collectEvents(
+        client.streamingResponse({ messages, config: {} }),
+      );
+
+      assertStreamGrammar(streamed);
+      expect(doneItemSummary(streamed)).toEqual(fixture.expected.items);
+      const stop = streamed[streamed.length - 1];
+      expect(stop.finish_reason).toBe(fixture.expected.finish_reason);
+      expect(stop.usage_metadata).toEqual(fixture.expected.usage_metadata);
+    },
+  );
+});

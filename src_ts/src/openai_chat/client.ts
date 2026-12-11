@@ -21,7 +21,11 @@ import type {
 } from "openai/resources/chat/completions";
 import { LLMClient } from "../baseClient";
 import { CLIENT_CREDENTIALS } from "../credentials";
-import { InvalidMessageError, UnsupportedParameterError } from "../errors";
+import {
+  InvalidMessageError,
+  UnknownEventError,
+  UnsupportedParameterError,
+} from "../errors";
 import {
   EventContentItem,
   EventType,
@@ -36,6 +40,7 @@ import {
 } from "../types";
 import { enabledPlugins } from "../plugin";
 import {
+  isDebugEnabled,
   openaiClientOptions,
   promptCacheKey,
   resolveCredentials,
@@ -474,6 +479,31 @@ export class OpenaiChatClient extends LLMClient {
             tool_call_id: toolCall.id || toolCall.function?.name || "",
             fidelity: { item_id: "tool_calls" },
           });
+        }
+      }
+
+      if (isDebugEnabled()) {
+        // every field a delta carries is read above, except the speaker's role, which is always
+        // the assistant; a field of another name would carry content no item maps
+        const knownFields = [
+          "role",
+          "content",
+          "tool_calls",
+          "reasoning_content",
+          "reasoning",
+          "reasoning_details",
+        ];
+        for (const [field, value] of Object.entries(delta ?? {})) {
+          const empty =
+            value == null ||
+            value === "" ||
+            (Array.isArray(value) && value.length === 0);
+          if (!empty && !knownFields.includes(field)) {
+            throw new UnknownEventError({
+              client: this.constructor.name,
+              event: JSON.stringify(modelOutput),
+            });
+          }
         }
       }
 

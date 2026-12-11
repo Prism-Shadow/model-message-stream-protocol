@@ -470,6 +470,12 @@ export class OpenAIOfficialClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: item.id },
         });
+      } else if (isDebugEnabled()) {
+        // an item of another type (a built-in tool's call, say) would carry output no item maps
+        throw new UnknownEventError({
+          client: this.constructor.name,
+          event: JSON.stringify(modelOutput),
+        });
       }
     } else if (openaiEventType === "response.output_item.done") {
       const item = modelOutput.item;

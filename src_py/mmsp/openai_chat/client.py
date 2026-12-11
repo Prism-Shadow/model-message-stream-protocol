@@ -22,7 +22,7 @@ from openai.types.chat import ChatCompletionChunk, ChatCompletionMessageParam
 
 from ..base_client import LLMClient
 from ..credentials import CLIENT_CREDENTIALS
-from ..errors import InvalidMessageError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnknownEventError, UnsupportedParameterError
 from ..plugin import enabled_plugins
 from ..types import (
     EventContentItem,
@@ -36,7 +36,7 @@ from ..types import (
     UniMessage,
     UsageMetadata,
 )
-from ..utils import openai_client_options, prompt_cache_key, resolve_credentials
+from ..utils import is_debug_enabled, openai_client_options, prompt_cache_key, resolve_credentials
 from .plugins import PLUGINS
 
 
@@ -380,6 +380,16 @@ class OpenaiChatClient(LLMClient):
                             "fidelity": {"item_id": "tool_calls"},
                         }
                     )
+
+            if is_debug_enabled():
+                # every field a delta carries is read above, except the speaker's role, which is always
+                # the assistant; a field of another name would carry content no item maps
+                known_fields = ("role", "content", "tool_calls", "reasoning_content", "reasoning", "reasoning_details")
+                # the SDK keeps the fields it does not declare apart from the ones it does
+                fields = {**vars(delta), **(getattr(delta, "model_extra", None) or {})}
+                for field, value in fields.items():
+                    if value not in (None, "", []) and field not in known_fields:
+                        raise UnknownEventError(self.__class__.__name__, str(model_output))
 
             if choice.finish_reason:
                 event_type = "stop"

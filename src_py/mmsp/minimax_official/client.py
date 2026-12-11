@@ -258,7 +258,10 @@ class MiniMaxOfficialClient(LLMClient):
                 }
             )
 
-        elif minimax_event_type == "response.reasoning_text.delta":
+        elif minimax_event_type in ("response.reasoning_text.delta", "response.reasoning_summary_text.delta"):
+            # api.minimax.io and TokenDance (live captures 2026-12-11) stream the chain of thought as
+            # reasoning_text; a gateway that streams it on the summary channel, as TokenDance does for
+            # DeepSeek, sends the same thinking, so both spellings are read
             content_items.append(
                 {
                     "type": "thinking.delta",
@@ -281,6 +284,9 @@ class MiniMaxOfficialClient(LLMClient):
                         "fidelity": {"item_id": getattr(model_output.item, "id", None)},
                     }
                 )
+            elif model_output.item.type != "function_call" and is_debug_enabled():
+                # a call is read whole from response.output_item.done
+                raise UnknownEventError(self.__class__.__name__, str(model_output))
 
         elif minimax_event_type == "response.output_item.done":
             # MiniMax's tool calls are read from the completed item alone: the argument deltas are
@@ -300,6 +306,12 @@ class MiniMaxOfficialClient(LLMClient):
                         "fidelity": {"item_id": item.id or item.call_id},
                     }
                 )
+            elif item.type not in ("message", "reasoning") and is_debug_enabled():
+                # only a call is read here: a completed message or reasoning item repeats what its
+                # deltas carried. TokenDance also puts encrypted_content on the reasoning item, left
+                # unread because a replay of the thinking text alone is billed the same input and cached
+                # tokens as one carrying it (replay probe 2026-12-11)
+                raise UnknownEventError(self.__class__.__name__, str(model_output))
 
         elif minimax_event_type in ("response.completed", "response.incomplete"):
             event_type = "stop"
@@ -328,6 +340,9 @@ class MiniMaxOfficialClient(LLMClient):
                 "response.in_progress",
                 "response.output_text.done",
                 "response.reasoning_text.done",
+                "response.reasoning_summary_part.added",
+                "response.reasoning_summary_part.done",
+                "response.reasoning_summary_text.done",
                 "response.function_call_arguments.delta",
                 "response.function_call_arguments.done",
                 "response.content_part.added",

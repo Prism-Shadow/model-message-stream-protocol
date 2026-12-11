@@ -13,11 +13,19 @@
 # limitations under the License.
 
 import base64
+import copy
+import json
 from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
+from anthropic._models import construct_type as anthropic_construct_type
+from anthropic.types.beta import BetaRawMessageStreamEvent
+from openai._models import construct_type as openai_construct_type
+from openai.types.chat import ChatCompletionChunk
+from openai.types.responses import ResponseStreamEvent
 from stream_grammar import assert_stream_grammar
 
 from mmsp import AutoLLMClient, IncompleteStreamError, ProviderStreamError, UnknownEventError
@@ -1163,3 +1171,141 @@ async def test_clients_report_each_count_as_sent_and_a_count_not_sent_as_none(
     events = [event async for event in client.streaming_response(MESSAGES, {})]
     assert_stream_grammar(events)
     assert events[-1]["usage_metadata"] == usage_metadata
+
+
+# The streams each endpoint a registry row routes to was seen sending, every one replayed through
+# each client that reads that endpoint's protocol; a fixture's source says whether it was captured,
+# documented or synthesized
+STREAM_FIXTURES = json.loads(
+    (Path(__file__).resolve().parents[2] / ".github/ci/stream-fixtures.json").read_text(encoding="utf-8")
+)["fixtures"]
+STREAM_FIXTURE_CASES = [
+    (fixture, client_type) for fixture in STREAM_FIXTURES for client_type in fixture["client_types"]
+]
+
+
+def _sdk_event(protocol: str, event: dict) -> object:
+    # each SDK builds a stream event from its JSON with construct_type, which keeps the fields it does
+    # not declare, so the client reads the event as it would from the wire
+    if protocol == "responses":
+        return openai_construct_type(type_=ResponseStreamEvent, value=copy.deepcopy(event))
+    if protocol == "chat":
+        return openai_construct_type(type_=ChatCompletionChunk, value=copy.deepcopy(event))
+    return anthropic_construct_type(type_=BetaRawMessageStreamEvent, value=copy.deepcopy(event))
+
+
+def _done_item_summary(events: list[dict]) -> list[list[str]]:
+    summary = []
+    for event in events:
+        for item in event["content_items"]:
+            if item["type"] == "thinking.done":
+                summary.append(["thinking", item["thinking"]])
+            elif item["type"] == "text.done":
+                summary.append(["text", item["text"]])
+            elif item["type"] == "tool_call.done":
+                summary.append(["tool_call", item["name"], item["arguments"]])
+    return summary
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("fixture", "client_type"),
+    STREAM_FIXTURE_CASES,
+    ids=[f"{client_type}-{fixture['name']}" for fixture, client_type in STREAM_FIXTURE_CASES],
+)
+async def test_clients_map_or_deliberately_ignore_every_recorded_upstream_event(
+    fixture: dict, client_type: str, monkeypatch: pytest.MonkeyPatch
+):
+    # a debug run raises on any event, item or field the client neither maps nor lists as ignored
+    monkeypatch.setenv("MMSP_DEBUG", "1")
+    client = AutoLLMClient(
+        model=fixture["model"], api_key="test-key", client_type=client_type, base_url=fixture["base_url"]
+    )
+    events = [_sdk_event(fixture["protocol"], event) for event in fixture["events"]]
+    endpoint = _FakeCreateEndpoint(events)
+    if fixture["protocol"] == "responses":
+        fake = SimpleNamespace(base_url=fixture["base_url"], responses=endpoint)
+    elif fixture["protocol"] == "chat":
+        fake = SimpleNamespace(base_url=fixture["base_url"], chat=SimpleNamespace(completions=endpoint))
+    else:
+        fake = SimpleNamespace(base_url=fixture["base_url"], beta=SimpleNamespace(messages=endpoint))
+    client._client._client = fake  # noqa: SLF001
+
+    streamed = [event async for event in client.streaming_response(MESSAGES, {})]
+
+    assert_stream_grammar(streamed)
+    assert _done_item_summary(streamed) == fixture["expected"]["items"]
+    assert streamed[-1]["finish_reason"] == fixture["expected"]["finish_reason"]
+    assert streamed[-1]["usage_metadata"] == fixture["expected"]["usage_metadata"]
+
+
+# A content-bearing shape inside each protocol that no client maps: an item of a built-in tool, a
+# block of a server tool, a citations delta, a refusal field
+UNMAPPED_CONTENT = [
+    (
+        "responses-item",
+        "responses",
+        RESPONSES_STREAM_CASES,
+        {
+            "type": "response.output_item.added",
+            "output_index": 0,
+            "item": {"id": "ws_1", "type": "web_search_call", "status": "in_progress"},
+        },
+    ),
+    (
+        "chat-delta-field",
+        "chat",
+        CHAT_STREAM_CASES,
+        {
+            "id": "chatcmpl-1",
+            "object": "chat.completion.chunk",
+            "choices": [
+                {
+                    "index": 0,
+                    "delta": {"role": "assistant", "refusal": "I can't help with that."},
+                    "finish_reason": None,
+                }
+            ],
+        },
+    ),
+    (
+        "messages-block",
+        "messages",
+        MESSAGES_STREAM_CASES,
+        {
+            "type": "content_block_start",
+            "index": 0,
+            "content_block": {"type": "server_tool_use", "id": "srvtoolu_1", "name": "web_search", "input": {}},
+        },
+    ),
+    (
+        "messages-delta",
+        "messages",
+        MESSAGES_STREAM_CASES,
+        {
+            "type": "content_block_delta",
+            "index": 0,
+            "delta": {"type": "citations_delta", "citation": {"type": "char_location", "cited_text": "Paris"}},
+        },
+    ),
+]
+UNMAPPED_CONTENT_CASES = [
+    (protocol, case, wire_event) for _label, protocol, cases, wire_event in UNMAPPED_CONTENT for case in cases
+]
+UNMAPPED_CONTENT_IDS = [f"{case.client_type}-{label}" for label, _p, cases, _e in UNMAPPED_CONTENT for case in cases]
+
+
+@pytest.mark.parametrize(("protocol", "case", "wire_event"), UNMAPPED_CONTENT_CASES, ids=UNMAPPED_CONTENT_IDS)
+def test_clients_skip_unmapped_content_inside_a_known_event(protocol: str, case: StreamCase, wire_event: dict):
+    client = _create_auto_client(case)
+    assert client.transform_model_output_to_uni_event(_sdk_event(protocol, wire_event)) == EMPTY_EVENT
+
+
+@pytest.mark.parametrize(("protocol", "case", "wire_event"), UNMAPPED_CONTENT_CASES, ids=UNMAPPED_CONTENT_IDS)
+def test_clients_reject_unmapped_content_inside_a_known_event_with_mmsp_debug_set(
+    protocol: str, case: StreamCase, wire_event: dict, monkeypatch: pytest.MonkeyPatch
+):
+    monkeypatch.setenv("MMSP_DEBUG", "1")
+    client = _create_auto_client(case)
+    with pytest.raises(UnknownEventError):
+        client.transform_model_output_to_uni_event(_sdk_event(protocol, wire_event))
