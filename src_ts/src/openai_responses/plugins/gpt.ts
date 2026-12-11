@@ -24,7 +24,8 @@ import { openaiImageDetail } from "../../utils";
  * effort to OpenAI, which rejects "none" and "minimal" with a 400 (verified
  * live 2026-09-09 against api.openai.com; OpenRouter answers GPT-6.2's "none"
  * with 400 "Reasoning is mandatory for this endpoint", verified live
- * 2026-11-18).
+ * 2026-11-18). OpenRouter lists GPT-6.3 Astra's reasoning as mandatory, with
+ * efforts "low" to "max" (GET /api/v1/models, read 2026-12-11).
  */
 const NONE_EFFORT_MODELS = ["gpt-5.", "gpt-6-luna", "gpt-6.1-terra"];
 

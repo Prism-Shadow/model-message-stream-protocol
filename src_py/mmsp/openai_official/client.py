@@ -46,8 +46,10 @@ from ..utils import (
 # reject both "none" and "minimal" with a 400 (verified live 2026-09-09 and 2026-11-18: "Unsupported
 # value: 'none' is not supported with the 'gpt-6-astra' model. Supported values are: 'low', 'medium',
 # 'high', 'xhigh', and 'max'."), so every other model runs NONE at "low", which a new generation
-# inherits. GPT-5 itself refuses "none" too ("Supported values are: 'minimal', 'low', 'medium', and
-# 'high'.", gpt-5-mini verified live 2026-11-19), hence the dot in "gpt-5.".
+# inherits. GPT-6.3 Astra documents the same five efforts, "low" to "max" (its model page and
+# OpenRouter's supported_efforts, read 2026-12-11; not probed live). GPT-5 itself refuses "none" too
+# ("Supported values are: 'minimal', 'low', 'medium', and 'high'.", gpt-5-mini verified live
+# 2026-11-19), hence the dot in "gpt-5.".
 _NONE_EFFORT_MODELS = ("gpt-5.", "gpt-6-luna", "gpt-6.1-terra")
 # The generations that take prompt_cache_options; GPT-5.5 answers 400 "prompt_cache_options is not
 # supported on this model" (verified live 2026-11-02).
