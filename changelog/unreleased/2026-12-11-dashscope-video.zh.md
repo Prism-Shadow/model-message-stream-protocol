@@ -15,6 +15,7 @@
 - 用量按 `usage.output_video_duration` 每秒计 `1,000` 个 `response_tokens.video`，`prompt_tokens` 全为 `0`，其余分桶为 null。
 - 该客户端类型读取 `DASHSCOPE_API_KEY` / `DASHSCOPE_BASE_URL`，默认端点为 `https://dashscope.aliyuncs.com/api/v1`。它的 `tokendance` 插件改用 `POST /video-synthesis` 创建任务，这是 TokenDance 网关在每个模型系列的 base URL 下提供的路径。
 - 注册表新增 TokenDance 的六行；`happywan` 作为 `slow` 的 `support_video_generation` 用例加入 `.github/ci/models.json` 的 `dashscope-video` 分组。
+- 两种语言的共享测试把每个用量分桶作为 `ModalityCounts`（五个键，均不为负）而非数字检查；Python 的拼接用例跳过视频模型，否则不带 `video_config` 时会生成由模型决定时长的视频。
 - 模型索引把 `happywan`、`happyhorse-*` 与 `wan*` 归入厂商 Alibaba。
 
 ## 注册表元数据
