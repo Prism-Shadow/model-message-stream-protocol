@@ -24,17 +24,17 @@
       }
     },
     "2026-12": {
-      "runs": 10,
-      "total_usd": 0.31423017,
+      "runs": 11,
+      "total_usd": 0.34523947,
       "targets": {
-        "deepseek-official+https://api.deepseek.com+deepseek-flash": 0.00999486,
-        "google-genai+https://aiplatform.googleapis.com+gemini-3.8-flash": 0.0894,
+        "deepseek-official+https://api.deepseek.com+deepseek-flash": 0.010764,
+        "google-genai+https://aiplatform.googleapis.com+gemini-3.8-flash": 0.0979335,
         "openai-chat+https://tokendance.space/gateway/v1+deepseek-v4.1-flash": 0.00986971,
-        "zai-official+https://tokendance.space/gateway/v1+glm-5.3-flash": 0.00445794,
-        "openai-responses+https://tokendance.space/gateway/v1+qwen3.8-flash": 0.00626644,
-        "openai-responses+https://tokendance.space/gateway/v1+mimo-v2.6-flash": 0.00368371,
-        "anthropic-official+bedrock://us-east-1+global.anthropic.claude-sonnet-4-6": 0.188835,
-        "deepseek-official+https://tokendance.space/gateway/v1+deepseek-v4.1-flash": 0.00172251
+        "zai-official+https://tokendance.space/gateway/v1+glm-5.3-flash": 0.00490017,
+        "openai-responses+https://tokendance.space/gateway/v1+qwen3.8-flash": 0.0069699,
+        "openai-responses+https://tokendance.space/gateway/v1+mimo-v2.6-flash": 0.00404314,
+        "anthropic-official+bedrock://us-east-1+global.anthropic.claude-sonnet-4-6": 0.208221,
+        "deepseek-official+https://tokendance.space/gateway/v1+deepseek-v4.1-flash": 0.00253805
       }
     }
   }
