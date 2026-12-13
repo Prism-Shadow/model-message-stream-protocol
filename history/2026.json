@@ -448,6 +448,15 @@
         "cost_usd": 0.00076914,
         "error": null,
         "samples": 3
+      },
+      "2026-12-13": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 352,
+        "tps": 155.8,
+        "cost_usd": 0.000848,
+        "error": null,
+        "samples": 3
       }
     },
     "google-genai+https://aiplatform.googleapis.com+gemini-3.8-flash": {
@@ -897,6 +906,15 @@
         "cost_usd": 0.0085335,
         "error": null,
         "samples": 3
+      },
+      "2026-12-13": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 1455,
+        "tps": 84.8,
+        "cost_usd": 0.009231,
+        "error": null,
+        "samples": 3
       }
     },
     "deepseek-official+https://tokendance.space/gateway/v1+deepseek-v4.1-flash": {
@@ -930,6 +948,15 @@
         "ttft_ms": 3384,
         "tps": 148.7,
         "cost_usd": 0.00081554,
+        "error": null,
+        "samples": 3
+      },
+      "2026-12-13": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 2965,
+        "tps": 177.3,
+        "cost_usd": 0.00082697,
         "error": null,
         "samples": 3
       }
@@ -1611,6 +1638,15 @@
         "cost_usd": 0.00044223,
         "error": null,
         "samples": 3
+      },
+      "2026-12-13": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 2515,
+        "tps": 37.8,
+        "cost_usd": 0.00042063,
+        "error": null,
+        "samples": 3
       }
     },
     "openai-responses+https://tokendance.space/gateway/v1+qwen3.8-flash": {
@@ -1872,6 +1908,15 @@
         "ttft_ms": 924,
         "tps": 102.7,
         "cost_usd": 0.00070346,
+        "error": null,
+        "samples": 3
+      },
+      "2026-12-13": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 862,
+        "tps": 79.3,
+        "cost_usd": 0.0005916,
         "error": null,
         "samples": 3
       }
@@ -2137,6 +2182,15 @@
         "cost_usd": 0.00035943,
         "error": null,
         "samples": 3
+      },
+      "2026-12-13": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 1026,
+        "tps": 23.8,
+        "cost_usd": 0.000344,
+        "error": null,
+        "samples": 3
       }
     },
     "anthropic-official+bedrock://us-east-1+global.anthropic.claude-sonnet-4-6": {
@@ -2398,6 +2452,15 @@
         "ttft_ms": 661,
         "tps": 82.4,
         "cost_usd": 0.019386,
+        "error": null,
+        "samples": 3
+      },
+      "2026-12-13": {
+        "status": "up",
+        "ok": 3,
+        "ttft_ms": 936,
+        "tps": 80.9,
+        "cost_usd": 0.018726,
         "error": null,
         "samples": 3
       }
