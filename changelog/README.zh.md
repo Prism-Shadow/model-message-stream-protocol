@@ -20,7 +20,7 @@
 - **Date:** YYYY-MM-DD
 - **Type:** feature
 - **Scope:** `module`, `module`
-- **PR:** [#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382)
+- **PR:** [#N](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/N)
 - **Issue:** [#N](https://github.com/Prism-Shadow/model-message-stream-protocol/issues/N)
 - **Breaking:** yes — <一句话说明坏在哪>
 
@@ -83,7 +83,7 @@
 每项变更一行，最新的在最上面：
 
 ```markdown
-- [YYYY-MM-DD] 一句话描述。([详情](YYYY-MM-DD-slug.zh.md), [#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382))
+- [YYYY-MM-DD] 一句话描述。([详情](YYYY-MM-DD-slug.zh.md), [#N](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/N))
 ```
 
 这里重复 PR 链接是刻意的：读发布摘要时不打开详情文件也能回答"这是哪个 PR 发布的"。
