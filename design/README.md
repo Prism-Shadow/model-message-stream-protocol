@@ -21,11 +21,12 @@ Every **specification** MMSP conforms to and every **protocol or public API deci
 | [MMSP-RFC-0011](rfcs/MMSP-RFC-0011-prompt-cache-sessions.md) | Prompt Cache Sessions | change | Accepted |
 | [MMSP-RFC-0012](rfcs/MMSP-RFC-0012-thinking-priced-as-output.md) | Usage and Prices by Modality | change | Accepted |
 | [MMSP-RFC-0013](rfcs/MMSP-RFC-0013-unknown-event-reports.md) | Unknown Event Reports | change | Accepted |
+| [MMSP-RFC-0014](rfcs/MMSP-RFC-0014-thinking-levels-per-model.md) | Thinking Levels per Model | change | Accepted |
 
 - **Kinds**: `spec` fixes a concept, protocol, or algorithm; `change` modifies the protocol or public API; `process` defines how `design/` works.
 - **Statuses**: `Accepted` or `Superseded by MMSP-RFC-NNNN`. Specifications in force are the `Accepted` `spec` rows.
 - **Unmerged RFCs**: A proposed RFC is an open PR (`gh pr list --search "MMSP-RFC-"`) and a withdrawn RFC is a closed PR; neither appears in the table.
-- **Historical numbering**: RFCs were renumbered twice on 2026-10-24, and MMSP-RFC-0014 became MMSP-RFC-0011 on 2026-11-18; see [MMSP-RFC-0001](rfcs/MMSP-RFC-0001-rfc-process.md#5-numbering) §5 for the mappings.
+- **Historical numbering**: RFCs were renumbered twice on 2026-10-24, and MMSP-RFC-0014 became MMSP-RFC-0011 on 2026-11-18; see [MMSP-RFC-0001](rfcs/MMSP-RFC-0001-rfc-process.md#5-numbering) §5 for the mappings. MMSP-RFC-0014 now names Thinking Levels per Model, not the earlier draft that became MMSP-RFC-0011.
 
 | File | Holds |
 | --- | --- |

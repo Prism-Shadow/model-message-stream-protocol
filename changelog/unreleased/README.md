@@ -2,6 +2,7 @@
 
 [中文版](README.zh.md)
 
+- [2026-12-13] MMSP-RFC-0014 proposed `thinking` on registry rows, the levels, default and applied levels derived from each client's level mapping, with `thinkingInfo` / `thinking_info` for any model id and client type. ([details](2026-12-13-rfc-0014-thinking-levels-per-model.md), [#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382))
 - [2026-12-11] The new `dashscope-video` client made a video per message through DashScope's asynchronous video synthesis (a task created, read until it ends, its video downloaded), counting 1,000 `response_tokens.video` per second; TokenDance's `happywan`, `happywan-prime`, `wan3.0-video`, `wan3.0-video-prime`, `happyhorse-1.1-t2v` and `happyhorse-1.1-r2v` joined the registry. ([details](2026-12-11-dashscope-video.md), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381))
 - [2026-12-11] `openai-official` and OpenRouter's `openai-responses` served GPT-6.3 Astra, `none` running at `low`, priced like GPT-6.2 Astra, and the registry listed it at 417 entries. ([details](2026-12-11-gpt-6-3-astra.md), [#376](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/376))
 - [2026-12-11] MMSP-RFC-0013 proposed `on_unknown_event` / `onUnknownEvent` on `AutoLLMClient`, which receives every unrecognized event as an unraised `UnknownEventError` outside `MMSP_DEBUG`, and a Python `DEBUG` record on the `mmsp` logger. ([details](2026-12-11-rfc-0013-unknown-event-reports.md), [#379](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/379))
