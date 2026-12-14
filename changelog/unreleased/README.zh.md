@@ -2,6 +2,7 @@
 
 [English](README.md)
 
+- [2026-12-11] MMSP-RFC-0013 提出在 `AutoLLMClient` 上增加 `on_unknown_event` / `onUnknownEvent`：未设置 `MMSP_DEBUG` 时，每个不认识的事件都作为不抛出的 `UnknownEventError` 交给它；Python 另在 `mmsp` logger 上记 `DEBUG` 日志。([详情](2026-12-11-rfc-0013-unknown-event-reports.zh.md), [#379](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/379))
 - [2026-12-11] MMSP-RFC-0003 §4.1 将已知事件中的未知条目、块、delta 类型与 delta 字段视为不认识的事件，并要求客户端逐一列明它不读取的事件与字段。([详情](2026-12-11-rfc-0003-unrecognized-content.zh.md), [#378](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/378))
 - [2026-12-11] `AutoLLMClient` 新增 `on_unknown_event` / `onUnknownEvent`：未设置 `MMSP_DEBUG` 时，客户端每跳过一个事件就以不抛出的 `UnknownEventError` 调用它；Python 客户端另在 `mmsp` logger 上记 `DEBUG` 日志；MMSP 服务端与 playground 把每次上报写成一行，写明客户端、事件类型与模型（MMSP-RFC-0013）。([详情](2026-12-11-unknown-event-reports.zh.md), [#380](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/380))
 - [2026-12-11] `minimax-official` 也读取 Responses summary 通道上的思考，Responses 与 Chat Completions 客户端把拒答作为文本输出，`moonshot-official` 读取 Kimi 的顶层 `usage.cached_tokens`，`MMSP_DEBUG` 也对未知的条目、块、delta 与 Chat Completions delta 字段抛错，两套测试把 13 条录制的上游流交给每个读取它的客户端回放，开发 Skill 新增不静默丢弃的规则。([详情](2026-12-11-no-silent-drop.zh.md), [#377](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/377))
