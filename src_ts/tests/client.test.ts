@@ -27,6 +27,8 @@ import {
   UniMessage,
   UniConfig,
   UniEvent,
+  UsageMetadata,
+  sumModalityCounts,
 } from "../src/types";
 import { beforeAll, expect, describe, test } from "@jest/globals";
 import { Gaxios } from "gaxios";
@@ -34,6 +36,13 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { crc32, deflateSync } from "node:zlib";
 import { assertStreamGrammar } from "./streamGrammar";
+
+/** A web tool's billed quantity: the tokens Jina reads (prompt) or the calls DeepSeek bills (response tool). */
+function webToolBilled(usage: UsageMetadata): number {
+  return (
+    sumModalityCounts(usage.prompt_tokens) + (usage.response_tokens?.tool ?? 0)
+  );
+}
 
 const IMAGE =
   "https://sghimages.shobserver.com/img/catch/2022/01/22/c1ae0300-9402-4128-a7e6-1244d3874167.jpg";
@@ -1248,7 +1257,7 @@ if (AVAILABLE_MODELS.length > 0) {
       expect(text.toLowerCase()).toContain("country");
       const stop = events[events.length - 1];
       expect(stop.finish_reason).toBe("stop");
-      expect(stop.usage_metadata?.prompt_tokens).toBeGreaterThan(0);
+      expect(stop.usage_metadata?.prompt_tokens?.audio).toBeGreaterThan(0);
     });
 
     modelTest("should stream text embeddings", 60000, async (model) => {
@@ -1341,7 +1350,7 @@ if (AVAILABLE_MODELS.length > 0) {
       }
       const stop = events[events.length - 1];
       expect(stop.finish_reason).toBe("stop");
-      expect(stop.usage_metadata?.prompt_tokens).toBeGreaterThan(0);
+      expect(webToolBilled(stop.usage_metadata!)).toBeGreaterThan(0);
     });
 
     modelTest("should fetch a page", 120000, async (model) => {
@@ -1378,7 +1387,7 @@ if (AVAILABLE_MODELS.length > 0) {
       expect(page.content).not.toBe("");
       const stop = events[events.length - 1];
       expect(stop.finish_reason).toBe("stop");
-      expect(stop.usage_metadata?.prompt_tokens).toBeGreaterThan(0);
+      expect(webToolBilled(stop.usage_metadata!)).toBeGreaterThan(0);
     });
   });
 }

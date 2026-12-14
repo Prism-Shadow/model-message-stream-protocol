@@ -53,7 +53,7 @@ MMSP（Model Message Stream Protocol，模型消息流协议）为所有模型�
 | ----------------- | ------------------------------------------------------------------------ | -------------------- | ----------- | ------------------------------ |
 | Gemini 3-4        | Official, Google Vertex AI, OpenRouter, OpenCode Go, Penguin Go          | `gemini-4-carbon`    | Text, Image, Video, Audio | Text, Image, Video, Speech, Embedding |
 | Claude 4.5-5.5    | Official, Amazon Bedrock, OpenRouter, OpenCode Go                        | `claude-opus-5-5`    | Text, Image | Text                           |
-| GPT-5.3-6.2       | Official, OpenRouter, OpenCode Go                                        | `gpt-6.2-sol`        | Text, Image, Audio | Text, Image, Embedding       |
+| GPT-5.3-6.3       | Official, OpenRouter, OpenCode Go                                        | `gpt-6.2-sol`        | Text, Image, Audio | Text, Image, Embedding       |
 | DeepSeek V3.2/V4  | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go, Penguin Go, vLLM | `deepseek-flash` | Text, Image | Text                           |
 | Kimi-K2.5-K3.1    | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `kimi-k3.1-pro`      | Text, Image | Text                           |
 | GLM-4.5-5.4       | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `glm-5.4`            | Text, Image | Text                           |
@@ -147,7 +147,7 @@ MMSP 提供适用于 Codex / Claude Code 的 Skill 文件，帮助编码助手�
 
 ## API 概览
 
-`AutoLLMClient` 是与 MMSP SDK 交互的核心类，接收 `model` 以及可选的 `client_type`、`api_key`、`base_url` 和 `default_headers`（详见[客户端 API](https://mmsp.penguin.ooo/zh/docs/client/)）：
+`AutoLLMClient` 是与 MMSP SDK 交互的核心类，接收 `model` 以及可选的 `client_type`、`api_key`、`base_url`、`default_headers` 和 `on_unknown_event`（详见[客户端 API](https://mmsp.penguin.ooo/zh/docs/client/)）：
 
 - `(async) streaming_response(messages, config)`：以无状态方式流式获取模型响应。
 - `(async) streaming_response_stateful(message, config)`：以有状态方式流式获取模型响应并自动维护对话历史。

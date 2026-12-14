@@ -27,7 +27,6 @@ from ..errors import (
     InvalidMessageError,
     ProviderStreamError,
     RoutingError,
-    UnknownEventError,
     UnsupportedContentError,
     UnsupportedParameterError,
 )
@@ -44,7 +43,7 @@ from ..types import (
     UsageMetadata,
     text_counts,
 )
-from ..utils import is_debug_enabled, resolve_credentials, speaker_turns, split_modality_counts
+from ..utils import resolve_credentials, speaker_turns, split_modality_counts
 
 
 class GoogleOfficialClient(LLMClient):
@@ -542,8 +541,8 @@ class GoogleOfficialClient(LLMClient):
             elif step.type in ("thought", "model_output"):
                 # their content arrives in the step's deltas
                 pass
-            elif is_debug_enabled():
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+            else:
+                self._skip_unrecognized(model_output, step.type)
 
         elif model_output.event_type == "step.delta":
             item_id = str(model_output.index)
@@ -621,8 +620,8 @@ class GoogleOfficialClient(LLMClient):
                         "fidelity": {"item_id": item_id},
                     }
                 )
-            elif is_debug_enabled():
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+            else:
+                self._skip_unrecognized(model_output, delta.type)
 
         elif model_output.event_type == "interaction.completed":
             event_type = "stop"
@@ -640,6 +639,8 @@ class GoogleOfficialClient(LLMClient):
             # the media tokens, except that an image streamed with thought summaries is left out of it (193 output
             # tokens beside 1,120 image tokens, verified live 2026-11-28), so a total below its media tokens is the
             # text alone. Each grounding query is a billed tool call.
+            # total_tool_use_tokens counts the prompts of built-in tools, which no request enables (0 in
+            # every capture)
             def media(modalities: list[interactions.ModalityTokens] | None) -> dict[str, int]:
                 def tokens(modality: str) -> int:
                     return sum(entry.tokens or 0 for entry in modalities or [] if entry.modality == modality)
@@ -686,8 +687,8 @@ class GoogleOfficialClient(LLMClient):
             # last item is done when the next step begins or the stream ends
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
+        else:
+            self._skip_unrecognized(model_output)
 
         # the API adds event, step and delta types over time (the SDK surfaces them as its Unknown*
         # types), and killing a long generation over one costs more than dropping it

@@ -53,7 +53,7 @@ These are the model families we focus on supporting. The [Model Index](https://m
 | ----------------- | ------------------------------------------------------------------------ | -------------------- | ---------------- | ------------------------------ |
 | Gemini 3-4        | Official, Google Vertex AI, OpenRouter, OpenCode Go, Penguin Go          | `gemini-4-carbon`    | Text, Image, Video, Audio | Text, Image, Video, Speech, Embedding |
 | Claude 4.5-5.5    | Official, Amazon Bedrock, OpenRouter, OpenCode Go                        | `claude-opus-5-5`    | Text, Image      | Text                           |
-| GPT-5.3-6.2       | Official, OpenRouter, OpenCode Go                                        | `gpt-6.2-sol`        | Text, Image, Audio | Text, Image, Embedding       |
+| GPT-5.3-6.3       | Official, OpenRouter, OpenCode Go                                        | `gpt-6.2-sol`        | Text, Image, Audio | Text, Image, Embedding       |
 | DeepSeek V3.2/V4  | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go, Penguin Go, vLLM | `deepseek-flash` | Text, Image      | Text                           |
 | Kimi-K2.5-K3.1    | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `kimi-k3.1-pro`      | Text, Image      | Text                           |
 | GLM-4.5-5.4       | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `glm-5.4`            | Text, Image      | Text                           |
@@ -147,7 +147,7 @@ MMSP provides Codex/Claude Code skill files for assistants that need to help use
 
 ## APIs
 
-`AutoLLMClient` is the main class for interacting with the MMSP SDK. It takes `model` and optional `client_type`, `api_key`, `base_url`, and `default_headers` (see [Client API](https://mmsp.penguin.ooo/docs/client/)).
+`AutoLLMClient` is the main class for interacting with the MMSP SDK. It takes `model` and optional `client_type`, `api_key`, `base_url`, `default_headers` and `on_unknown_event` (see [Client API](https://mmsp.penguin.ooo/docs/client/)).
 
 - `(async) streaming_response(messages, config)`: Streams the response of LLMs in a stateless manner.
 - `(async) streaming_response_stateful(message, config)`: Streams the response of LLMs in a stateful manner.

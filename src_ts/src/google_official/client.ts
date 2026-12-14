@@ -25,7 +25,6 @@ import {
   InvalidMessageError,
   ProviderStreamError,
   RoutingError,
-  UnknownEventError,
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
@@ -42,12 +41,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import {
-  isDebugEnabled,
-  resolveCredentials,
-  speakerTurns,
-  splitModalityCounts,
-} from "../utils";
+import { resolveCredentials, speakerTurns, splitModalityCounts } from "../utils";
 
 type GeminiThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh";
 
@@ -733,11 +727,8 @@ export class GoogleOfficialClient extends LLMClient {
         });
       } else if (step.type === "thought" || step.type === "model_output") {
         // their content arrives in the step's deltas
-      } else if (isDebugEnabled()) {
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+      } else {
+        this._skipUnrecognized(modelOutput, step.type);
       }
     } else if (modelOutput.event_type === "step.delta") {
       const itemId = String(modelOutput.index);
@@ -814,11 +805,8 @@ export class GoogleOfficialClient extends LLMClient {
           mime_type: `${delta.mime_type || "audio/l16"}; rate=${delta.sample_rate}; channels=${delta.channels}`,
           fidelity: { item_id: itemId },
         });
-      } else if (isDebugEnabled()) {
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+      } else {
+        this._skipUnrecognized(modelOutput, delta.type);
       }
     } else if (modelOutput.event_type === "interaction.completed") {
       eventType = "stop";
@@ -835,6 +823,8 @@ export class GoogleOfficialClient extends LLMClient {
       // thoughts and holds the media tokens, except that an image streamed with thought summaries is
       // left out of it (193 output tokens beside 1,120 image tokens, verified live 2026-11-28), so a
       // total below its media tokens is the text alone. Each grounding query is a billed tool call.
+      // total_tool_use_tokens counts the prompts of built-in tools, which no request enables (0 in
+      // every capture)
       const media = (
         modalities: { modality?: string; tokens?: number }[] | undefined,
       ) => {
@@ -906,11 +896,8 @@ export class GoogleOfficialClient extends LLMClient {
     ) {
       // the interaction's lifecycle carries nothing universal, and a step needs no stop: its
       // last item is done when the next step begins or the stream ends
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
+    } else {
+      this._skipUnrecognized(modelOutput);
     }
     // the API adds event, step and delta types over time, and killing a long generation
     // over one costs more than dropping it

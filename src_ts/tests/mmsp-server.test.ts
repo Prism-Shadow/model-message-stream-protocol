@@ -84,12 +84,14 @@ const autoLLMClient = AutoLLMClient as unknown as jest.Mock<
     apiKey?: string;
     baseUrl?: string | null;
     clientType?: string | null;
+    onUnknownEvent?: (report: UnknownEventError) => void;
   }) => LLMClient
 >;
 
 // Every upstream the server builds here is a scripted client, so nothing reaches a vendor; the
 // table decides what is served and which keys open it.
 const SERVER_ENV = [
+  "MMSP_DEBUG",
   "MMSP_SERVER_CONFIG",
   "PROBE_UPSTREAM_KEY",
   "PROBE_SERVER_KEY",
@@ -186,6 +188,25 @@ class ScriptedClient extends LLMClient {
 
   async listModels(): Promise<string[]> {
     return [`${this._model}-a`, `${this._model}-b`];
+  }
+}
+
+/**
+ * Skips the same unknown gateway event, carrying user text, three times before its script.
+ */
+class UnknownEventScriptedClient extends ScriptedClient {
+  async *_streamingResponseInternal(options: {
+    messages: UniMessage[];
+    config: UniConfig;
+    signal?: AbortSignal;
+  }): AsyncGenerator<UniEvent> {
+    for (let i = 0; i < 3; i += 1) {
+      this._skipUnrecognized({
+        type: "gateway.cost",
+        note: "the user's secret text",
+      });
+    }
+    yield* super._streamingResponseInternal(options);
   }
 }
 
@@ -867,6 +888,31 @@ describe("MMSP server stream", () => {
       assertStreamGrammar(actual);
     },
   );
+
+  test("the server logs an unknown event once and streams on unaffected", async () => {
+    const script = STREAM_CASES[0].script;
+    autoLLMClient.mockImplementation((options) => {
+      const client = new UnknownEventScriptedClient(script, options.model);
+      client._onUnknownEvent = options.onUnknownEvent;
+      return client;
+    });
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const url = await serve(serverApp());
+
+      const expected = await collect(new ScriptedClient(script));
+      const actual = await collect(mmspClient(url));
+
+      expect(strip(actual)).toEqual(strip(expected));
+      expect(warn.mock.calls).toEqual([
+        [
+          "MMSP skipped an unknown event: client UnknownEventScriptedClient, event gateway.cost, model gpt-5.5",
+        ],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 
   test("the client yields the server's events as sent", async () => {
     const [testCase] = STREAM_CASES;

@@ -22,7 +22,6 @@ import { Stream } from "@anthropic-ai/sdk/core/streaming";
 import { LLMClient } from "../baseClient";
 import {
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedOperationError,
   UnsupportedParameterError,
 } from "../errors";
@@ -39,7 +38,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import { isDebugEnabled, resolveCredentials } from "../utils";
+import { resolveCredentials } from "../utils";
 
 const REDACTED_THINKING = "_REDACTED_THINKING";
 
@@ -511,6 +510,10 @@ export class AnthropicOfficialClient extends LLMClient {
           thinking: REDACTED_THINKING,
           fidelity: { item_id: itemId, signature: block.data },
         });
+      } else if (block.type !== "text" && block.type !== "thinking") {
+        // a text or thinking block opens empty and streams its content as deltas; a block of
+        // another type (a server tool's call or result, say) carries content no item maps
+        this._skipUnrecognized(modelOutput, block.type);
       }
     } else if (claudeEventType === "content_block_delta") {
       const itemId = String(modelOutput.index);
@@ -542,6 +545,9 @@ export class AnthropicOfficialClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: itemId, signature: delta.signature },
         });
+      } else {
+        // a delta of another type (citations_delta, say) carries content no item maps
+        this._skipUnrecognized(modelOutput, delta.type);
       }
     } else if (claudeEventType === "message_start") {
       eventType = "stop";
@@ -599,14 +605,10 @@ export class AnthropicOfficialClient extends LLMClient {
       // a block needs no stop: it is done when the next one begins or the stream ends. The SDK
       // drops the "ping" heartbeat at the SSE layer; it reaches here only from gateways that
       // relabel it onto another event
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
     } else {
       // a gateway injects its own events (heartbeats, cost tickers) into the stream, and
       // killing a long generation over one costs more than dropping it
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

@@ -166,6 +166,20 @@ class SlowScriptedClient(ScriptedClient):
             self.cleaned.set()
 
 
+class UnknownEventScriptedClient(ScriptedClient):
+    """Skips the same unknown gateway event, carrying user text, three times before its script."""
+
+    async def _streaming_response_internal(
+        self,
+        messages: list[UniMessage],
+        config: UniConfig,
+    ) -> AsyncIterator[UniEvent]:
+        for _ in range(3):
+            self._skip_unrecognized(SimpleNamespace(type="gateway.cost", note="the user's secret text"))
+        async for event in super()._streaming_response_internal(messages, config):
+            yield event
+
+
 class UnfinishedScriptedClient(ScriptedClient):
     """Hands the server its script as the public stream itself, so a script without a stop event ends in [DONE]."""
 
@@ -220,9 +234,12 @@ def use_upstream(monkeypatch: pytest.MonkeyPatch, constructions: list[Constructi
             base_url: str | None = None,
             client_type: str | None = None,
             default_headers: dict[str, str] | None = None,
+            on_unknown_event: Callable[[UnknownEventError], None] | None = None,
         ) -> LLMClient:
             constructions.append((model, client_type, api_key, base_url))
-            return factory(model)
+            client = factory(model)
+            client._on_unknown_event = on_unknown_event  # noqa: SLF001
+            return client
 
         monkeypatch.setattr(server, "AutoLLMClient", fake_auto_client)
 
@@ -2070,3 +2087,22 @@ def test_metrics_drop_what_is_older_than_sixty_days():
     window = metrics.window(RETENTION_S)
     assert (window["total"]["requests"], window["total"]["refused"]) == (0, 1)
     assert metrics.snapshot()["requests"] == 1
+
+
+@pytest.mark.asyncio
+async def test_the_server_logs_an_unknown_event_once_and_streams_on_unaffected(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], use_upstream, serve
+):
+    monkeypatch.delenv("MMSP_DEBUG", raising=False)
+    script = STREAM_CASES[0].script
+    use_upstream(lambda model: UnknownEventScriptedClient(script, model))
+    url = serve(_server_app())
+
+    expected = [event async for event in ScriptedClient(script).streaming_response(_messages(), {})]
+    actual = [event async for event in _mmsp_client(url).streaming_response(_messages(), {})]
+
+    assert _strip(actual) == _strip(expected)
+    lines = [line for line in capsys.readouterr().err.splitlines() if "unknown event" in line]
+    assert lines == [
+        "MMSP skipped an unknown event: client UnknownEventScriptedClient, event gateway.cost, model gpt-5.5"
+    ]

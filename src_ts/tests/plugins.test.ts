@@ -82,7 +82,7 @@ describe("a client's plugins", () => {
     ["z-ai/glm-5.3", "https://openrouter.ai/api/v1", "openai-chat", ["OpenRouterPlugin"]],
     ["openai/gpt-6-luna", "https://openrouter.ai/api/v1", "openai-chat", ["OpenRouterPlugin", "GptPlugin"]],
     ["anthropic/claude-sonnet-5", "https://openrouter.ai/api", "ant-messages", ["OpenRouterPlugin"]],
-    ["openai/gpt-6.1-terra", "https://openrouter.ai/api/v1", "openai-responses", ["GptPlugin"]],
+    ["openai/gpt-6.1-terra", "https://openrouter.ai/api/v1", "openai-responses", ["OpenRouterPlugin", "GptPlugin"]],
     ["google/gemini-3.8-flash-tts", "https://openrouter.ai/api/v1", "openai-speech", ["GeminiPlugin"]],
     ["fish-audio/drama-3", "https://openrouter.ai/api/v1", "openai-speech", []],
     ["bytedance-seed/seedream-5-0-flash", "https://openrouter.ai/api/v1", "openai-image", ["OpenRouterPlugin"]],

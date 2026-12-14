@@ -267,7 +267,7 @@ function toUsd(value: number, digits: number = PRICE_DIGITS): number {
 // Gateway rows list only the input modalities their client can send: the
 // OpenAI-protocol clients carry text and images, not video, and audio only to a transcription.
 const SUPPORTED_MODELS: SupportedModel[] = [
-  // --- Official vendor endpoints (70 rows; each vendor's own key variable; list prices from each
+  // --- Official vendor endpoints (71 rows; each vendor's own key variable; list prices from each
   // vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
   {
     // aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-4-neon
@@ -562,6 +562,25 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     pricing: usd(3.0, 15.0, { cached: 0.3, tool: 0.01 }),
+  },
+  {
+    // developers.openai.com/api/docs/models/gpt-6.3-astra and /api/docs/pricing (standard tier, read
+    // 2026-12-11) per 1M tokens: $0.40 cached input, $8 uncached input, $10 cache writes ($20 with the
+    // 12-hour lifetime), $40 output, above 272K input tokens 2x input and cache and 1.5x output. The
+    // prompt bucket carries the 30-minute cache-write rate, as for gpt-6.1-sol. Audio input, the only
+    // OpenAI model's in the Responses API (/api/docs/guides/audio-understanding), is $8 and $0.40
+    // cached, 1,200 tokens a minute; the usage reports no audio count, so the audio bucket prices
+    // only what a server splits out.
+    model: "gpt-6.3-astra",
+    base_url: OPENAI,
+    client: "openai-official",
+    input_modalities: ["Text", "Image", "Audio"],
+    output_modalities: ["Text"],
+    context_window: 1050000,
+    pricing: usd(10.0, 40.0, {
+      cached: 0.4,
+      audio: { prompt: 8.0, cached: 0.4 },
+    }),
   },
   {
     // developers.openai.com/api/docs/models/gpt-6.2-astra (read 2026-11-18) per 1M tokens: $0.40
@@ -1042,7 +1061,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Web"],
     pricing: usd(0.05, null, { tool: 0.0 }),
   },
-  // --- OpenRouter (146 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
+  // --- OpenRouter (147 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
   // from the live models API https://openrouter.ai/api/v1/models and each model's
   // /api/v1/models/{slug}/endpoints list, read 2026-10-24, the rows added 2026-11-16 naming their
   // read date). The API quotes one endpoint per model; where that endpoint runs a promotion (a
@@ -1797,6 +1816,23 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 262144,
     pricing: usd(0.3, 2.4, { cached: 0.15 }),
+  },
+  {
+    // default OpenAI endpoint, no discount (openrouter.ai/api/v1/models/openai/gpt-6.3-astra/endpoints,
+    // read 2026-12-11): $8 input, $40 output, $0.4 cache read, $10 cache write; the prompt bucket
+    // carries the cache-write rate. Audio input is listed (GET /api/v1/models) and passes OpenRouter's
+    // request validator as an input_audio part (checked 2026-12-11); it is priced as OpenAI prices it,
+    // $8 and $0.40 cached
+    model: "openai/gpt-6.3-astra",
+    base_url: OPENROUTER,
+    client: "openai-responses",
+    input_modalities: ["Text", "Image", "Audio"],
+    output_modalities: ["Text"],
+    context_window: 1050000,
+    pricing: usd(10.0, 40.0, {
+      cached: 0.4,
+      audio: { prompt: 8.0, cached: 0.4 },
+    }),
   },
   {
     // $8 input, $40 output, $0.4 cache read, $10 cache write; the prompt bucket carries the
@@ -2619,7 +2655,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     context_window: 32768,
     pricing: cny(0.28, 0.0),
   },
-  // --- Google Vertex AI (6 rows; key VERTEX_API_KEY, the service-account JSON; list prices of the
+  // --- Google Vertex AI (7 rows; key VERTEX_API_KEY, the service-account JSON; list prices of the
   // global endpoint from https://cloud.google.com/vertex-ai/generative-ai/pricing, read
   // 2026-10-19). The rows use google-genai, which a service-account key pins to location
   // "global".
@@ -2632,6 +2668,18 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(4.0, 20.0, { cached: 0.2 }),
+  },
+  {
+    // the model card https://docs.cloud.google.com/gemini/platform/models/gemini/4-hydrogen and
+    // https://cloud.google.com/model-garden/pricing (read 2026-12-10); thinking takes low, medium,
+    // high (default) and xhigh, and google-genai sends up to high
+    model: "gemini-4-hydrogen",
+    base_url: VERTEX,
+    client: "google-genai",
+    input_modalities: ["Text", "Image", "Video", "Audio"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(1.5, 7.5, { cached: 0.075 }),
   },
   {
     // the intro price runs through 2026-12-31 on this row and the next: $0.75 input,
@@ -2783,7 +2831,7 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     // tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
     // weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double on this row and the
     // next. This one takes the gateway's Messages path, the catalog pricing Responses for it
-    // not at all; the next takes Responses through deepseek-official
+    // not at all; the next takes Responses through openai-responses
     model: "deepseek-v4.1-flash-1017",
     base_url: TOKENDANCE_ANTHROPIC,
     client: "ant-messages",
@@ -2793,9 +2841,11 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     pricing: cny(0.8, 3.2, { cached: 0.016, tool: 0.07 }),
   },
   {
+    // the gateway's Responses path streams DeepSeek's chain of thought on the summary channel,
+    // with an encrypted_content, as the OpenAI-shaped server openai-responses speaks to
     model: "deepseek-v4.1-flash",
     base_url: TOKENDANCE,
-    client: "deepseek-official",
+    client: "openai-responses",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
@@ -2823,10 +2873,11 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     pricing: cny(4.5, 13.5, { cached: 0.15 }),
   },
   {
-    // weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are 2.4/7.2/0.08 CNY
+    // weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are 2.4/7.2/0.08 CNY; Responses
+    // through openai-responses, as deepseek-v4.1-flash
     model: "deepseek-v4-flash-0731",
     base_url: TOKENDANCE,
-    client: "deepseek-official",
+    client: "openai-responses",
     input_modalities: ["Text"],
     output_modalities: ["Text"],
     context_window: 1048576,
@@ -3229,16 +3280,6 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     pricing: cny(0.7, 2.1, { cached: 0.14 }),
   },
   {
-    // the catalog's items rate, half the reference ¥0.5/¥2/¥0.02 (read 2026-11-28)
-    model: "hy4-flash",
-    base_url: TOKENDANCE,
-    client: "openai-responses",
-    input_modalities: ["Text", "Image"],
-    output_modalities: ["Text"],
-    context_window: 1000000,
-    pricing: cny(0.25, 1.0, { cached: 0.01 }),
-  },
-  {
     model: "hy4",
     base_url: TOKENDANCE,
     client: "openai-responses",
@@ -3246,6 +3287,17 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1024000,
     pricing: cny(3.0, 9.0, { cached: 0.15 }),
+  },
+  {
+    // the catalog's items rate (read 2026-12-10), one rate on the Messages, Chat Completions and
+    // Responses paths it lists
+    model: "hy4-flash",
+    base_url: TOKENDANCE,
+    client: "openai-responses",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: cny(0.25, 1.0, { cached: 0.01 }),
   },
   {
     model: "hy4-preview",

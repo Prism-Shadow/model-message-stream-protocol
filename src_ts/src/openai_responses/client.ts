@@ -21,7 +21,7 @@ import type {
 import { LLMClient } from "../baseClient";
 import {
   InvalidMessageError,
-  UnknownEventError,
+  UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
 import {
@@ -40,10 +40,11 @@ import {
 } from "../types";
 import { enabledPlugins } from "../plugin";
 import {
-  isDebugEnabled,
+  openaiAudioPart,
   openaiClientOptions,
   promptCacheKey,
   resolveCredentials,
+  splitModalityCounts,
 } from "../utils";
 import { PLUGINS } from "./plugins";
 
@@ -225,6 +226,7 @@ export class OpenaiResponsesClient extends LLMClient {
         if (
           item.type !== "text.done" &&
           item.type !== "image_url.done" &&
+          item.type !== "inline_data.done" &&
           contentItems.length > 0
         ) {
           // Every turn goes back as a typed message item — the Responses API's EasyInputMessage
@@ -271,6 +273,23 @@ export class OpenaiResponsesClient extends LLMClient {
           }
         } else if (item.type === "image_url.done") {
           contentItems.push(this._convertImageUrl(item.image_url));
+        } else if (
+          item.type === "inline_data.done" &&
+          item.mime_type.toLowerCase().startsWith("audio/")
+        ) {
+          // the Responses API's input_audio part, which it takes in a user message only
+          const part = openaiAudioPart(item.data, item.mime_type);
+          if (msg.role !== "user" || !part) {
+            throw new UnsupportedContentError({
+              client: this.constructor.name,
+              itemType: "inline_data",
+              message:
+                msg.role !== "user"
+                  ? "The Responses API does not support audio in assistant messages."
+                  : `The Responses API does not support ${item.mime_type} audio; send WAV, MP3, M4A, WebM or Ogg.`,
+            });
+          }
+          contentItems.push(part);
         } else if (item.type === "thinking.done") {
           // the wire shape differs by server: OpenAI-style servers stream summaries and
           // demand the summary key back (with encrypted_content preserved), while
@@ -386,7 +405,11 @@ export class OpenaiResponsesClient extends LLMClient {
     let finishReason: FinishReason | null = null;
 
     const openaiEventType = modelOutput.type;
-    if (openaiEventType === "response.output_text.delta") {
+    if (
+      openaiEventType === "response.output_text.delta" ||
+      openaiEventType === "response.refusal.delta"
+    ) {
+      // a refusal is the answer, streamed on its own content part of the message item
       contentItems.push({
         type: "text.delta",
         text: modelOutput.delta,
@@ -428,6 +451,9 @@ export class OpenaiResponsesClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: item.id },
         });
+      } else {
+        // an item of another type (a built-in tool's call, say) would carry output no item maps
+        this._skipUnrecognized(modelOutput, modelOutput.item?.type);
       }
     } else if (openaiEventType === "response.output_item.done") {
       const item = modelOutput.item;
@@ -472,17 +498,20 @@ export class OpenaiResponsesClient extends LLMClient {
       }
       if (response.usage) {
         // some servers drop the detail blocks (e.g. MiniMax on truncation), so their counts stay null
-        const cachedTokens =
-          response.usage.input_tokens_details?.cached_tokens ?? null;
+        const inputDetails = response.usage.input_tokens_details as
+          { cached_tokens?: number; audio_tokens?: number } | undefined;
+        const cachedTokens = inputDetails?.cached_tokens ?? null;
         const reasoningTokens =
           response.usage.output_tokens_details?.reasoning_tokens ?? null;
 
-        // the details split the input by cache and the output by reasoning, never by modality
+        // the details split the input by cache and the output by reasoning; an audio_tokens a
+        // server reports is the one modality read, the rest of the input being text
         usageMetadata = {
           cached_tokens:
             cachedTokens !== null ? textCounts(cachedTokens) : null,
-          prompt_tokens: textCounts(
+          prompt_tokens: splitModalityCounts(
             response.usage.input_tokens - (cachedTokens ?? 0),
+            { audio: inputDetails?.audio_tokens },
           ),
           thoughts_tokens:
             reasoningTokens !== null ? textCounts(reasoningTokens) : null,
@@ -496,6 +525,7 @@ export class OpenaiResponsesClient extends LLMClient {
         "response.created",
         "response.in_progress",
         "response.output_text.done",
+        "response.refusal.done",
         "response.function_call_arguments.done",
         "response.reasoning_text.done",
         "response.reasoning_summary_part.added",
@@ -508,14 +538,10 @@ export class OpenaiResponsesClient extends LLMClient {
       ].includes(openaiEventType)
     ) {
       // lifecycle events, and repeats of what the deltas carry
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
     } else {
       // a gateway injects its own events (heartbeats, cost tickers) into the stream, and
       // killing a long generation over one costs more than dropping it
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

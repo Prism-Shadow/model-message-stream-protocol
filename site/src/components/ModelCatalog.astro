@@ -287,8 +287,8 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
                   <td
                     data-cell={cell}
                     data-price
-                    data-usd={formatPrice(inUsd)}
-                    data-cny={formatPrice(inCny)}
+                    data-usd={String(inUsd)}
+                    data-cny={String(inCny)}
                     data-m={full ? JSON.stringify(both) : undefined}
                     title={full ? formatPriceList(currency === "CNY" ? cny[set] : usd[set], s.price, priceSeparator) : undefined}
                   >
@@ -813,7 +813,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
 <script>
   import { PRICE_UNITS, isProbed, metricCells, type MetricWords } from "../shared/catalog-status";
   import { loadLatest, statusQuery, withCurrentKeys, type Status } from "../shared/status";
-  import { catalogKit, formatPriceList, modalitiesOf, type CatalogKit, type Kind, type KitEntry, type KitPricing, type KitProvider } from "../shared/kit";
+  import { catalogKit, formatPrice, formatPriceList, modalitiesOf, type CatalogKit, type Kind, type KitEntry, type KitPricing, type KitProvider } from "../shared/kit";
   import { modelPage } from "../shared/pages";
   import type { Locale } from "../shared/i18n";
   import type { Modality, ModalityPrices } from "../../../src_ts/src/registry.ts";
@@ -1126,7 +1126,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       }
       // the figure is the cell's last node, after a modality tag where it has one
       for (const cell of prices) {
-        cell.lastChild!.textContent = (currency === "CNY" ? cell.dataset.cny : cell.dataset.usd)!;
+        cell.lastChild!.textContent = formatPrice(Number(currency === "CNY" ? cell.dataset.cny : cell.dataset.usd));
         if (cell.dataset.m) cell.title = formatPriceList(setOf(cell, currency), words.price, locale === "zh" ? "、" : ", ");
       }
       table.style.setProperty("--u-price", JSON.stringify(PRICE_UNITS[currency]));
