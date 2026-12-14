@@ -98,6 +98,11 @@ FAMILY_CASES = [
     ("gpt-6.1-terra", "mmsp", ALL, "medium"),
     ("gemini-3.6-flash", "mmsp", ["low", "medium", "high"], "medium"),
     ("no-such-family-1", "mmsp", ALL, "high"),
+    # a known family whose client takes no thinking parameter lists none through the server too
+    ("deepseek-tts", "mmsp", [], None),
+    ("deepseek-asr", "mmsp", [], None),
+    ("deepseek-search", "mmsp", [], None),
+    ("deepseek-fetch", "mmsp", [], None),
 ]
 
 MESSAGES = [{"role": "user", "content_items": [{"type": "text.done", "text": "Hi"}]}]

@@ -16,21 +16,25 @@
 """
 The thinking-level mapping of the mmsp client, which forwards the level unchanged. The server it calls
 routes a model id of a known family to its vendor's official client, as Penguin Go does, so such a
-model's levels, default and off switch are that client's; a model of no known family lists all six, which
-the server's upstream applies (MMSP-RFC-0014 §3.7).
+model's levels and default are that client's, and none where that client takes no thinking parameter; a model
+of no known family lists all six, which the server's upstream applies (MMSP-RFC-0014 §3.7).
 """
 
 from typing import Any
 
+from ..credentials import routed_client_type
 from ..types import ThinkingLevel
 from ..upstream_thinking import upstream_default_thinking_level, upstream_thinking
 
 
 def thinking_params(model: str, level: ThinkingLevel) -> dict[str, Any] | None:
     """The thinking parameters the server's upstream sends for the level: its vendor client's where the
-    model's family is known, else the level itself, as the request carries it to the server."""
+    model's family is known, none where that client takes no thinking parameter (a speech, transcription, web
+    tool, embedding or image model), else the level itself, as the request carries it to the server."""
     upstream = upstream_thinking(model)
     if upstream is None:
+        if routed_client_type(model.rsplit("/", 1)[-1], None) is not None:
+            return None
         return {"thinking_level": ThinkingLevel(level).value}
     thinking, model_id = upstream
     return thinking.thinking_params(model_id, level)

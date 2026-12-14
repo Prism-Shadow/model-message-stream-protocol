@@ -15,10 +15,12 @@
 /**
  * The thinking-level mapping of the mmsp client, which forwards the level unchanged. The server
  * it calls routes a model id of a known family to its vendor's official client, as Penguin Go
- * does, so such a model's levels, default and off switch are that client's; a model of no known
- * family lists all six, which the server's upstream applies (MMSP-RFC-0014 §3.7).
+ * does, so such a model's levels and default are that client's, and none where that client takes no
+ * thinking parameter; a model of no known family lists all six, which the server's upstream applies
+ * (MMSP-RFC-0014 §3.7).
  */
 
+import { routedClientType } from "../credentials";
 import { ThinkingLevel } from "../types";
 import {
   upstreamDefaultThinkingLevel,
@@ -27,16 +29,23 @@ import {
 
 /**
  * The thinking parameters the server's upstream sends for the level: its vendor client's where
- * the model's family is known, else the level itself, as the request carries it to the server.
+ * the model's family is known, none where that client takes no thinking parameter (a speech,
+ * transcription, web tool, embedding or image model), else the level itself, as the request
+ * carries it to the server.
  */
 export function thinkingParams(
   model: string,
   level: ThinkingLevel,
 ): object | undefined {
   const upstream = upstreamThinking(model);
-  return upstream === null
-    ? { thinking_level: level }
-    : upstream.thinking.thinkingParams(upstream.model, level);
+  if (upstream !== null) {
+    return upstream.thinking.thinkingParams(upstream.model, level);
+  }
+  const family = routedClientType(
+    model.slice(model.lastIndexOf("/") + 1),
+    null,
+  );
+  return family === null ? { thinking_level: level } : undefined;
 }
 
 /**

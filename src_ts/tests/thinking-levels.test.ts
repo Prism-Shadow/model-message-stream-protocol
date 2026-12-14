@@ -141,6 +141,11 @@ const FAMILY_CASES: Array<[string, string, string[], string | undefined]> = [
   ["gpt-6.1-terra", "mmsp", ALL, "medium"],
   ["gemini-3.6-flash", "mmsp", ["low", "medium", "high"], "medium"],
   ["no-such-family-1", "mmsp", ALL, "high"],
+  // a known family whose client takes no thinking parameter lists none through the server too
+  ["deepseek-tts", "mmsp", [], undefined],
+  ["deepseek-asr", "mmsp", [], undefined],
+  ["deepseek-search", "mmsp", [], undefined],
+  ["deepseek-fetch", "mmsp", [], undefined],
 ];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
