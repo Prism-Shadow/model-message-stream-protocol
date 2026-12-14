@@ -12,7 +12,7 @@
 
 - MMSP-RFC-0014（[#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382)）：`thinkingLevelsFor(model, clientType?)` / `thinking_levels_for(model, client_type=None)` 对任意模型 id，列出经某个客户端类型向该模型发送不同思考参数的级别，从低到高；客户端不发送思考参数、或六个级别发送相同参数时为空。`appliedThinkingLevelFor` / `applied_thinking_level_for` 给出某个级别实际运行的列出级别，`defaultThinkingLevelFor` / `default_thinking_level_for` 给出默认级别，`thinkingCanDisableFor` / `thinking_can_disable_for` 给出 `none` 是否关闭思考。四者按 `AutoLLMClient` 的方式路由，不读取 `CLIENT_TYPE`，在 `AutoLLMClient` 会抛出 `RoutingError` 时同样抛出。
 - 发送相同参数的级别合并为一个，列在取值所对应名称的级别下，否则取其中最低的：`deepseek-v4-flash` 列出 `none`、`low`、`high`、`max`，其上的 `xhigh` 按 `high` 运行。
-- 默认级别是厂商为不带 `thinking_level` 的请求写明的级别，否则取列出级别的中位数，偶数个时取靠下的那一个：GPT-6 Astra 为 `high`，GPT-5.4 为 `medium`。`openai-chat` 没有默认级别，因为不带级别的请求什么都不发送。
+- 默认级别是厂商为不带 `thinking_level` 的请求写明的级别，否则取列出级别的中位数，偶数个时取靠上的那一个：GPT-6 Astra 为 `high`，GPT-5.4 为 `medium`。`openai-chat` 没有默认级别，因为不带级别的请求什么都不发送。
 - `none` 只要求最少思考时，`thinking_can_disable` 为 false：Gemini 的 `minimal` 与 Claude Sonnet 5.5 的 `between_tools` 仍以 `none` 列出。
 - 各客户端的级别映射从客户端类移入其目录下不引入任何 SDK 的 `thinking` 模块，由客户端调用。每个客户端类新增 `thinkingLevels(model)`、`appliedThinkingLevel(model, level)`、`defaultThinkingLevel(model)` 与 `thinkingCanDisable(model)`（Python 中为类方法 `thinking_levels`、`applied_thinking_level`、`default_thinking_level`、`thinking_can_disable`）；`ClientPlugin` 新增 `thinkingParams` / `thinking_params`，由模型 id 启用的插件借此修改参数，如 `GptPlugin` 处理 GPT-6 的 `none`。
 - `SupportedModel` 新增 `thinking_levels`、`default_thinking_level`、`thinking_can_disable` 与 `thinking_omitted_by_default`，按该行的客户端填入：399 个条目中有 283 个列出级别，且都带有默认级别。八个从不推理的模型的 OpenRouter 行（`cohere/command-a`、`meta-llama/llama-4-maverick`、`meta-llama/llama-4-scout`、`mistralai/codestral-2508`、`mistralai/ministral-14b-2512`、`perplexity/sonar-pro`、`perplexity/sonar`、`qwen/qwen3-coder-next`）不列出级别。
@@ -23,6 +23,7 @@
   - `zai-official` 向 GLM-5.2 发送其归并后的取值：`low` 到 `high` 发送 `high`，`xhigh` 与 `max` 发送 `max`；对 5.2 之前会忽略该取值的 GLM 各代不再发送 `reasoning_effort`。
   - `moonshot-official` 对始终思考且拒绝 `{"type": "disabled"}` 的 Kimi K2.7 Code，`none` 也发送 `{"type": "enabled", "keep": "all"}`，因此它不列出级别。
   - `openai-official` 对 GPT-5.4、GPT-5.4 Mini 与 Nano 以及 GPT-5.5 的 `max` 发送 `xhigh`；对只接受 `medium` 到 `xhigh` 的 GPT-5.4 Pro 与 GPT-5.5 Pro，`none` 与 `low` 发送 `medium`，`max` 发送 `xhigh`。
+  - `anthropic-official` 对 Claude Haiku 5.5 的 `none` 发送 `{"type": "disabled"}`（Anthropic 文档写明它在 `high` 及以下的思考档位接受该值），此前发送的是 `low` 档位的自适应思考。
 - 设置 `MMSP_DEBUG` 时，按另一级别运行的请求会输出一行 `MMSP thinking level xhigh runs as high on deepseek-v4-flash (DeepSeekOfficialClient)`，TypeScript 输出到控制台，Python 输出到 stderr。
 - MMSP 服务端的 `GET /v1/models` 列出每个模型的思考字段，由该行的模型 id 与客户端类型推导。
 - 站点的 `models.json` 携带这些字段；configuration、models、client 与 server 页面以及各 skill 的 API 参考对其作了说明。

@@ -55,11 +55,13 @@ FAMILY_CASES = [
     # Sonnet 5.5's none is thinking between tools only, so it does not turn thinking off
     ("claude-sonnet-5-5", "anthropic-official", ALL, "high", False),
     ("claude-opus-5-5", "anthropic-official", ON, "medium", False),
+    # Haiku 5.5 takes "disabled" at high effort or below (Anthropic's docs)
+    ("claude-haiku-5-5", "anthropic-official", ALL, "medium", True),
     ("gemini-3.1-pro-preview", "google-official", ["low", "medium", "high"], "high", False),
     ("gemini-4-neon", "google-official", ["low", "medium", "high", "xhigh"], "high", False),
     # "minimal" is distinct from low, so none is listed, but it still thinks
     ("gemini-3.1-flash-lite", "google-official", ["none", "low", "medium", "high"], "none", False),
-    ("gemini-2.5-flash", "google-official", ["low", "high"], "low", False),
+    ("gemini-2.5-flash", "google-official", ["low", "high"], "high", False),
     # generateContent takes no level on Gemini 2.5
     ("gemini-2.5-flash", "google-genai", [], None, None),
     ("gemini-3.1-pro-preview", "google-genai", ["low", "medium", "high"], "high", False),
@@ -72,6 +74,8 @@ FAMILY_CASES = [
     ("glm-5.1", "zai-official", ["none", "low"], "low", True),
     ("kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max", True),
     ("kimi-k2.6", "moonshot-official", ["none", "low"], "low", True),
+    # K2.5 documents no default: the median of two levels is the higher one
+    ("kimi-k2.5", "moonshot-official", ["none", "low"], "low", True),
     # Kimi K2.7 Code always thinks, so no level changes what it is sent
     ("kimi-k2.7-code", "moonshot-official", [], None, None),
     ("MiniMax-M3", "minimax-official", ["none", "low", "medium", "high"], "none", True),
@@ -83,14 +87,14 @@ FAMILY_CASES = [
     ("anthropic/claude-opus-5.5", "openai-responses", ON, "high", False),
     ("google/gemini-3.6-flash", "openai-responses", ON, "high", False),
     # a model of no known family keeps the gateway's own levels
-    ("x-ai/grok-5", "openai-responses", ALL, "medium", True),
+    ("x-ai/grok-5", "openai-responses", ALL, "high", True),
     ("claude-sonnet-5-5", "ant-messages", ON, "high", False),
     # any reasoning_effort, sent only when a level is asked for
     ("qwen3.6-plus", "openai-chat", ALL, None, True),
     # the server routes a model of a known family to its vendor's client
     ("gpt-6.1-terra", "mmsp", ALL, "medium", True),
     ("gemini-3.6-flash", "mmsp", ["none", "low", "medium", "high"], "medium", False),
-    ("no-such-family-1", "mmsp", ALL, "medium", True),
+    ("no-such-family-1", "mmsp", ALL, "high", True),
 ]
 
 MESSAGES = [{"role": "user", "content_items": [{"type": "text.done", "text": "Hi"}]}]

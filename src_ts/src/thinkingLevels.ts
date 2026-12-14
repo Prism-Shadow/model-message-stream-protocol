@@ -157,13 +157,13 @@ export function appliedThinkingLevelOf(
 }
 
 /**
- * The middle one of listed levels, the lower of the two middle ones for an even count: the
+ * The middle one of listed levels, the higher of the two middle ones for an even count: the
  * default of a model whose default is not documented (MMSP-RFC-0014 §3.3).
  */
 export function medianThinkingLevel(
   levels: readonly ThinkingLevel[],
 ): ThinkingLevel | undefined {
-  return levels[Math.floor((levels.length - 1) / 2)];
+  return levels[Math.ceil((levels.length - 1) / 2)];
 }
 
 /**

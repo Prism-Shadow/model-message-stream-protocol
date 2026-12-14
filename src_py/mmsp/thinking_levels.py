@@ -144,9 +144,9 @@ def applied_thinking_level_of(
 
 
 def median_thinking_level(levels: Sequence[ThinkingLevel]) -> ThinkingLevel | None:
-    """The middle one of listed levels, the lower of the two middle ones for an even count: the default of a
+    """The middle one of listed levels, the higher of the two middle ones for an even count: the default of a
     model whose default is not documented (MMSP-RFC-0014 §3.3)."""
-    return levels[(len(levels) - 1) // 2] if levels else None
+    return levels[len(levels) // 2] if levels else None
 
 
 def default_thinking_level_of(thinking: ClientThinking | None, model: str) -> ThinkingLevel | None:

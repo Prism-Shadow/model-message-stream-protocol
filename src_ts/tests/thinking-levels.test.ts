@@ -79,6 +79,8 @@ const FAMILY_CASES: Array<
   // Sonnet 5.5's none is thinking between tools only, so it does not turn thinking off
   ["claude-sonnet-5-5", "anthropic-official", ALL, "high", false],
   ["claude-opus-5-5", "anthropic-official", ON, "medium", false],
+  // Haiku 5.5 takes "disabled" at high effort or below (Anthropic's docs)
+  ["claude-haiku-5-5", "anthropic-official", ALL, "medium", true],
   [
     "gemini-3.1-pro-preview",
     "google-official",
@@ -101,7 +103,7 @@ const FAMILY_CASES: Array<
     "none",
     false,
   ],
-  ["gemini-2.5-flash", "google-official", ["low", "high"], "low", false],
+  ["gemini-2.5-flash", "google-official", ["low", "high"], "high", false],
   // generateContent takes no level on Gemini 2.5
   ["gemini-2.5-flash", "google-genai", [], undefined, undefined],
   [
@@ -126,6 +128,8 @@ const FAMILY_CASES: Array<
   ["glm-5.1", "zai-official", ["none", "low"], "low", true],
   ["kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max", true],
   ["kimi-k2.6", "moonshot-official", ["none", "low"], "low", true],
+  // K2.5 documents no default: the median of two levels is the higher one
+  ["kimi-k2.5", "moonshot-official", ["none", "low"], "low", true],
   // Kimi K2.7 Code always thinks, so no level changes what it is sent
   ["kimi-k2.7-code", "moonshot-official", [], undefined, undefined],
   [
@@ -155,7 +159,7 @@ const FAMILY_CASES: Array<
   ["anthropic/claude-opus-5.5", "openai-responses", ON, "high", false],
   ["google/gemini-3.6-flash", "openai-responses", ON, "high", false],
   // a model of no known family keeps the gateway's own levels
-  ["x-ai/grok-5", "openai-responses", ALL, "medium", true],
+  ["x-ai/grok-5", "openai-responses", ALL, "high", true],
   ["claude-sonnet-5-5", "ant-messages", ON, "high", false],
   // any reasoning_effort, sent only when a level is asked for
   ["qwen3.6-plus", "openai-chat", ALL, undefined, true],
@@ -168,7 +172,7 @@ const FAMILY_CASES: Array<
     "medium",
     false,
   ],
-  ["no-such-family-1", "mmsp", ALL, "medium", true],
+  ["no-such-family-1", "mmsp", ALL, "high", true],
 ];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

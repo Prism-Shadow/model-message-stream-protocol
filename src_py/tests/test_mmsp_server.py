@@ -911,7 +911,7 @@ async def test_models_lists_every_row_in_openai_format(use_upstream, serve):
                 "object": "model",
                 "owned_by": "mmsp",
                 "thinking_levels": _ALL_LEVELS,
-                "default_thinking_level": "medium",
+                "default_thinking_level": "high",
                 "thinking_can_disable": True,
             },
         ],

@@ -278,8 +278,8 @@ def test_glm_thinking_level_maps_per_generation(
 # The Python client carries it in extra_body, which the SDK merges into the body at the top
 # level; the TypeScript client sets the same top-level key, because openai-node posts the body
 # as given. Claude's thinking block is the same switch, a keyword of the Anthropic SDK, so it
-# sits at the top level in both packages: NONE disables it on the generations from 4.5 to 5
-# that take "disabled", Sonnet 5.5 runs it between tools, and Opus 5.5, Haiku 5.5, the Fable
+# sits at the top level in both packages: NONE disables it on the generations from 4.5 to 5 and
+# Haiku 5.5, which take "disabled", Sonnet 5.5 runs it between tools, and Opus 5.5, the Fable
 # models and any generation no row matches keep adaptive thinking at the lowest effort.
 THINKING_SWITCH_CASES = [
     ("kimi-k2.6", "moonshot-official", ThinkingLevel.NONE, "disabled"),
@@ -287,6 +287,7 @@ THINKING_SWITCH_CASES = [
     ("glm-5.2", "zai-official", ThinkingLevel.NONE, "disabled"),
     ("glm-6", "zai-official", ThinkingLevel.NONE, "enabled"),
     ("claude-haiku-4-5", "anthropic-official", ThinkingLevel.NONE, "disabled"),
+    ("claude-haiku-5-5", "anthropic-official", ThinkingLevel.NONE, "disabled"),
     ("claude-opus-4-5-20251101", "anthropic-official", ThinkingLevel.NONE, "disabled"),
     ("claude-sonnet-4-6", "anthropic-official", ThinkingLevel.NONE, "disabled"),
     ("claude-opus-4-8", "anthropic-official", ThinkingLevel.NONE, "disabled"),
@@ -382,15 +383,15 @@ THINKING_EFFORT_CASES = [
     ("claude-sonnet-5", "ant-messages", ThinkingLevel.HIGH, "high"),
     ("claude-sonnet-5", "ant-messages", ThinkingLevel.XHIGH, "xhigh"),
     ("claude-sonnet-5", "ant-messages", ThinkingLevel.MAX, "max"),
-    # Opus 5.5, Fable 5 and Fable 5.1 cannot turn thinking off, so NONE is the lowest effort, and
-    # Haiku 5.5 runs NONE the same way; Sonnet 5.5 turns off up-front thinking with between_tools,
-    # which carries no effort.
+    # Opus 5.5, Fable 5 and Fable 5.1 cannot turn thinking off, so NONE is the lowest effort; Haiku
+    # 5.5 disables thinking and Sonnet 5.5 turns off up-front thinking with between_tools, neither
+    # of which carries an effort.
     ("claude-opus-5-5", None, ThinkingLevel.NONE, "low"),
     ("claude-opus-5-5", None, ThinkingLevel.MAX, "max"),
     ("claude-fable-5", None, ThinkingLevel.NONE, "low"),
     ("claude-fable-5-1", None, ThinkingLevel.NONE, "low"),
     ("claude-fable-5-1", None, ThinkingLevel.XHIGH, "xhigh"),
-    ("claude-haiku-5-5", None, ThinkingLevel.NONE, "low"),
+    ("claude-haiku-5-5", None, ThinkingLevel.NONE, None),
     ("claude-haiku-5-5", None, ThinkingLevel.MAX, "max"),
     ("claude-sonnet-5-5", None, ThinkingLevel.NONE, None),
     ("claude-sonnet-5-5", None, ThinkingLevel.XHIGH, "xhigh"),
@@ -488,7 +489,7 @@ THINKING_SUMMARY_CASES: list[tuple[str, str | None, dict[str, Any], Any]] = [
     ("claude-sonnet-5-5", None, {"thinking_summary": True}, "summarized"),
     ("claude-opus-5-5", None, {"thinking_summary": True, "thinking_level": ThinkingLevel.NONE}, "summarized"),
     ("claude-fable-5", None, {"thinking_summary": True, "thinking_level": ThinkingLevel.NONE}, "summarized"),
-    ("claude-haiku-5-5", None, {"thinking_summary": True, "thinking_level": ThinkingLevel.NONE}, "summarized"),
+    ("claude-haiku-5-5", None, {"thinking_summary": True, "thinking_level": ThinkingLevel.NONE}, None),
     ("claude-sonnet-6", None, {"thinking_summary": True, "thinking_level": ThinkingLevel.NONE}, "summarized"),
     ("deepseek-v4", None, {"thinking_summary": True}, "concise"),
     ("deepseek-v4", None, {"thinking_summary": True, "thinking_level": ThinkingLevel.NONE}, "concise"),

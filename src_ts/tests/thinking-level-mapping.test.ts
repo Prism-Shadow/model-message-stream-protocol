@@ -333,8 +333,8 @@ describe("glm thinking level mapping", () => {
 // openai-node posts the body as given, so the switch sits at the top level of the config; the
 // Python client carries it in extra_body, which its SDK merges into the same top-level key.
 // Claude's thinking block is the same switch, a keyword of the Anthropic SDK, so it sits at the
-// top level in both packages: NONE disables it on the generations from 4.5 to 5 that take
-// "disabled", Sonnet 5.5 runs it between tools, and Opus 5.5, Haiku 5.5, the Fable models and
+// top level in both packages: NONE disables it on the generations from 4.5 to 5 and Haiku 5.5,
+// which take "disabled", Sonnet 5.5 runs it between tools, and Opus 5.5, the Fable models and
 // any generation no row matches keep adaptive thinking at the lowest effort.
 const THINKING_SWITCH_CASES: Array<[string, string, ThinkingLevel, string]> = [
   ["kimi-k2.6", "moonshot-official", ThinkingLevel.NONE, "disabled"],
@@ -342,6 +342,7 @@ const THINKING_SWITCH_CASES: Array<[string, string, ThinkingLevel, string]> = [
   ["glm-5.2", "zai-official", ThinkingLevel.NONE, "disabled"],
   ["glm-6", "zai-official", ThinkingLevel.NONE, "enabled"],
   ["claude-haiku-4-5", "anthropic-official", ThinkingLevel.NONE, "disabled"],
+  ["claude-haiku-5-5", "anthropic-official", ThinkingLevel.NONE, "disabled"],
   [
     "claude-opus-4-5-20251101",
     "anthropic-official",
@@ -455,15 +456,15 @@ const THINKING_EFFORT_CASES: Array<
   ["claude-sonnet-5", undefined, ThinkingLevel.HIGH, "high"],
   ["claude-sonnet-5", undefined, ThinkingLevel.XHIGH, "xhigh"],
   ["claude-sonnet-5", undefined, ThinkingLevel.MAX, "max"],
-  // Opus 5.5, Fable 5 and Fable 5.1 cannot turn thinking off, so NONE is the lowest effort, and
-  // Haiku 5.5 runs NONE the same way; Sonnet 5.5 turns off up-front thinking with between_tools,
-  // which carries no effort.
+  // Opus 5.5, Fable 5 and Fable 5.1 cannot turn thinking off, so NONE is the lowest effort; Haiku
+  // 5.5 disables thinking and Sonnet 5.5 turns off up-front thinking with between_tools, neither
+  // of which carries an effort.
   ["claude-opus-5-5", undefined, ThinkingLevel.NONE, "low"],
   ["claude-opus-5-5", undefined, ThinkingLevel.MAX, "max"],
   ["claude-fable-5", undefined, ThinkingLevel.NONE, "low"],
   ["claude-fable-5-1", undefined, ThinkingLevel.NONE, "low"],
   ["claude-fable-5-1", undefined, ThinkingLevel.XHIGH, "xhigh"],
-  ["claude-haiku-5-5", undefined, ThinkingLevel.NONE, "low"],
+  ["claude-haiku-5-5", undefined, ThinkingLevel.NONE, undefined],
   ["claude-haiku-5-5", undefined, ThinkingLevel.MAX, "max"],
   ["claude-sonnet-5-5", undefined, ThinkingLevel.NONE, undefined],
   ["claude-sonnet-5-5", undefined, ThinkingLevel.XHIGH, "xhigh"],
@@ -575,12 +576,6 @@ const THINKING_SUMMARY_CASES: Array<
     "summarized",
   ],
   [
-    "claude-haiku-5-5",
-    undefined,
-    { thinking_summary: true, thinking_level: ThinkingLevel.NONE },
-    "summarized",
-  ],
-  [
     "claude-fable-5",
     undefined,
     { thinking_summary: true, thinking_level: ThinkingLevel.NONE },
@@ -598,6 +593,12 @@ const THINKING_SUMMARY_CASES: Array<
   // below.
   [
     "claude-sonnet-5",
+    undefined,
+    { thinking_summary: true, thinking_level: ThinkingLevel.NONE },
+    undefined,
+  ],
+  [
+    "claude-haiku-5-5",
     undefined,
     { thinking_summary: true, thinking_level: ThinkingLevel.NONE },
     undefined,

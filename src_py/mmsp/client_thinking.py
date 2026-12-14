@@ -114,7 +114,7 @@ def applied_thinking_level_for(model: str, client_type: str | None, level: Think
 def default_thinking_level_for(model: str, client_type: str | None = None) -> ThinkingLevel | None:
     """
     The default level of this model through this client type (MMSP-RFC-0014 §3.3): the listed level of the
-    one its vendor documents, else the median of its listed levels, the lower middle one for an even count.
+    one its vendor documents, else the median of its listed levels, the higher middle one for an even count.
     None where the model has no listed levels, and for openai-chat, whose request without a level sends
     nothing.
 

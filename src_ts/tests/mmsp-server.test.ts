@@ -1586,7 +1586,7 @@ describe("MMSP server models", () => {
           created,
           owned_by: "mmsp",
           thinking_levels: ALL_LEVELS,
-          default_thinking_level: "medium",
+          default_thinking_level: "high",
           thinking_can_disable: true,
         },
       ],
