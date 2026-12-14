@@ -19,10 +19,7 @@ import {
 } from "@anthropic-ai/sdk/resources/beta/messages";
 import { Stream } from "@anthropic-ai/sdk/core/streaming";
 import { LLMClient } from "../baseClient";
-import {
-  InvalidMessageError,
-  UnsupportedParameterError,
-} from "../errors";
+import { InvalidMessageError, UnsupportedParameterError } from "../errors";
 import {
   EventContentItem,
   EventType,
@@ -369,10 +366,7 @@ export class AntMessagesClient extends LLMClient {
           thinking: REDACTED_THINKING,
           fidelity: { item_id: itemId, signature: block.data },
         });
-      } else if (
-        block.type !== "text" &&
-        block.type !== "thinking"
-      ) {
+      } else if (block.type !== "text" && block.type !== "thinking") {
         // a text or thinking block opens empty and streams its content as deltas; a block of
         // another type (a server tool's call or result, say) carries content no item maps
         this._skipUnrecognized(modelOutput, block.type);

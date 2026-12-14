@@ -22,6 +22,7 @@ from collections.abc import Callable
 
 from ..errors import UnknownEventError
 
+
 # a repeat of one client, event type and model within this window is counted, not written
 REPEAT_WINDOW_S = 60.0
 # the most distinct (client, event type, model) keys remembered before the memory starts over

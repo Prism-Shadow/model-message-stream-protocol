@@ -311,7 +311,11 @@ export class UnknownEventError extends MMSPError {
   // "response.output_item.added/web_search_call"; an identifier, never content (MMSP-RFC-0013 §3.1)
   readonly eventType: string | null;
 
-  constructor(args: { client: string; event: string; eventType?: string | null }) {
+  constructor(args: {
+    client: string;
+    event: string;
+    eventType?: string | null;
+  }) {
     // a preview, cut as tool call arguments are: an unknown frame may carry a whole image
     const event = previewToolCallArguments(args.event);
     super(`${args.client} does not recognize the event ${event}`);

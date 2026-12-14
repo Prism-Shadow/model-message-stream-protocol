@@ -73,7 +73,8 @@ function deepCopy(value: unknown): unknown {
 function wireType(event: any, detail?: string): string | null {
   let name: string | null = null;
   for (const key of ["type", "event_type", "object"]) {
-    const value = event != null && typeof event === "object" ? event[key] : undefined;
+    const value =
+      event != null && typeof event === "object" ? event[key] : undefined;
     if (typeof value === "string" && value) {
       name = value;
       break;

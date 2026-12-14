@@ -38,10 +38,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import {
-  openaiClientOptions,
-  resolveCredentials,
-} from "../utils";
+import { openaiClientOptions, resolveCredentials } from "../utils";
 
 /**
  * The DeepSeek ids that read no image: the current V4 Flash and V4 Pro, bare or with a

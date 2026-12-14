@@ -758,7 +758,9 @@ export class GoogleGenaiClient extends LLMClient {
             part,
             Object.entries(part).find(
               ([key, value]) =>
-                value != null && key !== "thought" && key !== "thoughtSignature",
+                value != null &&
+                key !== "thought" &&
+                key !== "thoughtSignature",
             )?.[0],
           );
         }

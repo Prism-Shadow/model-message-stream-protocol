@@ -380,9 +380,7 @@ export class MiniMaxOfficialClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: modelOutput.item.id },
         });
-      } else if (
-        modelOutput.item.type !== "function_call"
-      ) {
+      } else if (modelOutput.item.type !== "function_call") {
         // a call is read whole from response.output_item.done
         this._skipUnrecognized(modelOutput, modelOutput.item.type);
       }
@@ -402,10 +400,7 @@ export class MiniMaxOfficialClient extends LLMClient {
           // a server that sends no item id still sends the call id
           fidelity: { item_id: item.id || item.call_id },
         });
-      } else if (
-        item.type !== "message" &&
-        item.type !== "reasoning"
-      ) {
+      } else if (item.type !== "message" && item.type !== "reasoning") {
         // only a call is read here: a completed message or reasoning item repeats what its
         // deltas carried. TokenDance also puts encrypted_content on the reasoning item, left
         // unread because a replay of the thinking text alone is billed the same input and cached
