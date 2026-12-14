@@ -804,6 +804,363 @@ describe("DeepSeek reasoning on the summary channel", () => {
   });
 });
 
+// DeepSeek-V4.1-Flash-1214 streams its chain of thought as reasoning_text on DeepSeek's own
+// Responses API and on the two gateways that relay it: live captures of 2026-12-14 (one round with
+// thinking and a tool call), trimmed to two deltas per item, the response lifecycle events kept.
+// OpenRouter's items carry no encrypted_content, and it names the call again on
+// function_call_arguments.done; DeepSeek and TokenDance add a message item before the call whose
+// phase goes from "final_answer" when added to "commentary" when done.
+interface DeepseekReasoningTextCapture {
+  endpoint: string;
+  model: string;
+  baseUrl: string;
+  responseId: string;
+  responseModel: string;
+  reasoningId: string;
+  encryptedContent?: string;
+  thoughtDeltas: [string, string];
+  message?: { id: string; deltas: [string, string] };
+  callItemId: string;
+  callId: string;
+  argumentDeltas: [string, string];
+  repeatsCallName: boolean;
+  usage: {
+    input_tokens: number;
+    cached_tokens: number;
+    output_tokens: number;
+    reasoning_tokens: number;
+  };
+}
+
+const DEEPSEEK_REASONING_TEXT_CAPTURES: DeepseekReasoningTextCapture[] = [
+  {
+    endpoint: "DeepSeek",
+    model: "deepseek-flash",
+    baseUrl: "https://api.deepseek.com",
+    responseId: "5515c9cc-78ed-4b68-a9ba-4ac1bb5016cb",
+    responseModel: "deepseek-flash",
+    reasoningId: "01cf0891-7dfd-4bea-ad5c-e3c4e31c3d19",
+    encryptedContent: "5515c9cc-78ed-4b68-a9ba-4ac1bb5016cb-0",
+    thoughtDeltas: ["09:47 + 3h = 12:47;", " +38 min = 13:25."],
+    message: {
+      id: "4ccb242c-708b-43d4-8322-a1a719c2471e",
+      deltas: ["Arrival time: ", "**13:25**."],
+    },
+    callItemId: "f32ea24d-30d1-4b88-87d9-690ee431548d",
+    callId: "call_00_9nNreBkeR7lk8foHXgZV0090",
+    argumentDeltas: ['{"location": ', '"Hangzhou"}'],
+    repeatsCallName: false,
+    usage: {
+      input_tokens: 356,
+      cached_tokens: 0,
+      output_tokens: 213,
+      reasoning_tokens: 132,
+    },
+  },
+  {
+    endpoint: "TokenDance",
+    model: "deepseek-v4.1-flash-1214",
+    baseUrl: "https://tokendance.space/gateway/v1",
+    responseId: "242ea72f-3d64-4d6b-a713-5ff0bf821785",
+    responseModel: "deepseek-flash",
+    reasoningId: "4a8a9347-d56f-4114-bfa7-c64118e1c034",
+    encryptedContent: "242ea72f-3d64-4d6b-a713-5ff0bf821785-0",
+    thoughtDeltas: ["Add hours: 09:47 +3h =12:47.", " Add 38 min = 13:25."],
+    message: {
+      id: "0a4b5dea-139f-4be4-9996-bf8fd5f32a8e",
+      deltas: ["Arrival time is ", "**13:25**."],
+    },
+    callItemId: "2b7fcf3a-8860-4f2f-b877-234666ee8730",
+    callId: "call_00_VwJsVpDWCsSozO1OQVHl8305",
+    argumentDeltas: ['{"location": ', '"Hangzhou"}'],
+    repeatsCallName: false,
+    usage: {
+      input_tokens: 356,
+      cached_tokens: 0,
+      output_tokens: 249,
+      reasoning_tokens: 167,
+    },
+  },
+  {
+    endpoint: "OpenRouter",
+    model: "deepseek/deepseek-v4.1-flash-1214",
+    baseUrl: "https://openrouter.ai/api/v1",
+    responseId: "gen-1797256259-3Dbw6JKqb6QrEmdr20qU",
+    responseModel: "deepseek/deepseek-v4.1-flash-1214",
+    reasoningId: "rs_tmp_l0c786lg0qo",
+    thoughtDeltas: [
+      "Need compute arrival 09:47 + 3h38 = 13:25.",
+      " Then call get_weather Hangzhou.",
+    ],
+    callItemId: "fc_tmp_b3e6l5bb1",
+    callId: "chatcmpl-tool-9472e0f1e8cc78b4",
+    argumentDeltas: ['{"location": "', 'Hangzhou"}'],
+    repeatsCallName: true,
+    usage: {
+      input_tokens: 356,
+      cached_tokens: 192,
+      output_tokens: 86,
+      reasoning_tokens: 38,
+    },
+  },
+];
+
+function deepseekReasoningTextEvents(
+  capture: DeepseekReasoningTextCapture,
+): unknown[] {
+  const thought = capture.thoughtDeltas.join("");
+  const encrypted =
+    capture.encryptedContent === undefined
+      ? {}
+      : { encrypted_content: capture.encryptedContent };
+  const reasoningItem = {
+    type: "reasoning",
+    id: capture.reasoningId,
+    status: "in_progress",
+    content: [] as unknown[],
+    summary: [],
+    ...encrypted,
+  };
+  const reasoningPart = { type: "reasoning_text", text: thought };
+  const response = {
+    id: capture.responseId,
+    object: "response",
+    model: capture.responseModel,
+    status: "in_progress",
+  };
+  const events: unknown[] = [
+    { type: "response.created", response },
+    { type: "response.in_progress", response },
+    {
+      type: "response.output_item.added",
+      item: reasoningItem,
+      output_index: 0,
+    },
+    {
+      type: "response.content_part.added",
+      content_index: 0,
+      item_id: capture.reasoningId,
+      output_index: 0,
+      part: { type: "reasoning_text", text: "" },
+    },
+    ...capture.thoughtDeltas.map((delta) => ({
+      type: "response.reasoning_text.delta",
+      content_index: 0,
+      delta,
+      item_id: capture.reasoningId,
+      output_index: 0,
+    })),
+    {
+      type: "response.reasoning_text.done",
+      content_index: 0,
+      item_id: capture.reasoningId,
+      output_index: 0,
+      text: thought,
+    },
+    {
+      type: "response.content_part.done",
+      content_index: 0,
+      item_id: capture.reasoningId,
+      output_index: 0,
+      part: reasoningPart,
+    },
+    {
+      type: "response.output_item.done",
+      item: { ...reasoningItem, status: "completed", content: [reasoningPart] },
+      output_index: 0,
+    },
+  ];
+
+  let callIndex = 1;
+  if (capture.message) {
+    const { id, deltas } = capture.message;
+    const text = deltas.join("");
+    const messageItem = {
+      type: "message",
+      id,
+      status: "in_progress",
+      content: [] as unknown[],
+      phase: "final_answer",
+      role: "assistant",
+    };
+    const textPart = { type: "output_text", annotations: [], logprobs: [] };
+    events.push(
+      {
+        type: "response.output_item.added",
+        item: messageItem,
+        output_index: 1,
+      },
+      {
+        type: "response.content_part.added",
+        content_index: 0,
+        item_id: id,
+        output_index: 1,
+        part: { ...textPart, text: "" },
+      },
+      ...deltas.map((delta) => ({
+        type: "response.output_text.delta",
+        content_index: 0,
+        delta,
+        item_id: id,
+        logprobs: [],
+        output_index: 1,
+      })),
+      {
+        type: "response.output_text.done",
+        content_index: 0,
+        item_id: id,
+        logprobs: [],
+        output_index: 1,
+        text,
+      },
+      {
+        type: "response.content_part.done",
+        content_index: 0,
+        item_id: id,
+        output_index: 1,
+        part: { ...textPart, text },
+      },
+      {
+        type: "response.output_item.done",
+        item: {
+          ...messageItem,
+          status: "completed",
+          content: [{ ...textPart, text }],
+          phase: "commentary",
+        },
+        output_index: 1,
+      },
+    );
+    callIndex = 2;
+  }
+
+  const callArguments = capture.argumentDeltas.join("");
+  const callItem = {
+    type: "function_call",
+    id: capture.callItemId,
+    status: "in_progress",
+    arguments: "",
+    call_id: capture.callId,
+    name: "get_weather",
+  };
+  events.push(
+    {
+      type: "response.output_item.added",
+      item: callItem,
+      output_index: callIndex,
+    },
+    ...capture.argumentDeltas.map((delta) => ({
+      type: "response.function_call_arguments.delta",
+      delta,
+      item_id: capture.callItemId,
+      output_index: callIndex,
+    })),
+    {
+      type: "response.function_call_arguments.done",
+      arguments: callArguments,
+      item_id: capture.callItemId,
+      output_index: callIndex,
+      ...(capture.repeatsCallName ? { name: "get_weather" } : {}),
+    },
+    {
+      type: "response.output_item.done",
+      item: { ...callItem, status: "completed", arguments: callArguments },
+      output_index: callIndex,
+    },
+    {
+      type: "response.completed",
+      response: {
+        ...response,
+        status: "completed",
+        usage: {
+          input_tokens: capture.usage.input_tokens,
+          input_tokens_details: { cached_tokens: capture.usage.cached_tokens },
+          output_tokens: capture.usage.output_tokens,
+          output_tokens_details: {
+            reasoning_tokens: capture.usage.reasoning_tokens,
+          },
+          total_tokens:
+            capture.usage.input_tokens + capture.usage.output_tokens,
+        },
+      },
+    },
+  );
+  return events;
+}
+
+describe.each(DEEPSEEK_REASONING_TEXT_CAPTURES)(
+  "DeepSeek-V4.1-Flash-1214 reasoning_text on $endpoint",
+  (capture) => {
+    test("the registry row reads it with deepseek-official and replays it as reasoning_text", async () => {
+      await withDebug(async () => {
+        const row = listSupportedModels().find(
+          (entry) =>
+            entry.model === capture.model && entry.base_url === capture.baseUrl,
+        )!;
+        const client = new AutoLLMClient({
+          model: row.model,
+          apiKey: "test-key",
+          clientType: row.client,
+          baseUrl: row.base_url,
+        });
+        expect(
+          (client as unknown as { _client: object })._client.constructor.name,
+        ).toBe("DeepSeekOfficialClient");
+        installFakeResponsesStream(
+          client,
+          deepseekReasoningTextEvents(capture),
+        );
+
+        const { historyMessage, modelInput } = await runTurnAndReplay(client);
+
+        const thought = capture.thoughtDeltas.join("");
+        const text = capture.message?.deltas.join("");
+        const callArguments = capture.argumentDeltas.join("");
+        expect(historyMessage.content_items).toEqual([
+          { type: "thinking.done", thinking: thought },
+          ...(text === undefined ? [] : [{ type: "text.done", text }]),
+          {
+            type: "tool_call.done",
+            name: "get_weather",
+            arguments: callArguments,
+            tool_call_id: capture.callId,
+          },
+        ]);
+        const { input_tokens, cached_tokens, output_tokens, reasoning_tokens } =
+          capture.usage;
+        expect(historyMessage.usage_metadata).toEqual({
+          cached_tokens: textCounts(cached_tokens),
+          prompt_tokens: textCounts(input_tokens - cached_tokens),
+          thoughts_tokens: textCounts(reasoning_tokens),
+          response_tokens: textCounts(output_tokens - reasoning_tokens),
+        });
+        expect(modelInput.slice(1)).toEqual([
+          {
+            type: "reasoning",
+            summary: [],
+            content: [{ type: "reasoning_text", text: thought }],
+          },
+          ...(text === undefined
+            ? []
+            : [
+                {
+                  type: "message",
+                  role: "assistant",
+                  content: [{ type: "output_text", text }],
+                },
+              ]),
+          {
+            type: "function_call",
+            call_id: capture.callId,
+            name: "get_weather",
+            arguments: callArguments,
+          },
+        ]);
+      });
+    });
+  },
+);
+
 function messageItemAddedEvent(itemId: string, phase: string): unknown {
   return {
     type: "response.output_item.added",
