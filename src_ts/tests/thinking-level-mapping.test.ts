@@ -262,8 +262,9 @@ describe("google_genai thinking level clamping", () => {
 
 // GLM-5.3 cannot disable thinking and accepts only low/high/max reasoning_effort
 // (llmsdk_docs/glm5_3/docs/thinking.md), and a generation no row matches is sent the same;
-// GLM-5.2 and every generation before it turn thinking off for NONE and keep the full
-// pass-through vocabulary.
+// GLM-5.2 and every generation before it turn thinking off for NONE; GLM-5.2 is sent the effort it
+// settles on (low and medium on high, xhigh on max), and the generations before it, which ignore
+// the effort, are sent none (MMSP-RFC-0014 §3.2).
 const GLM_THINKING_LEVEL_CASES: Array<
   [string, ThinkingLevel, string, string | undefined]
 > = [
@@ -278,26 +279,26 @@ const GLM_THINKING_LEVEL_CASES: Array<
   ["glm-6", ThinkingLevel.MEDIUM, "enabled", "high"],
   ["glm-6", ThinkingLevel.XHIGH, "enabled", "max"],
   ["glm-5.2", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-5.2", ThinkingLevel.MEDIUM, "enabled", "medium"],
-  ["glm-5.2", ThinkingLevel.XHIGH, "enabled", "xhigh"],
+  ["glm-5.2", ThinkingLevel.MEDIUM, "enabled", "high"],
+  ["glm-5.2", ThinkingLevel.XHIGH, "enabled", "max"],
   ["glm-5.2", ThinkingLevel.MAX, "enabled", "max"],
   ["glm-5.1", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-5.1", ThinkingLevel.HIGH, "enabled", "high"],
+  ["glm-5.1", ThinkingLevel.HIGH, "enabled", undefined],
   ["glm-5", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-5", ThinkingLevel.HIGH, "enabled", "high"],
+  ["glm-5", ThinkingLevel.HIGH, "enabled", undefined],
   ["glm-5-turbo", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-5v-turbo", ThinkingLevel.XHIGH, "enabled", "xhigh"],
+  ["glm-5v-turbo", ThinkingLevel.XHIGH, "enabled", undefined],
   // a gateway's variant suffix keeps the generation
   ["z-ai/glm-5:exacto", ThinkingLevel.NONE, "disabled", undefined],
   ["glm-4.7", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-4.5v", ThinkingLevel.MEDIUM, "enabled", "medium"],
+  ["glm-4.5v", ThinkingLevel.MEDIUM, "enabled", undefined],
   // GLM-4 ids without a dot are GLM-4 too
   ["glm-4-32b-0414-128k", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-4-32b-0414-128k", ThinkingLevel.MEDIUM, "enabled", "medium"],
+  ["glm-4-32b-0414-128k", ThinkingLevel.MEDIUM, "enabled", undefined],
   // Provider-hosted ids keep their own casing (SiliconFlow), so generation
   // detection must be case-insensitive.
-  ["zai-org/GLM-5.2", ThinkingLevel.XHIGH, "enabled", "xhigh"],
-  ["Pro/zai-org/GLM-5.1", ThinkingLevel.HIGH, "enabled", "high"],
+  ["zai-org/GLM-5.2", ThinkingLevel.XHIGH, "enabled", "max"],
+  ["Pro/zai-org/GLM-5.1", ThinkingLevel.HIGH, "enabled", undefined],
   ["Pro/zai-org/GLM-5", ThinkingLevel.NONE, "disabled", undefined],
   ["zai-org/GLM-5.3", ThinkingLevel.NONE, "enabled", "low"],
 ];

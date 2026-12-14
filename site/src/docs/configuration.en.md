@@ -129,7 +129,7 @@ Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 cannot be forced to call a 
 
 ### `thinking_level`
 
-Each client sends the level as its protocol's effort: `output_config.effort` with adaptive thinking on the Anthropic clients, `reasoning.effort` on the Responses clients, `reasoning_effort` on Kimi K3 and K3.1 Pro and on GLM (with thinking enabled), `thinking_level` on Gemini. Kimi K2 gets a thinking type instead; `disabled` and `between_tools` are thinking types too. `openai-chat` sends no level, so the endpoint runs its default, except on Mistral's endpoint, where it sends `reasoning_effort` to a model Mistral's model list says reasons. The first row that matches applies.
+Each client sends the level as its protocol's effort: `output_config.effort` with adaptive thinking on the Anthropic clients, `reasoning.effort` on the Responses clients, `reasoning_effort` on Kimi K3 and K3.1 Pro and on GLM-5.2 and later (with thinking enabled), `thinking_level` on Gemini. Kimi K2 and GLM before 5.2 get a thinking type instead; `disabled` and `between_tools` are thinking types too. `openai-chat` sends no level, so the endpoint runs its default, except on Mistral's endpoint, where it sends `reasoning_effort` to a model Mistral's model list says reasons. The first row that matches applies.
 
 | Client and model | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -147,7 +147,8 @@ Each client sends the level as its protocol's effort: `output_config.effort` wit
 | `minimax-official`: MiniMax-M4, MiniMax-M3.1-Flash and other MiniMax models | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `moonshot-official`: Kimi K2 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `moonshot-official`: Kimi K3, Kimi K3.1 Pro, and other Kimi models | `none` | `low` | `high` | `high` | `max` | `max` |
-| `zai-official`: GLM-4 models, GLM-5 (GLM-5-Turbo and GLM-5V-Turbo too), GLM-5.1, GLM-5.2 | `disabled` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `zai-official`: GLM-5.2 | `disabled` | `high` | `high` | `high` | `max` | `max` |
+| `zai-official`: GLM-4 models, GLM-5 (GLM-5-Turbo and GLM-5V-Turbo too), GLM-5.1 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `zai-official`: GLM-5.4, GLM-5.3, GLM-5.3-Flash, and other GLM models | `low` | `low` | `high` | `high` | `max` | `max` |
 | `google-official`, `google-genai`: Gemini Omni | `low` | `low` | `high` | `high` | `high` | `high` |
 | `google-official`: Gemini 4 Hydrogen, Gemini 4 Neon | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
@@ -168,6 +169,8 @@ Each client sends the level as its protocol's effort: `output_config.effort` wit
 | Qwen3.6-35B-A3B, Qwen3.5-0.8B, Qwen3.5-9B and any other model | `enable_thinking`: `false` for `none`, `true` otherwise |
 
 `openai-embedding`, the web tool clients, the media clients and Gemini speech and embedding models ignore `thinking_level`.
+
+A model therefore tells apart only some of the six levels. `thinkingLevelsFor(model, clientType)` / `thinking_levels_for(model, client_type)` lists the ones that send something different, from lowest to highest, read off the tables above for any model id: `["none", "low", "high", "max"]` for `deepseek-v4-flash`, nothing where the client sends no level or the same one for all six. A level that collapses with others is listed under the name of the value it sends, else as the lowest of them, so `"xhigh"` runs as `"high"` on DeepSeek. `defaultThinkingLevelFor` / `default_thinking_level_for` gives the listed level a request without `thinking_level` runs at, where the vendor documents it; `appliedThinkingLevelFor(model, clientType, level)` / `applied_thinking_level_for` the listed level a level runs as. Each client class answers the same for its own models (`thinkingLevels(model)`, `defaultThinkingLevel(model)` and `appliedThinkingLevel(model, level)`; snake_case in Python), and every catalog entry carries `thinking_levels` and `default_thinking_level` ([Models](/docs/models/)). Without a client type the model id's family picks the client; `CLIENT_TYPE` is not read. A level outside the list is sent as the level it runs as, without an error; with `MMSP_DEBUG` set, the request logs one line, such as `MMSP thinking level xhigh runs as high on deepseek-v4-flash (DeepSeekOfficialClient)`.
 
 ### `thinking_summary`
 

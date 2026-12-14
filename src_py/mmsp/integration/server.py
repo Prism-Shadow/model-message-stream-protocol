@@ -20,10 +20,11 @@ The server serves the rows of its models table. Each row is an upstream model, b
 `AutoLLMClient(model=model_id, api_key=api_key, base_url=base_url, client_type=client_type)` and
 named by its `server_model_id`; a row without a client type or a base URL gets the official client
 its model id names and that client's default endpoint. `POST /v1/stream` streams one stateless
-response of the model a request names, `GET /v1/models` lists the models in OpenAI's list shape, and
-`GET /v1/metrics` reports what the server has served since it started, and with `?window=N` or
-`?from=F&to=T` any range of the last 60 days in columns of 10 s to 12 h, which the playground's server
-page draws; `metrics_path` keeps that history in a file across restarts.
+response of the model a request names, `GET /v1/models` lists the models in OpenAI's list shape with
+their upstreams' `thinking_levels` and `default_thinking_level` (MMSP-RFC-0014), and `GET /v1/metrics`
+reports what the server has served since it started, and with `?window=N` or `?from=F&to=T` any range of
+the last 60 days in columns of 10 s to 12 h, which the playground's server page draws; `metrics_path` keeps
+that history in a file across restarts.
 Requests to `/v1/` carry one of the `api_keys` as a bearer token, or none when the list is empty.
 The table comes from a JSON file (`load_server_config`) or from code,
 and a client's base URL is `http://host:port/v1`. The wire protocol is the one `mmsp.wire` describes,
@@ -53,6 +54,7 @@ from werkzeug.exceptions import MethodNotAllowed, NotFound, RequestEntityTooLarg
 from .. import AutoLLMClient
 from ..abort_signal import AbortSignal
 from ..base_client import LLMClient
+from ..client_thinking import default_thinking_level_for, thinking_levels_for
 from ..wire import (
     DEFAULT_HOST,
     DEFAULT_PORT,
@@ -1095,6 +1097,8 @@ def create_server_app(
         if not isinstance(key, str) or not key:
             raise ValueError(f"api_keys[{i}] must be a non-empty string.")
 
+    # the thinking levels of each row's upstream, routed as its AutoLLMClient is (MMSP-RFC-0014 §3.7)
+    thinking: dict[str, dict[str, Any]] = {}
     # after the whole table is checked, so every structural fault is reported before a client's own refusal
     upstreams: dict[str, LLMClient] = {}
     for i, row in enumerate(models):
@@ -1106,6 +1110,17 @@ def create_server_app(
                 api_key=row["api_key"],
                 base_url=row.get("base_url") or None,
                 client_type=row.get("client_type") or None,
+            )
+            client_type = row.get("client_type") or os.environ.get("CLIENT_TYPE") or None
+            levels = thinking_levels_for(row["model_id"], client_type)
+            default_level = default_thinking_level_for(row["model_id"], client_type)
+            thinking[row["server_model_id"]] = (
+                {
+                    "thinking_levels": [level.value for level in levels],
+                    **({"default_thinking_level": default_level.value} if default_level is not None else {}),
+                }
+                if levels
+                else {}
             )
         except Exception as exc:
             raise ValueError(f"models[{i}] '{row['server_model_id']}': {str(exc) or type(exc).__name__}") from exc
@@ -1249,7 +1264,7 @@ def create_server_app(
             {
                 "object": "list",
                 "data": [
-                    {"id": model_id, "object": "model", "created": created, "owned_by": "mmsp"}
+                    {"id": model_id, "object": "model", "created": created, "owned_by": "mmsp", **thinking[model_id]}
                     for model_id in upstreams
                 ],
             }

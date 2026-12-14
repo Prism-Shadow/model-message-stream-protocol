@@ -129,7 +129,7 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 
 ### `thinking_level`
 
-每个客户端都把级别作为其协议的思考档位发送：Anthropic 的两个客户端上是自适应思考加 `output_config.effort`，Responses 客户端上是 `reasoning.effort`，Kimi K3、K3.1 Pro 和 GLM（同时开启思考）上是 `reasoning_effort`，Gemini 上是 `thinking_level`。Kimi K2 改为发送思考类型；`disabled` 和 `between_tools` 也是思考类型。`openai-chat` 不发送级别，由端点使用其默认值；Mistral 的端点除外，在那里它对 Mistral 模型列表标明会推理的模型发送 `reasoning_effort`。取第一个匹配的行。
+每个客户端都把级别作为其协议的思考档位发送：Anthropic 的两个客户端上是自适应思考加 `output_config.effort`，Responses 客户端上是 `reasoning.effort`，Kimi K3、K3.1 Pro 和 GLM-5.2 及之后的 GLM（同时开启思考）上是 `reasoning_effort`，Gemini 上是 `thinking_level`。Kimi K2 和 GLM-5.2 之前的 GLM 改为发送思考类型；`disabled` 和 `between_tools` 也是思考类型。`openai-chat` 不发送级别，由端点使用其默认值；Mistral 的端点除外，在那里它对 Mistral 模型列表标明会推理的模型发送 `reasoning_effort`。取第一个匹配的行。
 
 | 客户端与模型 | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -147,7 +147,8 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 | `minimax-official`：MiniMax-M4、MiniMax-M3.1-Flash 及其他 MiniMax 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `moonshot-official`：Kimi K2 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `moonshot-official`：Kimi K3、Kimi K3.1 Pro 及其他 Kimi 模型 | `none` | `low` | `high` | `high` | `max` | `max` |
-| `zai-official`：GLM-4 系列、GLM-5（含 GLM-5-Turbo 与 GLM-5V-Turbo）、GLM-5.1、GLM-5.2 | `disabled` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `zai-official`：GLM-5.2 | `disabled` | `high` | `high` | `high` | `max` | `max` |
+| `zai-official`：GLM-4 系列、GLM-5（含 GLM-5-Turbo 与 GLM-5V-Turbo）、GLM-5.1 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `zai-official`：GLM-5.4、GLM-5.3、GLM-5.3-Flash 及其他 GLM 模型 | `low` | `low` | `high` | `high` | `max` | `max` |
 | `google-official`、`google-genai`：Gemini Omni | `low` | `low` | `high` | `high` | `high` | `high` |
 | `google-official`：Gemini 4 Hydrogen、Gemini 4 Neon | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
@@ -168,6 +169,8 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 | Qwen3.6-35B-A3B、Qwen3.5-0.8B、Qwen3.5-9B 及其他任何模型 | `enable_thinking`：`none` 为 `false`，其余为 `true` |
 
 `openai-embedding`、网页工具客户端、媒体客户端和 Gemini 语音、向量模型忽略 `thinking_level`。
+
+因此一个模型只区分六个级别中的一部分。`thinkingLevelsFor(model, clientType)` / `thinking_levels_for(model, client_type)` 按上面的表格，对任意模型 id 列出发送内容各不相同的级别，从低到高：`deepseek-v4-flash` 上是 `["none", "low", "high", "max"]`；客户端不发送级别或六个级别发送相同内容时为空。与其他级别合并的级别，以其发送的值同名的级别列出，否则以其中最低的级别列出，所以 DeepSeek 上 `"xhigh"` 按 `"high"` 运行。`defaultThinkingLevelFor` / `default_thinking_level_for` 给出不带 `thinking_level` 的请求所运行的列出级别（厂商有文档时）；`appliedThinkingLevelFor(model, clientType, level)` / `applied_thinking_level_for` 给出某个级别实际运行的列出级别。每个客户端类对自己的模型给出相同的结果（`thinkingLevels(model)`、`defaultThinkingLevel(model)` 和 `appliedThinkingLevel(model, level)`，Python 中为 snake_case），目录中的每一项都带有 `thinking_levels` 和 `default_thinking_level`（[模型](/docs/models/)）。未给出客户端类型时由模型 id 的系列选择客户端，不读取 `CLIENT_TYPE`。列表之外的级别按其实际运行的级别发送，不会报错；设置 `MMSP_DEBUG` 时，请求会记录一行日志，例如 `MMSP thinking level xhigh runs as high on deepseek-v4-flash (DeepSeekOfficialClient)`。
 
 ### `thinking_summary`
 

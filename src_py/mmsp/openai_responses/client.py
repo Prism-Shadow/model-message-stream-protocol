@@ -33,11 +33,14 @@ from ..types import (
     UsageMetadata,
 )
 from ..utils import is_debug_enabled, openai_client_options, prompt_cache_key, resolve_credentials
+from . import thinking as responses_thinking
 from .plugins import PLUGINS
 
 
 class OpenaiResponsesClient(LLMClient):
     """OpenAI Responses-compatible client implementation."""
+
+    _thinking = responses_thinking
 
     def __init__(
         self,
@@ -59,15 +62,7 @@ class OpenaiResponsesClient(LLMClient):
 
     def _convert_thinking_level_to_effort(self, thinking_level: ThinkingLevel) -> str:
         """Convert ThinkingLevel enum to the Responses API reasoning effort."""
-        mapping = {
-            ThinkingLevel.NONE: "none",
-            ThinkingLevel.LOW: "low",
-            ThinkingLevel.MEDIUM: "medium",
-            ThinkingLevel.HIGH: "high",
-            ThinkingLevel.XHIGH: "xhigh",
-            ThinkingLevel.MAX: "max",
-        }
-        return mapping.get(thinking_level)
+        return responses_thinking.convert_thinking_level_to_effort(thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str | dict[str, Any]:
         """Convert ToolChoice to the Responses API tool_choice format with allowed tools support."""

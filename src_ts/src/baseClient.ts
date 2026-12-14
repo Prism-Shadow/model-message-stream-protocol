@@ -25,14 +25,22 @@ import { normalizeLegacyMessages } from "./legacy";
 import type { ClientPlugin } from "./plugin";
 import { StreamItems } from "./streamItems";
 import {
+  ClientThinking,
+  appliedThinkingLevelOf,
+  defaultThinkingLevelOf,
+  thinkingLevelsOf,
+} from "./thinkingLevels";
+import {
   ContentItem,
   DeltaContentItem,
   FinishReason,
+  ThinkingLevel,
   UniConfig,
   UniEvent,
   UniMessage,
   UsageMetadata,
 } from "./types";
+import { isDebugEnabled } from "./utils";
 
 /**
  * Stamp each message that has no created_at with the time it is sent, on the caller's own object.
@@ -78,10 +86,42 @@ export abstract class LLMClient {
   // the plugins the client runs, built in its constructor from its plugins/ folder (MMSP-RFC-0009 §9)
   protected _plugins: readonly ClientPlugin[] = [];
 
+  // the client's level mapping, from its folder's thinking module; null where it sends no
+  // thinking parameter (MMSP-RFC-0014)
+  protected static _thinking: ClientThinking | null = null;
+
   constructor() {
     this._model = "";
     this._history = [];
     this._inFlight = null;
+  }
+
+  /**
+   * The thinking levels that send distinct thinking parameters to this model, from lowest to
+   * highest; empty where the client sends no thinking parameter or the same one for every level
+   * (MMSP-RFC-0014 §3.1).
+   */
+  static thinkingLevels(model: string): ThinkingLevel[] {
+    return thinkingLevelsOf(this._thinking, model);
+  }
+
+  /**
+   * The listed level a request at this level runs as; undefined where the model has no listed
+   * levels.
+   */
+  static appliedThinkingLevel(
+    model: string,
+    level: ThinkingLevel,
+  ): ThinkingLevel | undefined {
+    return appliedThinkingLevelOf(this._thinking, model, level);
+  }
+
+  /**
+   * The listed level a request without `thinking_level` runs at; undefined where it is not
+   * documented or the model has no listed levels (MMSP-RFC-0014 §3.3).
+   */
+  static defaultThinkingLevel(model: string): ThinkingLevel | undefined {
+    return defaultThinkingLevelOf(this._thinking, model);
   }
 
   /**
@@ -204,6 +244,19 @@ export abstract class LLMClient {
             messageIndex: index,
           });
         }
+      }
+    }
+
+    // an unlisted level runs as its listed one without an error; MMSP_DEBUG names the swap
+    // (MMSP-RFC-0014 §3.6)
+    if (config.thinking_level !== undefined && isDebugEnabled()) {
+      const applied = (
+        this.constructor as typeof LLMClient
+      ).appliedThinkingLevel(this._model, config.thinking_level);
+      if (applied !== undefined && applied !== config.thinking_level) {
+        console.warn(
+          `MMSP thinking level ${config.thinking_level} runs as ${applied} on ${this._model} (${clientName})`,
+        );
       }
     }
 

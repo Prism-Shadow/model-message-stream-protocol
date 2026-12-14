@@ -13,6 +13,7 @@
 # limitations under the License.
 
 from .auto_client import AutoLLMClient
+from .client_thinking import applied_thinking_level_for, default_thinking_level_for, thinking_levels_for
 from .errors import (
     ApiKeyRequiredError,
     ConcurrentCallError,
@@ -58,6 +59,9 @@ __all__ = [
     "UnsupportedOperationError",
     "UnsupportedParameterError",
     "UpstreamError",
+    "applied_thinking_level_for",
+    "default_thinking_level_for",
     "list_supported_models",
     "normalize_legacy_messages",
+    "thinking_levels_for",
 ]

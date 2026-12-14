@@ -48,7 +48,7 @@ Without a `client_type`, the family the model id begins with names the client:
 
 The match ignores case, so `MiniMax-M3` routes. A gateway's id such as `moonshotai/kimi-k3`, or Amazon Bedrock's `global.anthropic.claude-fable-5`, begins with no family and needs its `client_type`. The environment variable `CLIENT_TYPE` names one for every client the code does not.
 
-The list in code is always current, with the base URL, the client, the modalities, the context window and the price of every entry:
+The list in code is always current, with the base URL, the client, the modalities, the context window, the price and the [thinking levels](/docs/configuration/#thinking_level) of every entry:
 
 <div class="code-group">
 
@@ -65,6 +65,8 @@ models = list_supported_models(currency="CNY")  # "USD" by default
 ```
 
 </div>
+
+An entry's `thinking_levels` are the levels that send something different to its model, from lowest to highest, and `default_thinking_level` the one a request without `thinking_level` runs at; both are left out where they do not apply, as on a model that never reasons.
 
 ## Compatible clients
 

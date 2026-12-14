@@ -43,14 +43,7 @@ import {
   openaiClientOptions,
   resolveCredentials,
 } from "../utils";
-
-// The GLM generations before 5.3, which take {"type": "disabled"} and the whole reasoning_effort
-// vocabulary. GLM-5.3 forces thinking and takes only low/high/max, and a generation matched by no
-// row is sent what 5.3 takes, so a new one inherits the newest generation's contract. "glm-4"
-// covers GLM-4.x and the undotted GLM-4 ids (glm-4-32b-0414-128k); GLM-5 itself is a "glm-5" no
-// ".<minor>" follows, so its variants and a gateway's suffixes (glm-5-turbo, glm-5v-turbo,
-// z-ai/glm-5:exacto) count too.
-const LEGACY_THINKING_GLM = ["glm-4", "glm-5.1", "glm-5.2"];
+import * as zaiThinking from "./thinking";
 
 /**
  * Unified client for the GLM series, named for the newest generation it serves (5.4).
@@ -59,6 +52,7 @@ const LEGACY_THINKING_GLM = ["glm-4", "glm-5.1", "glm-5.2"];
  * parameter contract differs per generation, handled model-by-model.
  */
 export class ZAIOfficialClient extends LLMClient {
+  protected static _thinking = zaiThinking;
   protected _model: string;
   private _client: OpenAI;
 
@@ -98,68 +92,26 @@ export class ZAIOfficialClient extends LLMClient {
     });
   }
 
-  private _isLegacyThinkingModel(): boolean {
-    // Provider-hosted ids keep their own casing (e.g. SiliconFlow's zai-org/GLM-5.2),
-    // so generation detection is case-insensitive.
-    const model = this._model.toLowerCase();
-    return (
-      LEGACY_THINKING_GLM.some((legacy) => model.includes(legacy)) ||
-      (model.includes("glm-5") && !model.includes("glm-5."))
-    );
-  }
-
   /**
    * Convert ThinkingLevel enum to GLM's thinking configuration.
-   *
-   * GLM-5.3 uses forced thinking and errors on {"type": "disabled"}, so NONE
-   * stays enabled there and degrades through the lightest reasoning effort
-   * instead (llmsdk_docs/glm5_3/docs/thinking.md); the generations before it
-   * turn thinking off.
    */
   private _convertThinkingLevelToConfig(thinkingLevel: ThinkingLevel): {
     type: string;
     clear_thinking?: boolean;
   } {
-    if (thinkingLevel === ThinkingLevel.NONE && this._isLegacyThinkingModel()) {
-      return { type: "disabled" };
-    }
-    return { type: "enabled", clear_thinking: false };
+    return zaiThinking.convertThinkingLevelToConfig(this._model, thinkingLevel);
   }
 
   /**
    * Convert ThinkingLevel enum to the reasoning_effort the model accepts.
-   *
-   * GLM-5.3 accepts only low/high/max and errors on anything else, so the
-   * client clamps to the closest value; NONE rides on low because 5.3 cannot
-   * disable thinking. The generations before it take the vocabulary unchanged:
-   * 5.2 maps it server-side (low/medium to high, xhigh to max), and 5.1 and
-   * below accept the parameter and ignore it (verified live 2026-09-03 on Z.AI,
-   * OpenRouter and SiliconFlow), so the level is forwarded there rather than
-   * dropped. There NONE disables thinking outright, which leaves no effort to
-   * send.
    */
   private _convertThinkingLevelToReasoningEffort(
     thinkingLevel: ThinkingLevel,
   ): string | undefined {
-    if (this._isLegacyThinkingModel()) {
-      const mapping: { [key: string]: string } = {
-        [ThinkingLevel.LOW]: "low",
-        [ThinkingLevel.MEDIUM]: "medium",
-        [ThinkingLevel.HIGH]: "high",
-        [ThinkingLevel.XHIGH]: "xhigh",
-        [ThinkingLevel.MAX]: "max",
-      };
-      return mapping[thinkingLevel];
-    }
-    const mapping: { [key: string]: string } = {
-      [ThinkingLevel.NONE]: "low",
-      [ThinkingLevel.LOW]: "low",
-      [ThinkingLevel.MEDIUM]: "high",
-      [ThinkingLevel.HIGH]: "high",
-      [ThinkingLevel.XHIGH]: "max",
-      [ThinkingLevel.MAX]: "max",
-    };
-    return mapping[thinkingLevel];
+    return zaiThinking.convertThinkingLevelToReasoningEffort(
+      this._model,
+      thinkingLevel,
+    );
   }
 
   /**
@@ -258,7 +210,9 @@ export class ZAIOfficialClient extends LLMClient {
     // Provider-hosted ids keep their own casing (e.g. z-ai/glm-5.3-flash), so the version
     // match is case-insensitive.
     const model = this._model.toLowerCase();
-    const supportsImage = ["glm-5.4", "glm-5.3-flash"].some((version) => model.includes(version));
+    const supportsImage = ["glm-5.4", "glm-5.3-flash"].some((version) =>
+      model.includes(version),
+    );
     const openaiMessages: ChatCompletionMessageParam[] = [];
 
     for (const [messageIndex, msg] of messages.entries()) {

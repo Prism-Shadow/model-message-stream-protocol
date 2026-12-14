@@ -48,7 +48,7 @@ GLM-5.4（`glm-5.4`）沿用 GLM-5.3 的思考约定（始终思考，档位为 
 
 匹配不区分大小写，因此 `MiniMax-M3` 也能正确路由。网关的模型 id（如 `moonshotai/kimi-k3`）或 Amazon Bedrock 的 id（如 `global.anthropic.claude-fable-5`）不以已知系列开头，必须显式指定 `client_type`。环境变量 `CLIENT_TYPE` 可为代码中未指定的客户端设置默认值。
 
-代码中的支持模型列表始终保持最新，包含每个模型的 base URL、客户端类型、模态、上下文窗口和价格：
+代码中的支持模型列表始终保持最新，包含每个模型的 base URL、客户端类型、模态、上下文窗口、价格和[思考级别](/docs/configuration/#thinking_level)：
 
 <div class="code-group">
 
@@ -65,6 +65,8 @@ models = list_supported_models(currency="CNY")  # 默认 "USD"
 ```
 
 </div>
+
+每一项的 `thinking_levels` 是向其模型发送不同内容的级别，从低到高；`default_thinking_level` 是不带 `thinking_level` 的请求所运行的级别。二者不适用时省略，例如从不推理的模型。
 
 ## 兼容客户端
 

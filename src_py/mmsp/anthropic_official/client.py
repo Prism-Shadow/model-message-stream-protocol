@@ -37,23 +37,11 @@ from ..types import (
     UsageMetadata,
 )
 from ..utils import is_debug_enabled, resolve_credentials
+from . import thinking as anthropic_thinking
 
 
 REDACTED_THINKING = "_REDACTED_THINKING"
 
-# Generations told apart by explicit version, matched anywhere in the id so Bedrock's
-# anthropic.claude-opus-5-5 counts too. NONE takes "disabled" only on the generations listed for
-# it: Opus 5.5 and Fable 5.1 always think, "disabled" and "between_tools" returning 400, and
-# Fable 5 returns 400 for "disabled" too (verified live 2026-10-23), so the default is adaptive
-# thinking at the lowest effort, which every generation from 4.6 on takes; Haiku 5.5 takes
-# "disabled" but runs NONE that way too. Claude 4.5 has no adaptive thinking ("adaptive thinking is
-# not supported on this model", Opus 4.5 and Haiku 4.5 verified live 2026-11-19), so it is listed.
-# Sonnet 5.5 drops only up-front thinking, with "between_tools".
-_BETWEEN_TOOLS = ("sonnet-5-5",)
-_DISABLED_THINKING = ("4-5", "4-6", "4-7", "4-8")
-# Opus 5 and Sonnet 5, told from their 5.5 successors by the "-5-5" those carry
-_DISABLED_THINKING_5_0 = ("opus-5", "sonnet-5")
-_CLAUDE_5_5 = ("opus-5-5", "sonnet-5-5")
 # The 2026-09 generation returns 400 for tool_choice "any" and "tool". Haiku 5.5 takes them but
 # answers without thinking, so it is rejected with the rest of the 5.5 family.
 _NO_FORCED_TOOL_CHOICE = ("opus-5-5", "sonnet-5-5", "haiku-5-5", "fable-5-1")
@@ -74,6 +62,8 @@ class _AsyncAnthropic(AsyncAnthropic):
 
 class AnthropicOfficialClient(LLMClient):
     """Claude LLM client: Claude 4.6 through Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1."""
+
+    _thinking = anthropic_thinking
 
     def __init__(
         self,
@@ -150,29 +140,7 @@ class AnthropicOfficialClient(LLMClient):
 
     def _convert_thinking_level_to_thinking_config(self, thinking_level: ThinkingLevel) -> dict[str, Any]:
         """Convert ThinkingLevel enum to Claude's adaptive thinking config."""
-        if self._generation(_BETWEEN_TOOLS):
-            none: dict[str, Any] = {"thinking": {"type": "between_tools"}}
-        elif self._generation(_DISABLED_THINKING) or (
-            self._generation(_DISABLED_THINKING_5_0) and not self._generation(_CLAUDE_5_5)
-        ):
-            # without a thinking block Opus 5 still runs adaptive thinking (verified live 2026-10-23)
-            none = {"thinking": {"type": "disabled"}}
-        else:
-            none = {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}}
-        mapping = {
-            ThinkingLevel.NONE: none,
-            ThinkingLevel.LOW: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}},
-            ThinkingLevel.MEDIUM: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "medium"}},
-            ThinkingLevel.HIGH: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}},
-            # Claude 4.6 has no xhigh effort, so XHIGH degrades to the closest supported level
-            ThinkingLevel.XHIGH: {
-                "thinking": {"type": "adaptive"},
-                "output_config": {"effort": "high" if self._generation(("4-6",)) else "xhigh"},
-            },
-            # every model this client serves is 4.6 or later, and max spans that whole range
-            ThinkingLevel.MAX: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "max"}},
-        }
-        return mapping.get(thinking_level)
+        return anthropic_thinking.convert_thinking_level_to_thinking_config(self._model, thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> dict[str, str]:
         """Convert ToolChoice to Claude's tool_choice format."""

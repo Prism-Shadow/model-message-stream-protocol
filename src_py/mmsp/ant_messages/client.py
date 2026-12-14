@@ -35,6 +35,7 @@ from ..types import (
     UsageMetadata,
 )
 from ..utils import is_debug_enabled, resolve_credentials
+from . import thinking as ant_thinking
 from .plugins import PLUGINS
 
 
@@ -52,6 +53,8 @@ class _AsyncAnthropic(AsyncAnthropic):
 
 class AntMessagesClient(LLMClient):
     """Anthropic Messages-compatible client implementation."""
+
+    _thinking = ant_thinking
 
     def __init__(
         self,
@@ -85,16 +88,7 @@ class AntMessagesClient(LLMClient):
 
     def _convert_thinking_level_to_thinking_config(self, thinking_level: ThinkingLevel) -> dict[str, Any]:
         """Convert ThinkingLevel enum to the Messages API thinking config."""
-        # NONE is explicit rather than omitted because some servers (e.g. Z.AI) think by default
-        mapping = {
-            ThinkingLevel.NONE: {"thinking": {"type": "disabled"}},
-            ThinkingLevel.LOW: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}},
-            ThinkingLevel.MEDIUM: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "medium"}},
-            ThinkingLevel.HIGH: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}},
-            ThinkingLevel.XHIGH: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "xhigh"}},
-            ThinkingLevel.MAX: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "max"}},
-        }
-        return mapping.get(thinking_level)
+        return ant_thinking.convert_thinking_level_to_thinking_config(thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> dict[str, str]:
         """Convert ToolChoice to the Messages API tool_choice format."""

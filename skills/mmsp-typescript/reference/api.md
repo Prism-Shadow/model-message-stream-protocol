@@ -57,11 +57,30 @@ clearHistory(): void;
  * List supported models covering official endpoints plus OpenRouter and
  * SiliconFlow. Each entry carries (model, base_url, client) - mapping onto the
  * AutoLLMClient constructor (model, baseUrl, clientType) - plus input/output
- * modalities (Text/Image/Video/Audio/Embed/Web), context_window, and
+ * modalities (Text/Image/Video/Audio/Embed/Web), context_window,
  * per-million-token pricing in the requested currency (official list prices,
- * converted at 7 CNY/USD).
+ * converted at 7 CNY/USD), and thinking_levels with default_thinking_level where
+ * the model tells levels apart.
  */
 function listSupportedModels(currency?: "USD" | "CNY"): SupportedModel[];
+
+/**
+ * The thinking levels that send something different to this model through this
+ * client type, lowest to highest (["none", "low", "high", "max"] for
+ * deepseek-v4-flash); empty where all six send the same. Any model id works.
+ * Without a client type the model id's family picks the client.
+ */
+function thinkingLevelsFor(model: string, clientType?: string | null): ThinkingLevel[];
+
+/** The listed level a request without thinking_level runs at, where documented. */
+function defaultThinkingLevelFor(model: string, clientType?: string | null): ThinkingLevel | undefined;
+
+/** The listed level a level runs as (XHIGH runs as HIGH on deepseek-v4-flash). */
+function appliedThinkingLevelFor(
+  model: string,
+  clientType: string | null | undefined,
+  level: ThinkingLevel,
+): ThinkingLevel | undefined;
 
 /**
  * Convert messages saved before 0.5.0 to the `.done` item types; messages already
@@ -75,7 +94,9 @@ function normalizeLegacyMessages(messages: UniMessage[]): UniMessage[];
 All MMSP errors subclass `MMSPError`, an `Error`. Unsupported `UniConfig` values (e.g.
 `temperature` or `tool_choice` on models that reject them) throw
 `UnsupportedParameterError`, which carries `client` and `parameter` fields. Thinking
-levels never throw: every client maps each `ThinkingLevel` to the closest supported level.
+levels never throw: every client maps each `ThinkingLevel` to the closest supported level,
+and `thinkingLevelsFor` lists the levels a model tells apart; `MMSP_DEBUG` logs one line when a
+level runs as another.
 Errors thrown while streaming (`ToolCallArgumentParseError`, `EmptyResponseError`,
 `IncompleteStreamError`, `StreamProtocolError`) are listed in [Data models](data-models.md#errors).
 The others, with their fields:

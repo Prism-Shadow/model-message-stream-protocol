@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { defaultThinkingLevelFor, thinkingLevelsFor } from "./clientThinking";
+import type { ThinkingLevel } from "./types";
+
 // "Embed" is an embedding vector, and "Web" the pages a web tool answers with (`webtool.done`)
 export type Modality = "Text" | "Image" | "Video" | "Audio" | "Embed" | "Web";
 export type Currency = "USD" | "CNY";
@@ -47,6 +50,13 @@ export interface ModelPricing {
  * draws from the plan's allowance, and a self-hosted server zero. A price tiered by prompt length
  * stores its first tier, and a price by time of day its off-peak rate. A running promotion is not
  * recorded: applying one is the consumer's job.
+ *
+ * `thinking_levels` are the levels that send distinct thinking parameters to the model, from
+ * lowest to highest, and `default_thinking_level` the one a request without `thinking_level` runs
+ * at; both come from the row's client (`thinkingLevelsFor`, MMSP-RFC-0014) and are omitted where
+ * it sends no thinking parameter or the same one for every level. A row sets `thinking_levels`
+ * itself only for a model that never reasons, or a gateway that treats the levels otherwise, with
+ * a comment saying why, and only to a subset of what its client derives.
  */
 export interface SupportedModel {
   model: string;
@@ -56,6 +66,8 @@ export interface SupportedModel {
   output_modalities: Modality[];
   context_window?: number;
   pricing?: ModelPricing;
+  thinking_levels?: ThinkingLevel[];
+  default_thinking_level?: ThinkingLevel;
 }
 
 const GOOGLE = "https://generativelanguage.googleapis.com";
@@ -1064,6 +1076,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 256000,
     pricing: usd(2.5, 10.0),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // the quoted OpenInference endpoint (fp4), no discount; DeepSeek serves none for this id
@@ -1391,6 +1405,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 524288,
     pricing: usd(0.1875, 0.6525, 0.05),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     model: "meta-llama/llama-4-scout",
@@ -1400,6 +1416,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1310720,
     pricing: usd(0.1, 0.3),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // MiniMax's endpoint, the only one, with no discount (read 2026-12-09)
@@ -1492,6 +1510,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 256000,
     pricing: usd(0.3, 0.9, 0.03),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     model: "mistralai/ministral-14b-2512",
@@ -1501,6 +1521,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 262144,
     pricing: usd(0.2, 0.2, 0.02),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // the slug's `moonshotai/highspeed` endpoint (4/20/0.2) is a provider route, not a model id
@@ -1842,6 +1864,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 200000,
     pricing: usd(3.0, 15.0),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // web search is billed on top, at $5 per 1,000 requests
@@ -1862,6 +1886,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 127072,
     pricing: usd(1.0, 1.0),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // Alibaba's endpoint, the only one, with no discount (read 2026-11-16); the prompt bucket
@@ -1990,6 +2016,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 262144,
     pricing: usd(0.12, 0.8, 0.07),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // absent from the chat-only models API; window and price from its /endpoints list (DeepInfra)
@@ -4121,8 +4149,8 @@ function convertPricing(
 }
 
 /**
- * List supported models with base URL, client, modalities, context window, and
- * pricing.
+ * List supported models with base URL, client, modalities, context window,
+ * pricing, and thinking levels.
  *
  * Covers the official vendor endpoints plus OpenRouter, SiliconFlow, Google
  * Vertex AI, Amazon Bedrock, TokenDance, OpenCode Go, Fireworks AI, DashScope,
@@ -4132,17 +4160,34 @@ function convertPricing(
  * (cached_tokens, prompt_tokens, response_tokens; thoughts_tokens are billed at
  * the response_tokens price), stored in USD and converted to `currency` at
  * 7 CNY/USD on request; `SupportedModel` says which price each platform's rows
- * store.
+ * store. Each row's `thinking_levels` and `default_thinking_level` come from its
+ * client (MMSP-RFC-0014).
  */
 export function listSupportedModels(
   currency: Currency = "USD",
 ): SupportedModel[] {
-  return SUPPORTED_MODELS.map((entry) => ({
-    ...entry,
-    input_modalities: [...entry.input_modalities],
-    output_modalities: [...entry.output_modalities],
-    ...(entry.pricing
-      ? { pricing: convertPricing(entry.pricing, currency) }
-      : {}),
-  }));
+  return SUPPORTED_MODELS.map(
+    ({ thinking_levels: override, ...entry }): SupportedModel => {
+      const thinkingLevels =
+        override ?? thinkingLevelsFor(entry.model, entry.client);
+      const defaultLevel = defaultThinkingLevelFor(entry.model, entry.client);
+      return {
+        ...entry,
+        input_modalities: [...entry.input_modalities],
+        output_modalities: [...entry.output_modalities],
+        ...(entry.pricing
+          ? { pricing: convertPricing(entry.pricing, currency) }
+          : {}),
+        ...(thinkingLevels.length > 0
+          ? {
+              thinking_levels: [...thinkingLevels],
+              ...(defaultLevel !== undefined &&
+              thinkingLevels.includes(defaultLevel)
+                ? { default_thinking_level: defaultLevel }
+                : {}),
+            }
+          : {}),
+      };
+    },
+  );
 }

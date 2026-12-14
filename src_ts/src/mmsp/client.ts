@@ -16,6 +16,7 @@ import { LLMClient, stampCreatedAt } from "../baseClient";
 import { IncompleteStreamError, UpstreamError } from "../errors";
 import { UniConfig, UniEvent, UniMessage } from "../types";
 import { resolveCredentials } from "../utils";
+import * as mmspThinking from "./thinking";
 import {
   DEFAULT_BASE_URL,
   MODELS_ROUTE,
@@ -117,6 +118,7 @@ async function* sseData(
  * It speaks MMSP itself, over the server's HTTP protocol (see `wire`).
  */
 export class MmspClient extends LLMClient {
+  protected static _thinking = mmspThinking;
   protected _model: string;
   private _baseUrl: string;
   private _headers: Record<string, string>;

@@ -44,11 +44,13 @@ import {
   promptCacheKey,
   resolveCredentials,
 } from "../utils";
+import * as moonshotThinking from "./thinking";
 
 /**
  * Kimi K3-series LLM client (K3, K3.1 Pro) using the OpenAI-compatible API; also serves the K2 generation.
  */
 export class MoonshotOfficialClient extends LLMClient {
+  protected static _thinking = moonshotThinking;
   protected _model: string;
   private _client: OpenAI;
 
@@ -138,15 +140,7 @@ export class MoonshotOfficialClient extends LLMClient {
   private _convertThinkingLevelToThinkingConfig(thinkingLevel: ThinkingLevel): {
     [key: string]: string;
   } {
-    const mapping: { [key: string]: { [key: string]: string } } = {
-      [ThinkingLevel.NONE]: { type: "disabled" },
-      [ThinkingLevel.LOW]: { type: "enabled", keep: "all" },
-      [ThinkingLevel.MEDIUM]: { type: "enabled", keep: "all" },
-      [ThinkingLevel.HIGH]: { type: "enabled", keep: "all" },
-      [ThinkingLevel.XHIGH]: { type: "enabled", keep: "all" },
-      [ThinkingLevel.MAX]: { type: "enabled", keep: "all" },
-    };
-    return mapping[thinkingLevel];
+    return moonshotThinking.convertThinkingLevelToThinkingConfig(thinkingLevel);
   }
 
   /**
@@ -155,17 +149,9 @@ export class MoonshotOfficialClient extends LLMClient {
   private _convertThinkingLevelToReasoningEffort(
     thinkingLevel: ThinkingLevel,
   ): string {
-    const mapping: { [key: string]: string } = {
-      // "none" turns reasoning off on the K3 series (verified live 2026-10-23; the docs list
-      // only low/high/max)
-      [ThinkingLevel.NONE]: "none",
-      [ThinkingLevel.LOW]: "low",
-      [ThinkingLevel.MEDIUM]: "high",
-      [ThinkingLevel.HIGH]: "high",
-      [ThinkingLevel.XHIGH]: "max",
-      [ThinkingLevel.MAX]: "max",
-    };
-    return mapping[thinkingLevel];
+    return moonshotThinking.convertThinkingLevelToReasoningEffort(
+      thinkingLevel,
+    );
   }
 
   /**

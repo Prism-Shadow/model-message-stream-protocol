@@ -40,6 +40,7 @@ from ..types import (
     UsageMetadata,
 )
 from ..utils import is_debug_enabled, openai_client_options, resolve_credentials
+from . import thinking as deepseek_thinking
 
 
 # The DeepSeek ids that read no image: the current V4 Flash and V4 Pro, bare or with a dated
@@ -51,6 +52,8 @@ _TEXT_ONLY_MODELS = re.compile(r"deepseek-v4-(flash|pro)(-\d{4})?")
 
 class DeepSeekOfficialClient(LLMClient):
     """DeepSeek V4-specific LLM client implementation using the OpenAI-compatible Responses API."""
+
+    _thinking = deepseek_thinking
 
     def __init__(
         self,
@@ -74,23 +77,8 @@ class DeepSeekOfficialClient(LLMClient):
         self._history: list[UniMessage] = []
 
     def _convert_thinking_level_to_effort(self, thinking_level: ThinkingLevel) -> str:
-        """Convert ThinkingLevel enum to DeepSeek's reasoning effort.
-
-        DeepSeek accepts low/high/max and maps medium and xhigh onto high server-side
-        (llmsdk_docs/deepseek_v4/docs/thinking-mode.md), so this sends the value the
-        server would settle on anyway. Effort "none" is what turns thinking off on this
-        endpoint: the Chat Completions `thinking` toggle is ignored here (verified live
-        2026-08-21).
-        """
-        mapping = {
-            ThinkingLevel.NONE: "none",
-            ThinkingLevel.LOW: "low",
-            ThinkingLevel.MEDIUM: "high",
-            ThinkingLevel.HIGH: "high",
-            ThinkingLevel.XHIGH: "high",
-            ThinkingLevel.MAX: "max",
-        }
-        return mapping[thinking_level]
+        """Convert ThinkingLevel enum to DeepSeek's reasoning effort."""
+        return deepseek_thinking.convert_thinking_level_to_effort(thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str:
         """Convert ToolChoice to DeepSeek's Responses-compatible tool_choice format."""

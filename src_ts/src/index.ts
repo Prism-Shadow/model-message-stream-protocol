@@ -37,5 +37,10 @@ export {
   ModelPricing,
   SupportedModel,
 } from "./registry";
+export {
+  appliedThinkingLevelFor,
+  defaultThinkingLevelFor,
+  thinkingLevelsFor,
+} from "./clientThinking";
 export { normalizeLegacyMessages } from "./legacy";
 export * from "./types";

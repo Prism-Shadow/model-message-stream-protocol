@@ -1549,6 +1549,9 @@ describe("MMSP server requests", () => {
 });
 
 describe("MMSP server models", () => {
+  // what an openai-responses upstream sends differs at every level
+  const ALL_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"];
+
   test("lists every row in OpenAI format", async () => {
     useUpstream((model) => new ScriptedClient([], model));
     const app = serverApp({
@@ -1566,13 +1569,65 @@ describe("MMSP server models", () => {
     expect(response.body).toEqual({
       object: "list",
       data: [
-        { id: "claude", object: "model", created, owned_by: "mmsp" },
-        { id: "gpt-5.5", object: "model", created, owned_by: "mmsp" },
+        {
+          id: "claude",
+          object: "model",
+          created,
+          owned_by: "mmsp",
+          thinking_levels: ALL_LEVELS,
+        },
+        {
+          id: "gpt-5.5",
+          object: "model",
+          created,
+          owned_by: "mmsp",
+          thinking_levels: ALL_LEVELS,
+        },
       ],
     });
     await expect(mmspClient(await serve(app)).listModels()).resolves.toEqual([
       "claude",
       "gpt-5.5",
+    ]);
+  });
+
+  test("lists each row's thinking levels as its upstream client derives them", async () => {
+    useUpstream((model) => new ScriptedClient([], model));
+    const app = serverApp({
+      models: [
+        row("deepseek-v4-flash", "deepseek", {
+          client_type: "deepseek-official",
+        }),
+        row("gpt-6-astra", "astra"),
+        row("qwen3.6-plus", "qwen", { client_type: "openai-chat" }),
+      ],
+    });
+
+    const response = await request(app).get("/v1/models");
+
+    expect(response.status).toBe(200);
+    expect(
+      response.body.data.map(
+        ({ created: _created, ...model }: { created: number }) => model,
+      ),
+    ).toEqual([
+      {
+        id: "deepseek",
+        object: "model",
+        owned_by: "mmsp",
+        // DeepSeek settles medium and xhigh on high, and thinks at high when asked nothing
+        thinking_levels: ["none", "low", "high", "max"],
+        default_thinking_level: "high",
+      },
+      {
+        id: "astra",
+        object: "model",
+        owned_by: "mmsp",
+        // GPT-6 Astra has no off switch, so none runs at low
+        thinking_levels: ["low", "medium", "high", "xhigh", "max"],
+      },
+      // Chat Completions sends no thinking parameter
+      { id: "qwen", object: "model", owned_by: "mmsp" },
     ]);
   });
 });

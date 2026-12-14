@@ -14,6 +14,9 @@
 
 from typing import Literal, NotRequired, TypedDict
 
+from .client_thinking import default_thinking_level_for, thinking_levels_for
+from .types import ThinkingLevel
+
 
 # "Embed" is an embedding vector, and "Web" the pages a web tool answers with (`webtool.done`)
 Modality = Literal["Text", "Image", "Video", "Audio", "Embed", "Web"]
@@ -51,6 +54,13 @@ class SupportedModel(TypedDict):
     stores what a request draws from the plan's allowance, and a self-hosted server zero. A price
     tiered by prompt length stores its first tier, and a price by time of day its off-peak rate.
     A running promotion is not recorded: applying one is the consumer's job.
+
+    ``thinking_levels`` are the levels that send distinct thinking parameters to the model, from lowest
+    to highest, and ``default_thinking_level`` the one a request without ``thinking_level`` runs at;
+    both come from the row's client (``thinking_levels_for``, MMSP-RFC-0014) and are omitted where it
+    sends no thinking parameter or the same one for every level. A row sets ``thinking_levels`` itself
+    only for a model that never reasons, or a gateway that treats the levels otherwise, with a comment
+    saying why, and only to a subset of what its client derives.
     """
 
     model: str
@@ -60,6 +70,8 @@ class SupportedModel(TypedDict):
     output_modalities: list[Modality]
     context_window: NotRequired[int]
     pricing: NotRequired[ModelPricing]
+    thinking_levels: NotRequired[list[ThinkingLevel]]
+    default_thinking_level: NotRequired[ThinkingLevel]
 
 
 _GOOGLE = "https://generativelanguage.googleapis.com"
@@ -1065,6 +1077,8 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 256000,
         "pricing": _usd(2.5, 10.0),
+        # never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+        "thinking_levels": [],
     },
     {
         # the quoted OpenInference endpoint (fp4), no discount; DeepSeek serves none for this id
@@ -1392,6 +1406,8 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 524288,
         "pricing": _usd(0.1875, 0.6525, cached=0.05),
+        # never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+        "thinking_levels": [],
     },
     {
         "model": "meta-llama/llama-4-scout",
@@ -1401,6 +1417,8 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 1310720,
         "pricing": _usd(0.1, 0.3),
+        # never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+        "thinking_levels": [],
     },
     {
         # MiniMax's endpoint, the only one, with no discount (read 2026-12-09)
@@ -1493,6 +1511,8 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 256000,
         "pricing": _usd(0.3, 0.9, cached=0.03),
+        # never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+        "thinking_levels": [],
     },
     {
         "model": "mistralai/ministral-14b-2512",
@@ -1502,6 +1522,8 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 262144,
         "pricing": _usd(0.2, 0.2, cached=0.02),
+        # never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+        "thinking_levels": [],
     },
     {
         # the slug's `moonshotai/highspeed` endpoint (4/20/0.2) is a provider route, not a model id
@@ -1843,6 +1865,8 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 200000,
         "pricing": _usd(3.0, 15.0),
+        # never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+        "thinking_levels": [],
     },
     {
         # web search is billed on top, at $5 per 1,000 requests
@@ -1863,6 +1887,8 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 127072,
         "pricing": _usd(1.0, 1.0),
+        # never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+        "thinking_levels": [],
     },
     {
         # Alibaba's endpoint, the only one, with no discount (read 2026-11-16); the prompt bucket
@@ -1991,6 +2017,8 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 262144,
         "pricing": _usd(0.12, 0.8, cached=0.07),
+        # never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+        "thinking_levels": [],
     },
     {
         # absent from the chat-only models API; window and price from its /endpoints list (DeepInfra)
@@ -4119,7 +4147,7 @@ def _convert_pricing(pricing: ModelPricing, currency: Currency) -> ModelPricing:
 
 
 def list_supported_models(currency: Currency = "USD") -> list[SupportedModel]:
-    """List supported models with base URL, client, modalities, context window, and pricing.
+    """List supported models with base URL, client, modalities, context window, pricing, and thinking levels.
 
     Covers the official vendor endpoints plus OpenRouter, SiliconFlow, Google Vertex AI, Amazon
     Bedrock, TokenDance, OpenCode Go, Fireworks AI, DashScope, Qwen Token Plan, Atlas Cloud,
@@ -4127,7 +4155,8 @@ def list_supported_models(currency: Currency = "USD") -> list[SupportedModel]:
     routes the model to its protocol client. Prices are per million tokens for MMSP's usage
     buckets (cached_tokens, prompt_tokens, response_tokens; thoughts_tokens are billed at the
     response_tokens price), stored in USD and converted to ``currency`` at 7 CNY/USD on request;
-    ``SupportedModel`` says which price each platform's rows store.
+    ``SupportedModel`` says which price each platform's rows store. Each row's ``thinking_levels`` and
+    ``default_thinking_level`` come from its client (MMSP-RFC-0014).
     """
     entries: list[SupportedModel] = []
     for entry in _SUPPORTED_MODELS:
@@ -4136,5 +4165,14 @@ def list_supported_models(currency: Currency = "USD") -> list[SupportedModel]:
         copied["output_modalities"] = list(entry["output_modalities"])
         if "pricing" in entry:
             copied["pricing"] = _convert_pricing(entry["pricing"], currency)
+        thinking_levels = entry.get("thinking_levels")
+        if thinking_levels is None:
+            thinking_levels = thinking_levels_for(entry["model"], entry["client"])
+        copied.pop("thinking_levels", None)
+        if thinking_levels:
+            copied["thinking_levels"] = list(thinking_levels)
+            default_level = default_thinking_level_for(entry["model"], entry["client"])
+            if default_level is not None and default_level in thinking_levels:
+                copied["default_thinking_level"] = default_level
         entries.append(copied)
     return entries

@@ -57,6 +57,7 @@ import {
   UsageMetadata,
 } from "../types";
 import { isDebugEnabled, resolveCredentials, speakerTurns } from "../utils";
+import * as genaiThinking from "./thinking";
 
 /**
  * Split a message's parts into consecutive runs of functionResponse and
@@ -92,6 +93,7 @@ function splitFunctionResponseRuns(parts: Part[]): Part[][] {
  * generations), so this client rejects them instead of sending a no-op.
  */
 export class GoogleGenaiClient extends LLMClient {
+  protected static _thinking = genaiThinking;
   protected _model: string;
   private _client: GoogleGenAI;
 
@@ -197,120 +199,17 @@ export class GoogleGenaiClient extends LLMClient {
     }
   }
 
-  // Gemini thinking levels from weakest to strongest, used to pick the
-  // closest supported level when a model rejects the requested one.
-  private static readonly GEMINI_LEVEL_ORDER: GeminiThinkingLevel[] = [
-    GeminiThinkingLevel.MINIMAL,
-    GeminiThinkingLevel.LOW,
-    GeminiThinkingLevel.MEDIUM,
-    GeminiThinkingLevel.HIGH,
-  ];
-
-  // The models that still take "minimal". Gemini 2.5, every Pro model, 3.7 onward and Gemini 4
-  // refuse it with a 400, so a model matched by no row gets the LOW/MEDIUM/HIGH that all of them
-  // take, and a new generation inherits the newest one's levels rather than the oldest's.
-  private static readonly MINIMAL_THINKING_MODELS: readonly string[] = [
-    "gemini-3-flash",
-    "gemini-3.1-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3.6-flash",
-    "gemini-robotics",
-  ];
-
-  /**
-   * Thinking levels the target model accepts (llmsdk_docs/gemini4/docs/thinking.md).
-   *
-   * An empty array means the model rejects the thinking_level parameter
-   * entirely, so it must be omitted from the request. The levels stop at HIGH
-   * even on Hydrogen and Neon: @google/genai 2.x, which this package accepts,
-   * has no XHIGH, and both packages send the same levels.
-   */
-  private _supportedThinkingLevels(): GeminiThinkingLevel[] {
-    // family routing ignores case, so the generation markers do too
-    const model = this._model.toLowerCase();
-    if (model.includes("gemini-omni")) {
-      // "minimal" and "medium" are refused: "Allowed values are: high, low." (verified live 2026-11-06)
-      return [GeminiThinkingLevel.LOW, GeminiThinkingLevel.HIGH];
-    }
-    if (model.includes("gemini-nano-banana")) {
-      // "low" and "xhigh" are refused: "Allowed values are: high, medium, minimal." (verified live 2026-11-19)
-      return [
-        GeminiThinkingLevel.MINIMAL,
-        GeminiThinkingLevel.MEDIUM,
-        GeminiThinkingLevel.HIGH,
-      ];
-    }
-    if (model.includes("-image")) {
-      return [GeminiThinkingLevel.MINIMAL, GeminiThinkingLevel.HIGH];
-    }
-    if (model.includes("gemini-2.5")) {
-      // generateContent refuses any level on 2.5, which takes a thinking budget instead: "Thinking level is
-      // not supported for this model." (verified live 2026-11-19)
-      return [];
-    }
-    if (model.includes("gemini-3-pro")) {
-      // The only pro generation without "medium".
-      return [GeminiThinkingLevel.LOW, GeminiThinkingLevel.HIGH];
-    }
-    if (
-      GoogleGenaiClient.MINIMAL_THINKING_MODELS.some((version) =>
-        model.includes(version),
-      )
-    ) {
-      return GoogleGenaiClient.GEMINI_LEVEL_ORDER;
-    }
-    return [
-      GeminiThinkingLevel.LOW,
-      GeminiThinkingLevel.MEDIUM,
-      GeminiThinkingLevel.HIGH,
-    ];
-  }
-
   /**
    * Convert ThinkingLevel enum to the closest Gemini ThinkingLevel the model supports.
    */
   private _convertThinkingLevel(
     thinkingLevel: ThinkingLevel | undefined,
   ): GeminiThinkingLevel | undefined {
-    if (!thinkingLevel) return undefined;
-
-    const mapping: { [key: string]: GeminiThinkingLevel } = {
-      [ThinkingLevel.NONE]: GeminiThinkingLevel.MINIMAL,
-      [ThinkingLevel.LOW]: GeminiThinkingLevel.LOW,
-      [ThinkingLevel.MEDIUM]: GeminiThinkingLevel.MEDIUM,
-      [ThinkingLevel.HIGH]: GeminiThinkingLevel.HIGH,
-      [ThinkingLevel.XHIGH]: GeminiThinkingLevel.HIGH,
-      // Gemini stops at "high", so both top levels land there before per-model clamping
-      [ThinkingLevel.MAX]: GeminiThinkingLevel.HIGH,
-    };
-    const level = mapping[thinkingLevel];
-    if (level === undefined) {
-      return undefined;
-    }
-    const supported = this._supportedThinkingLevels();
-    if (supported.length === 0) {
-      // A model that takes no thinking_level at all has nothing to clamp onto, so the
-      // parameter is omitted rather than turned into a failed request. thinking_summary
-      // is unaffected -- includeThoughts still rides along.
-      return undefined;
-    }
-    if (supported.includes(level)) {
-      return level;
-    }
-    // Degrade silently to the nearest supported level; ties round up,
-    // e.g. MEDIUM becomes HIGH on gemini-3-pro and NONE maps to LOW on
-    // gemini-3.7-flash. `supported` is non-empty here, so the
-    // initial-value-less reduce cannot throw.
-    const order = GoogleGenaiClient.GEMINI_LEVEL_ORDER;
-    const index = order.indexOf(level);
-    return supported.reduce((best, candidate) => {
-      const bestDistance = Math.abs(order.indexOf(best) - index);
-      const candidateDistance = Math.abs(order.indexOf(candidate) - index);
-      if (candidateDistance !== bestDistance) {
-        return candidateDistance < bestDistance ? candidate : best;
-      }
-      return order.indexOf(candidate) > order.indexOf(best) ? candidate : best;
-    });
+    // the module spells the levels as the values of @google/genai's ThinkingLevel
+    return genaiThinking.convertThinkingLevel(
+      this._model,
+      thinkingLevel,
+    ) as unknown as GeminiThinkingLevel | undefined;
   }
 
   /**

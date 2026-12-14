@@ -44,6 +44,7 @@ import {
   openaiClientOptions,
   resolveCredentials,
 } from "../utils";
+import * as deepseekThinking from "./thinking";
 
 /**
  * The DeepSeek ids that read no image: the current V4 Flash and V4 Pro, bare or with a
@@ -58,6 +59,7 @@ const TEXT_ONLY_MODELS = /^deepseek-v4-(flash|pro)(-\d{4})?$/;
  * DeepSeek V4-specific LLM client implementation using the OpenAI-compatible Responses API.
  */
 export class DeepSeekOfficialClient extends LLMClient {
+  protected static _thinking = deepseekThinking;
   protected _model: string;
   private _client: OpenAI;
 
@@ -99,22 +101,9 @@ export class DeepSeekOfficialClient extends LLMClient {
 
   /**
    * Convert ThinkingLevel enum to DeepSeek's reasoning effort.
-   *
-   * DeepSeek accepts low/high/max and maps medium and xhigh onto high server-side
-   * (llmsdk_docs/deepseek_v4/docs/thinking-mode.md), so this sends the value the server
-   * would settle on anyway. Effort "none" is what turns thinking off on this endpoint:
-   * the Chat Completions `thinking` toggle is ignored here (verified live 2026-08-21).
    */
   private _convertThinkingLevelToEffort(thinkingLevel: ThinkingLevel): string {
-    const mapping: { [key: string]: string } = {
-      [ThinkingLevel.NONE]: "none",
-      [ThinkingLevel.LOW]: "low",
-      [ThinkingLevel.MEDIUM]: "high",
-      [ThinkingLevel.HIGH]: "high",
-      [ThinkingLevel.XHIGH]: "high",
-      [ThinkingLevel.MAX]: "max",
-    };
-    return mapping[thinkingLevel];
+    return deepseekThinking.convertThinkingLevelToEffort(thinkingLevel);
   }
 
   /**
