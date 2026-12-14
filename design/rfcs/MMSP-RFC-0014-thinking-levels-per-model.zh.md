@@ -52,12 +52,12 @@
 
 - **发送上游归并后的值**：厂商文档写明上游把若干值视为同一个值时，客户端必须对这些等级都发送该值，使分组即上游的分组：`deepseek-official` 对 `medium` 与 `xhigh` 发送 `high`；`zai-official` 在 GLM-5.2 上对 `low` 与 `medium` 发送 `high`，对 `xhigh` 发送 `max`。
 - **省略上游忽略的值**：客户端不得发送上游接受但忽略的值：`zai-official` 不再向 5.2 之前的 GLM 各代发送 `reasoning_effort`，其等级因此为 `none` 与 `low`（思考关与开）。
-- **只发送上游接受的值**：客户端不得发送上游拒绝的值。`openai-official` 向 GPT-5.4 及其 Mini、Nano 与 GPT-5.5 对 `max` 发送 `xhigh`，向 GPT-5.4 Pro 与 GPT-5.5 Pro 对 `none` 与 `low` 发送 `medium`、对 `max` 发送 `xhigh`；`moonshot-official` 对 Kimi K2.7 Code 的每个等级都发送开启思考，因为它拒绝 `disabled`（均于 2026-12-13 实测验证）。
+- **只发送上游接受的值**：客户端不得发送上游拒绝的值。`openai-official` 向 GPT-5.4 及其 Mini、Nano 与 GPT-5.5 对 `max` 发送 `xhigh`，向 GPT-5.4 Pro 与 GPT-5.5 Pro 对 `none` 与 `low` 发送 `medium`、对 `max` 发送 `xhigh`；`moonshot-official` 对 Kimi K2.7 Code 的每个等级都发送开启思考，因为它拒绝 `disabled`（均于 2026-12-13 实测验证）。厂商写明可关闭思考时，客户端对 `none` 发送关闭开关：`anthropic-official` 向 Claude Haiku 5.5 发送 `{"type": "disabled"}`，Anthropic 文档写明它在 `high` 及以下的思考档位接受该值（依据文档，未实测）。
 
 ### 3.3 默认等级与关闭开关
 
 - **有文档依据**：厂商文档或有记录的实测调用写明不带思考参数的请求按什么运行时，默认等级必须是该值的生效等级（GPT-6 Luna 的 `medium`、GLM-5.3 的 `max`）。客户端按模型把这些值记在一张注明来源的表中。
-- **否则取中位数**：其余列表非空的模型，必须以其列出等级的中位数为默认等级，偶数个时取靠下的那一个：`low`…`max` 得 `high`，六个全有得 `medium`，`none`、`low` 得 `none`。中位数由共享的辅助函数计算，不由任何客户端手写。
+- **否则取中位数**：其余列表非空的模型，必须以其列出等级的中位数为默认等级，偶数个时取靠上的那一个：`low`…`max` 得 `high`，六个全有得 `high`，`none`、`low`、`high`、`max` 得 `high`，`none`、`low` 得 `low`。中位数由共享的辅助函数计算，不由任何客户端手写。
 - **含义**：有文档依据的默认等级，就是不带 `thinking_level` 的请求实际运行的等级。中位数默认等级只是宿主预选的等级：此类请求仍发送其客户端在无等级时发送的内容；希望按中位数运行的宿主需显式发送它。
 - **`openai-chat` 没有默认等级**：其不带等级的请求什么都不发送（§3.6），因此没有推导出的默认等级。
 - **关闭开关**：`thinking_can_disable` 必须恰在 `none` 被列出且是关闭开关时为 true。客户端的等级映射会说明哪些模型的 `none` 不是关闭开关（Gemini、Sonnet 5.5）；该字段为 false 而 `none` 仍列出时，宿主必须把 `none` 标为最少思考，而非关闭。
@@ -110,7 +110,8 @@
 | 默认等级 | 模型系列 |
 | --- | --- |
 | 有文档依据 | GPT-5.5、GPT-5.6、GPT-6 Luna、GPT-6.1 Sol 与 Terra；Claude 4.6–4.8、Opus 5、Fable 5 与 5.1、Opus/Sonnet/Haiku 5.5；Gemini 3 Flash、3.1 Pro、3.6–3.8 Flash、Flash-Lite、Flash Image、Nano Banana、Gemini 4；DeepSeek V4；GLM；Kimi K2.6、K3；MiniMax M3、M3.1-Flash、M4；vLLM 各配置；Fireworks、SiliconFlow 与 DashScope 的 `openai-chat` 行 |
-| 中位数 | GPT-5.4 及其 Mini、Nano 与 Pro、GPT-5.5 Pro、GPT-6 Astra、GPT-6.2 Astra 与 Sol；Claude Sonnet 5；Gemini 2.5 与 Omni；Kimi K2.5；MiniMax M2.x；所有 `openai-responses`、`ant-messages` 行，以及系列未知的 `mmsp` 行 |
+| 中位数，奇数个 | GPT-5.4 及其 Mini 与 Nano（`medium`）；GPT-5.4 Pro、GPT-5.5 Pro、GPT-6 Astra、GPT-6.2 Astra 与 Sol、MiniMax M2.x，以及厂商无法关闭思考的各网关行（`high`） |
+| 中位数，偶数个（取靠上者） | Claude Sonnet 5，以及列出全部六个等级的 `openai-responses`、`ant-messages` 行和系列未知的 `mmsp` 行（`high`）；Gemini 2.5 与 Omni（`low`、`high` 得 `high`）；Kimi K2.5（`none`、`low` 得 `low`） |
 | 无 | 未写明默认等级的 `openai-chat` 行 |
 
 ## 4. Drawbacks

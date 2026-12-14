@@ -52,12 +52,12 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this document are to
 
 - **Send what the upstream settles on**: Where the vendor documents that the upstream treats several values as one, a client MUST send that one value for all of them, so that the groups are the upstream's: `deepseek-official` sends `high` for `medium` and `xhigh`, and `zai-official` sends `high` for `low` and `medium` and `max` for `xhigh` on GLM-5.2.
 - **Omit what the upstream ignores**: A client MUST NOT send a value the upstream accepts and ignores: `zai-official` sends no `reasoning_effort` to the GLM generations before 5.2, whose levels are then `none` and `low` (thinking off and on).
-- **Send only what the upstream accepts**: A client MUST NOT send a value the upstream refuses. `openai-official` sends `xhigh` for `max` to GPT-5.4, its Mini and Nano, and GPT-5.5, and `medium` for `none` and `low` and `xhigh` for `max` to GPT-5.4 Pro and GPT-5.5 Pro; `moonshot-official` sends enabled thinking for every level to Kimi K2.7 Code, which refuses `disabled` (all verified live 2026-12-13).
+- **Send only what the upstream accepts**: A client MUST NOT send a value the upstream refuses. `openai-official` sends `xhigh` for `max` to GPT-5.4, its Mini and Nano, and GPT-5.5, and `medium` for `none` and `low` and `xhigh` for `max` to GPT-5.4 Pro and GPT-5.5 Pro; `moonshot-official` sends enabled thinking for every level to Kimi K2.7 Code, which refuses `disabled` (all verified live 2026-12-13). Where the vendor documents an off switch the client sends it for `none`: `anthropic-official` sends Claude Haiku 5.5 `{"type": "disabled"}`, which Anthropic documents it accepts at `high` effort or below (from the docs, not probed).
 
 ### 3.3 Default level and off switch
 
 - **Documented**: Where the vendor's documentation or a recorded live call states what a request without a thinking parameter runs at, the default MUST be the applied level of that value (GPT-6 Luna's `medium`, GLM-5.3's `max`). A client keeps these per model in a table that cites its source.
-- **Median otherwise**: Every other model with a non-empty list MUST take the median of its listed levels as its default, the lower of the two middle ones for an even count: `low`…`max` gives `high`, all six give `medium`, `none`, `low` gives `none`. The shared helper computes it; no client writes it.
+- **Median otherwise**: Every other model with a non-empty list MUST take the median of its listed levels as its default, the higher of the two middle ones for an even count: `low`…`max` gives `high`, all six give `high`, `none`, `low`, `high`, `max` gives `high`, `none`, `low` gives `low`. The shared helper computes it; no client writes it.
 - **What it means**: A documented default is what a request without `thinking_level` runs at. A median default is only the level a host preselects: such a request still sends what its client sends without a level, and a host that wants the median sends it.
 - **No default for `openai-chat`**: Its request without a level sends nothing (§3.6), so it has no derived default.
 - **Off switch**: `thinking_can_disable` MUST be true exactly when `none` is listed and is an off switch. A client mapping states where `none` is not one (Gemini, Sonnet 5.5); where it is false and `none` is listed, a host MUST label `none` as the least thinking rather than off.
@@ -110,7 +110,8 @@ Both packages MUST test, for every client type and every registry row, by buildi
 | Default | Families |
 | --- | --- |
 | Documented | GPT-5.5, GPT-5.6, GPT-6 Luna, GPT-6.1 Sol and Terra; Claude 4.6–4.8, Opus 5, Fable 5 and 5.1, Opus, Sonnet and Haiku 5.5; Gemini 3 Flash, 3.1 Pro, 3.6–3.8 Flash, Flash-Lite, Flash Image, Nano Banana, Gemini 4; DeepSeek V4; GLM; Kimi K2.6, K3; MiniMax M3, M3.1-Flash, M4; the vLLM profiles; the Fireworks, SiliconFlow and DashScope `openai-chat` rows |
-| Median | GPT-5.4 and its Mini, Nano and Pro, GPT-5.5 Pro, GPT-6 Astra, GPT-6.2 Astra and Sol; Claude Sonnet 5; Gemini 2.5 and Omni; Kimi K2.5; MiniMax M2.x; every `openai-responses`, `ant-messages` and unknown-family `mmsp` row |
+| Median, odd count | GPT-5.4 and its Mini and Nano (`medium`); GPT-5.4 Pro, GPT-5.5 Pro, GPT-6 Astra, GPT-6.2 Astra and Sol, MiniMax M2.x and every gateway row whose vendor cannot turn thinking off (`high`) |
+| Median, even count (higher middle) | Claude Sonnet 5 and every `openai-responses`, `ant-messages` and unknown-family `mmsp` row listing all six (`high`); Gemini 2.5 and Omni (`low`, `high` gives `high`); Kimi K2.5 (`none`, `low` gives `low`) |
 | None | `openai-chat` without a stated default |
 
 ## 4. Drawbacks
