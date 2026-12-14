@@ -18,7 +18,8 @@ import { AutoLLMClient, ThinkingLevel, UniConfig } from "../src";
 // Not every Gemini model accepts every thinking level (verified live 2026-07-24;
 // see llmsdk_docs/gemini4/docs/thinking.md): pro models reject "minimal"
 // (gemini-3-pro also "medium") and image models accept only "minimal" and
-// "high". Unsupported levels must clamp to the closest supported one, never error.
+// "high". Unsupported levels must clamp to the closest supported one, never error. "minimal" is
+// never sent: it still thinks, so `none` runs as the lowest level above it (MMSP-RFC-0014 §3.1).
 const GEMINI3_THINKING_LEVEL_CASES: Array<
   [string, ThinkingLevel, string | undefined]
 > = [
@@ -30,21 +31,21 @@ const GEMINI3_THINKING_LEVEL_CASES: Array<
   ["gemini-3.1-pro-preview", ThinkingLevel.MAX, "high"],
   ["gemini-3-pro-preview", ThinkingLevel.NONE, "low"],
   ["gemini-3-pro-preview", ThinkingLevel.MEDIUM, "high"],
-  ["gemini-3.1-flash-image", ThinkingLevel.NONE, "minimal"],
-  ["gemini-3.1-flash-image", ThinkingLevel.LOW, "minimal"],
+  ["gemini-3.1-flash-image", ThinkingLevel.NONE, "high"],
+  ["gemini-3.1-flash-image", ThinkingLevel.LOW, "high"],
   ["gemini-3.1-flash-image", ThinkingLevel.MEDIUM, "high"],
-  ["gemini-nano-banana-2.1", ThinkingLevel.NONE, "minimal"],
+  ["gemini-nano-banana-2.1", ThinkingLevel.NONE, "medium"],
   ["gemini-nano-banana-2.1", ThinkingLevel.LOW, "medium"],
   ["gemini-nano-banana-2.1", ThinkingLevel.MEDIUM, "medium"],
   ["gemini-nano-banana-2.1", ThinkingLevel.HIGH, "high"],
   ["gemini-nano-banana-2.1", ThinkingLevel.XHIGH, "high"],
   ["gemini-nano-banana-2.1", ThinkingLevel.MAX, "high"],
   // "-image" wins over "gemini-3-pro" (LOW would stay LOW under the pro set).
-  ["gemini-3-pro-image", ThinkingLevel.LOW, "minimal"],
-  ["gemini-3-flash-preview", ThinkingLevel.NONE, "minimal"],
+  ["gemini-3-pro-image", ThinkingLevel.LOW, "high"],
+  ["gemini-3-flash-preview", ThinkingLevel.NONE, "low"],
   ["gemini-3.5-flash", ThinkingLevel.MEDIUM, "medium"],
   // generation markers ignore case, as family routing does
-  ["Gemini-3.6-Flash", ThinkingLevel.NONE, "minimal"],
+  ["Gemini-3.6-Flash", ThinkingLevel.NONE, "low"],
   // A model no row matches, a future pro or flash generation, gets the low/medium/high every
   // model since 2.5 Pro takes.
   ["gemini-4-pro", ThinkingLevel.NONE, "low"],
@@ -104,7 +105,7 @@ describe("gemini3 thinking level clamping", () => {
 // llmsdk_docs/gemini3_8/docs/thinking.md; 3.8 documented at
 // ai.google.dev/gemini-api/docs/latest-model), and so do gemini-4-argon and gemini-4-carbon
 // (Carbon's "minimal" answered 400 live on 2026-11-11); the 3.6-generation models routed to
-// the same client keep the full four-level set.
+// the same client still take it, though none is sent.
 const GEMINI3_7_THINKING_LEVEL_CASES: Array<[string, ThinkingLevel, string]> = [
   ["gemini-4-argon", ThinkingLevel.NONE, "low"],
   ["gemini-4-argon", ThinkingLevel.MEDIUM, "medium"],
@@ -121,9 +122,9 @@ const GEMINI3_7_THINKING_LEVEL_CASES: Array<[string, ThinkingLevel, string]> = [
   ["gemini-3.7-flash", ThinkingLevel.XHIGH, "high"],
   // Gemini has no level above "high", so MAX clamps there too.
   ["gemini-3.7-flash", ThinkingLevel.MAX, "high"],
-  ["gemini-3.6-flash", ThinkingLevel.NONE, "minimal"],
-  ["gemini-3.5-flash-lite", ThinkingLevel.NONE, "minimal"],
-  ["gemini-3.1-flash-lite", ThinkingLevel.NONE, "minimal"],
+  ["gemini-3.6-flash", ThinkingLevel.NONE, "low"],
+  ["gemini-3.5-flash-lite", ThinkingLevel.NONE, "low"],
+  ["gemini-3.1-flash-lite", ThinkingLevel.NONE, "low"],
   ["gemini-4-neon", ThinkingLevel.NONE, "low"],
   ["gemini-4-neon", ThinkingLevel.MEDIUM, "medium"],
   ["gemini-4-hydrogen", ThinkingLevel.NONE, "low"],
@@ -355,12 +356,8 @@ const THINKING_SWITCH_CASES: Array<[string, string, ThinkingLevel, string]> = [
   ["claude-opus-5", "anthropic-official", ThinkingLevel.NONE, "disabled"],
   ["claude-sonnet-5", "anthropic-official", ThinkingLevel.LOW, "adaptive"],
   ["claude-fable-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
-  [
-    "claude-sonnet-5-5",
-    "anthropic-official",
-    ThinkingLevel.NONE,
-    "between_tools",
-  ],
+  // Sonnet 5.5 cannot turn thinking off: "between_tools" keeps the thinking between tool calls
+  ["claude-sonnet-5-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
   ["claude-opus-5-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
   ["claude-sonnet-6", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
   ["claude-sonnet-5", "ant-messages", ThinkingLevel.NONE, "disabled"],
@@ -456,9 +453,8 @@ const THINKING_EFFORT_CASES: Array<
   ["claude-sonnet-5", undefined, ThinkingLevel.HIGH, "high"],
   ["claude-sonnet-5", undefined, ThinkingLevel.XHIGH, "xhigh"],
   ["claude-sonnet-5", undefined, ThinkingLevel.MAX, "max"],
-  // Opus 5.5, Fable 5 and Fable 5.1 cannot turn thinking off, so NONE is the lowest effort; Haiku
-  // 5.5 disables thinking and Sonnet 5.5 turns off up-front thinking with between_tools, neither
-  // of which carries an effort.
+  // Opus 5.5, Sonnet 5.5, Fable 5 and Fable 5.1 cannot turn thinking off, so NONE is the lowest
+  // effort; Haiku 5.5 disables thinking, which carries no effort.
   ["claude-opus-5-5", undefined, ThinkingLevel.NONE, "low"],
   ["claude-opus-5-5", undefined, ThinkingLevel.MAX, "max"],
   ["claude-fable-5", undefined, ThinkingLevel.NONE, "low"],
@@ -466,7 +462,7 @@ const THINKING_EFFORT_CASES: Array<
   ["claude-fable-5-1", undefined, ThinkingLevel.XHIGH, "xhigh"],
   ["claude-haiku-5-5", undefined, ThinkingLevel.NONE, undefined],
   ["claude-haiku-5-5", undefined, ThinkingLevel.MAX, "max"],
-  ["claude-sonnet-5-5", undefined, ThinkingLevel.NONE, undefined],
+  ["claude-sonnet-5-5", undefined, ThinkingLevel.NONE, "low"],
   ["claude-sonnet-5-5", undefined, ThinkingLevel.XHIGH, "xhigh"],
   ["claude-sonnet-6", undefined, ThinkingLevel.NONE, "low"],
   ["claude-sonnet-6", undefined, ThinkingLevel.XHIGH, "xhigh"],
@@ -561,12 +557,11 @@ const THINKING_SUMMARY_CASES: Array<
   [string, string | undefined, UniConfig, string | boolean | undefined]
 > = [
   ["claude-sonnet-5", undefined, { thinking_summary: true }, "summarized"],
-  // between_tools rejects display, and its updates between tool calls always carry their text
   [
     "claude-sonnet-5-5",
     undefined,
     { thinking_summary: true, thinking_level: ThinkingLevel.NONE },
-    undefined,
+    "summarized",
   ],
   ["claude-sonnet-5-5", undefined, { thinking_summary: true }, "summarized"],
   [

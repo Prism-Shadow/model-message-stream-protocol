@@ -40,7 +40,6 @@ from .thinking_levels import (
     ThinkingFields,
     applied_thinking_level_of,
     default_thinking_level_of,
-    thinking_can_disable_of,
     thinking_fields_of,
     thinking_levels_of,
 )
@@ -87,8 +86,9 @@ def _client_thinking(model: str, client_type: str | None) -> ClientThinking | No
 def thinking_levels_for(model: str, client_type: str | None = None) -> list[ThinkingLevel]:
     """
     The thinking levels that send distinct thinking parameters to this model through this client type,
-    from lowest to highest; empty where the client sends no thinking parameter or the same one for every
-    level. Works for any model id, not only registry rows.
+    from lowest to highest, ``none`` among them exactly where it turns thinking off; empty where the client
+    sends no thinking parameter, or the same parameters naming no level for every level. Works for any
+    model id, not only registry rows.
 
     Args:
         model: The model id
@@ -121,18 +121,6 @@ def default_thinking_level_for(model: str, client_type: str | None = None) -> Th
         RoutingError: Where AutoLLMClient would raise it.
     """
     return default_thinking_level_of(_client_thinking(model, client_type), model)
-
-
-def thinking_can_disable_for(model: str, client_type: str | None = None) -> bool | None:
-    """
-    Whether thinking can be turned off on this model through this client type: True where ``none`` is listed
-    and turns it off; False where ``none`` is missing or only asks for the least thinking (Gemini's
-    "minimal", Claude Sonnet 5.5's "between_tools"); None where no level is listed.
-
-    Raises:
-        RoutingError: Where AutoLLMClient would raise it.
-    """
-    return thinking_can_disable_of(_client_thinking(model, client_type), model)
 
 
 def thinking_fields_for(

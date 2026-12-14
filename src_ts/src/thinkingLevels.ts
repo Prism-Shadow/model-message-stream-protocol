@@ -41,6 +41,8 @@ export interface ClientThinking {
   /**
    * The part of a request the client builds from `thinking_level` for this model, after the
    * plugins the model id alone enables; undefined where it sends nothing.
+   * Where the model cannot turn thinking off, `none` sends what the lowest level above it sends, so
+   * `none` is listed exactly where it turns thinking off (MMSP-RFC-0014 §3.1).
    */
   thinkingParams(model: string, level: ThinkingLevel): object | undefined;
   /**
@@ -48,12 +50,6 @@ export interface ClientThinking {
    * none, where the vendor documents it or a live call recorded it; undefined otherwise.
    */
   defaultThinkingLevel(model: string): ThinkingLevel | undefined;
-  /**
-   * Whether the parameters `none` sends turn thinking off; absent means they do. False where the
-   * lowest level only asks for the least thinking the model does (Gemini's "minimal", Claude Sonnet
-   * 5.5's "between_tools").
-   */
-  thinkingCanDisable?(model: string): boolean;
   /**
    * True for a client whose endpoint varies (openai-chat): a registry row lists levels only where
    * it states the ones its endpoint takes, with their default.
@@ -101,6 +97,7 @@ function stringValues(
  *   parameter
  * @param model - The model id
  * @returns A map from each level to the level it runs as; empty when all six send the same
+ *   parameters and those name no level
  */
 export function appliedThinkingLevels(
   thinking: ClientThinking | null,
@@ -120,7 +117,17 @@ export function appliedThinkingLevels(
     group.levels.push(level);
     groups.set(key, group);
   }
-  if (groups.size === 1) return applied;
+  if (groups.size === 1) {
+    // a model that runs every level alike lists that level where its parameters name it (Gemini
+    // Flash Image's "high"), and none otherwise
+    const [{ levels, params }] = groups.values();
+    const values = stringValues(params);
+    const named = levels.find((level) => values.has(level));
+    if (named !== undefined) {
+      for (const level of levels) applied.set(level, named);
+    }
+    return applied;
+  }
 
   for (const { levels, params } of groups.values()) {
     // the level the parameters name, else the lowest of the group
@@ -134,7 +141,7 @@ export function appliedThinkingLevels(
 
 /**
  * The listed levels of a model, from lowest to highest; empty where the client sends no thinking
- * parameter or the same one for every level.
+ * parameter, or the same parameters naming no level for every level.
  */
 export function thinkingLevelsOf(
   thinking: ClientThinking | null,
@@ -175,27 +182,24 @@ export function defaultThinkingLevelOf(
 ): ThinkingLevel | undefined {
   if (thinking === null) return undefined;
 
-  const documented = thinking.defaultThinkingLevel(model);
-  return documented === undefined
-    ? medianThinkingLevel(thinkingLevelsOf(thinking, model))
-    : appliedThinkingLevelOf(thinking, model, documented);
+  return (
+    documentedThinkingLevelOf(thinking, model) ??
+    medianThinkingLevel(thinkingLevelsOf(thinking, model))
+  );
 }
 
 /**
- * Whether thinking can be turned off on this model, with `none` among these levels: false where
- * `none` is missing or only asks for the least thinking; undefined where no level is listed.
+ * The listed level of the default the vendor documents, a gateway's included; undefined where none
+ * is documented or the model has no listed levels.
  */
-export function thinkingCanDisableOf(
+function documentedThinkingLevelOf(
   thinking: ClientThinking | null,
   model: string,
-  levels: readonly ThinkingLevel[] = thinkingLevelsOf(thinking, model),
-): boolean | undefined {
-  if (levels.length === 0) return undefined;
-
-  return (
-    levels.includes(ThinkingLevel.NONE) &&
-    (thinking?.thinkingCanDisable?.(model) ?? true)
-  );
+): ThinkingLevel | undefined {
+  const documented = thinking?.defaultThinkingLevel(model);
+  return documented === undefined
+    ? undefined
+    : appliedThinkingLevelOf(thinking, model, documented);
 }
 
 /**
@@ -204,12 +208,11 @@ export function thinkingCanDisableOf(
 export interface ThinkingFields {
   thinking_levels?: ThinkingLevel[];
   default_thinking_level?: ThinkingLevel;
-  thinking_can_disable?: boolean;
 }
 
 /**
  * The thinking fields of a model through a client: its listed levels, or the ones a registry row
- * states, with the default level and whether thinking can be turned off.
+ * states, with the default level.
  *
  * @param thinking - The client's level mapping, or null for a client that sends no thinking
  *   parameter
@@ -230,13 +233,18 @@ export function thinkingFieldsOf(
   ];
   if (levels.length === 0) return {};
 
+  // the stated default, else the documented one where the row lists it, else the median of the
+  // row's own levels
+  const documented =
+    stated.default_thinking_level ?? documentedThinkingLevelOf(thinking, model);
   const defaultLevel =
-    stated.default_thinking_level ?? defaultThinkingLevelOf(thinking, model);
+    documented !== undefined && levels.includes(documented)
+      ? documented
+      : medianThinkingLevel(levels);
   return {
     thinking_levels: levels,
-    ...(defaultLevel !== undefined && levels.includes(defaultLevel)
+    ...(defaultLevel !== undefined
       ? { default_thinking_level: defaultLevel }
       : {}),
-    thinking_can_disable: thinkingCanDisableOf(thinking, model, levels),
   };
 }

@@ -59,16 +59,16 @@ clearHistory(): void;
  * AutoLLMClient constructor (model, baseUrl, clientType) - plus input/output
  * modalities (Text/Image/Video/Audio/Embed/Web), context_window,
  * per-million-token pricing in the requested currency (official list prices,
- * converted at 7 CNY/USD), and thinking_levels, default_thinking_level and
- * thinking_can_disable where the model tells levels apart; every entry with levels
- * has a default.
+ * converted at 7 CNY/USD), and thinking_levels and default_thinking_level where
+ * the model tells levels apart; every entry with levels has a default.
  */
 function listSupportedModels(currency?: "USD" | "CNY"): SupportedModel[];
 
 /**
  * The thinking levels that send something different to this model through this
  * client type, lowest to highest (["none", "low", "high", "max"] for
- * deepseek-v4-flash); empty where all six send the same. Any model id works.
+ * deepseek-v4-flash); none is listed only where it turns thinking off; empty where
+ * all six send the same. Any model id works.
  * Without a client type the model id's family picks the client.
  */
 function thinkingLevelsFor(model: string, clientType?: string | null): ThinkingLevel[];
@@ -78,9 +78,6 @@ function thinkingLevelsFor(model: string, clientType?: string | null): ThinkingL
  * thinking_level, else the median of the listed levels; undefined without levels.
  */
 function defaultThinkingLevelFor(model: string, clientType?: string | null): ThinkingLevel | undefined;
-
-/** Whether none turns thinking off (false for Gemini's minimal); undefined without levels. */
-function thinkingCanDisableFor(model: string, clientType?: string | null): boolean | undefined;
 
 /** The listed level a level runs as (XHIGH runs as HIGH on deepseek-v4-flash). */
 function appliedThinkingLevelFor(

@@ -58,21 +58,17 @@ def list_supported_models(currency: Literal["USD", "CNY"] = "USD") -> list[Suppo
     Each entry carries (model, base_url, client) - mapping onto the AutoLLMClient
     constructor (model, base_url, client_type) - plus input/output modalities
     (Text/Image/Video/Audio/Embed/Web), context_window, per-million-token pricing in the
-    requested currency (official list prices, converted at 7 CNY/USD), and thinking_levels,
-    default_thinking_level and thinking_can_disable where the model tells levels apart; every entry
-    with levels has a default."""
+    requested currency (official list prices, converted at 7 CNY/USD), and thinking_levels and
+    default_thinking_level where the model tells levels apart; every entry with levels has a default."""
 
 def thinking_levels_for(model: str, client_type: str | None = None) -> list[ThinkingLevel]:
     """The thinking levels that send something different to this model through this client type,
-    lowest to highest (["none", "low", "high", "max"] for deepseek-v4-flash); empty where all six
-    send the same. Any model id works. Without a client type the model id's family picks the client."""
+    lowest to highest (["none", "low", "high", "max"] for deepseek-v4-flash); none is listed only where
+    it turns thinking off; empty where all six send the same. Any model id works. Without a client type the model id's family picks the client."""
 
 def default_thinking_level_for(model: str, client_type: str | None = None) -> ThinkingLevel | None:
     """The default level: the one the vendor documents for a request without thinking_level, else
     the median of the listed levels; None without levels."""
-
-def thinking_can_disable_for(model: str, client_type: str | None = None) -> bool | None:
-    """Whether none turns thinking off (False for Gemini's minimal); None without levels."""
 
 def applied_thinking_level_for(model: str, client_type: str | None, level: ThinkingLevel) -> ThinkingLevel | None:
     """The listed level a level runs as (XHIGH runs as HIGH on deepseek-v4-flash)."""

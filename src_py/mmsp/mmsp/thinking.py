@@ -23,7 +23,7 @@ the server's upstream applies (MMSP-RFC-0014 §3.7).
 from typing import Any
 
 from ..types import ThinkingLevel
-from ..upstream_thinking import upstream_thinking
+from ..upstream_thinking import upstream_default_thinking_level, upstream_thinking
 
 
 def thinking_params(model: str, level: ThinkingLevel) -> dict[str, Any] | None:
@@ -38,18 +38,4 @@ def thinking_params(model: str, level: ThinkingLevel) -> dict[str, Any] | None:
 
 def default_thinking_level(model: str) -> ThinkingLevel | None:
     """The vendor's documented default where the model's family is known."""
-    upstream = upstream_thinking(model)
-    if upstream is None:
-        return None
-    thinking, model_id = upstream
-    return thinking.default_thinking_level(model_id)
-
-
-def thinking_can_disable(model: str) -> bool:
-    """Whether ``none`` turns thinking off: as on the model's vendor where its family is known."""
-    upstream = upstream_thinking(model)
-    if upstream is None:
-        return True
-    thinking, model_id = upstream
-    can_disable = getattr(thinking, "thinking_can_disable", None)
-    return True if can_disable is None else can_disable(model_id)
+    return upstream_default_thinking_level(model)

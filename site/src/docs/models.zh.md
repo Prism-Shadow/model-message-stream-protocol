@@ -66,7 +66,7 @@ models = list_supported_models(currency="CNY")  # 默认 "USD"
 
 </div>
 
-每一项的 `thinking_levels` 是向其模型发送不同内容的级别，从低到高；`default_thinking_level` 是厂商为不带 `thinking_level` 的请求写明的级别，否则为列表的中位数；`thinking_can_disable` 说明 `none` 是关闭思考还是只要求最少的思考。每个列出级别的项都带有默认级别，因此宿主总是保存并显示一个明确的级别。`openai-chat` 的项只在其端点有文档写明接受 `reasoning_effort` 时列出级别，并带有端点写明的默认级别。这些字段不适用时省略，例如从不推理的模型。
+每一项的 `thinking_levels` 是向其模型发送不同内容的级别，从低到高；`default_thinking_level` 是厂商为不带 `thinking_level` 的请求写明的级别，否则为列表的中位数；网关的项取其模型的厂商写明的默认级别（只要该项列出了它），与同一模型在厂商端点上一致。只有 `none` 能关闭思考时，级别中才包含 `none`。每个列出级别的项都带有默认级别，因此宿主总是保存并显示一个明确的级别。`openai-chat` 的项只在其端点有文档写明接受 `reasoning_effort` 时列出级别，并带有端点写明的默认级别。这些字段不适用时省略，例如从不推理的模型。
 
 ## 兼容客户端
 

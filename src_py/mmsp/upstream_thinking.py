@@ -28,12 +28,7 @@ from .google_official import thinking as google_official
 from .minimax_official import thinking as minimax_official
 from .moonshot_official import thinking as moonshot_official
 from .openai_official import thinking as openai_official
-from .thinking_levels import (
-    ClientThinking,
-    applied_thinking_level_of,
-    thinking_can_disable_of,
-    thinking_levels_of,
-)
+from .thinking_levels import ClientThinking, applied_thinking_level_of
 from .types import ThinkingLevel
 from .zai_official import thinking as zai_official
 
@@ -69,25 +64,27 @@ def upstream_thinking(model: str) -> tuple[ClientThinking, str] | None:
 
 def upstream_none_level(model: str) -> ThinkingLevel:
     """
-    The level a gateway sends for ``none`` on this model: ``none`` where its vendor can turn thinking off,
-    else the lowest level above it that the vendor lists. Claude Opus 5.5 always thinks, and OpenRouter
-    answers its ``none`` with 400 "Reasoning is mandatory for this endpoint and cannot be disabled"
-    (verified live 2026-12-13), so a gateway runs it at ``low``, as anthropic-official does; Gemini's
-    "minimal" and Sonnet 5.5's "between_tools" have no gateway effort, so those run at ``low`` too. A model
-    of no known family keeps ``none``.
+    The level a gateway sends for ``none`` on this model: the level its vendor runs ``none`` as, which is
+    ``none`` where the vendor can turn thinking off and the lowest level above it otherwise. Claude Opus 5.5
+    always thinks, and OpenRouter answers its ``none`` with 400 "Reasoning is mandatory for this endpoint
+    and cannot be disabled" (verified live 2026-12-13), so a gateway runs it at ``low``, as
+    anthropic-official does. A model of no known family keeps ``none``.
     """
     upstream = upstream_thinking(model)
     if upstream is None:
         return ThinkingLevel.NONE
 
     thinking, model_id = upstream
-    levels = thinking_levels_of(thinking, model_id)
     applied = applied_thinking_level_of(thinking, model_id, ThinkingLevel.NONE)
-    if applied is None:
-        return ThinkingLevel.NONE
-    if applied != ThinkingLevel.NONE:
-        return applied
+    return ThinkingLevel.NONE if applied is None else applied
 
-    if thinking_can_disable_of(thinking, model_id, levels):
-        return ThinkingLevel.NONE
-    return levels[1] if len(levels) > 1 else ThinkingLevel.NONE
+
+def upstream_default_thinking_level(model: str) -> ThinkingLevel | None:
+    """The default the vendor documents for the model a gateway serves under this id, so that a gateway row
+    defaults as the same model does on its vendor's endpoint; None where the id's family is not known or the
+    vendor documents none (MMSP-RFC-0014 §3.3)."""
+    upstream = upstream_thinking(model)
+    if upstream is None:
+        return None
+    thinking, model_id = upstream
+    return thinking.default_thinking_level(model_id)

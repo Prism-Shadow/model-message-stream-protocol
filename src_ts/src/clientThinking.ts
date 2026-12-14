@@ -39,7 +39,6 @@ import {
   ThinkingFields,
   appliedThinkingLevelOf,
   defaultThinkingLevelOf,
-  thinkingCanDisableOf,
   thinkingFieldsOf,
   thinkingLevelsOf,
 } from "./thinkingLevels";
@@ -93,8 +92,9 @@ function clientThinking(
 
 /**
  * The thinking levels that send distinct thinking parameters to this model through this client
- * type, from lowest to highest; empty where the client sends no thinking parameter or the same one
- * for every level. Works for any model id, not only registry rows.
+ * type, from lowest to highest, `none` among them exactly where it turns thinking off; empty where
+ * the client sends no thinking parameter, or the same parameters naming no level for every level.
+ * Works for any model id, not only registry rows.
  *
  * @param model - The model id
  * @param clientType - The client type, or none to route by the model id's family
@@ -137,20 +137,6 @@ export function defaultThinkingLevelFor(
   clientType?: string | null,
 ): ThinkingLevel | undefined {
   return defaultThinkingLevelOf(clientThinking(model, clientType), model);
-}
-
-/**
- * Whether thinking can be turned off on this model through this client type: true where `none` is
- * listed and turns it off; false where `none` is missing or only asks for the least thinking
- * (Gemini's "minimal", Claude Sonnet 5.5's "between_tools"); undefined where no level is listed.
- *
- * @throws RoutingError Where AutoLLMClient would throw it.
- */
-export function thinkingCanDisableFor(
-  model: string,
-  clientType?: string | null,
-): boolean | undefined {
-  return thinkingCanDisableOf(clientThinking(model, clientType), model);
 }
 
 /**

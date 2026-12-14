@@ -16,7 +16,6 @@ from .auto_client import AutoLLMClient
 from .client_thinking import (
     applied_thinking_level_for,
     default_thinking_level_for,
-    thinking_can_disable_for,
     thinking_levels_for,
 )
 from .errors import (
@@ -68,6 +67,5 @@ __all__ = [
     "default_thinking_level_for",
     "list_supported_models",
     "normalize_legacy_messages",
-    "thinking_can_disable_for",
     "thinking_levels_for",
 ]

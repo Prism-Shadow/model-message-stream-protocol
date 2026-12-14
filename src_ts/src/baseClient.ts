@@ -28,7 +28,6 @@ import {
   ClientThinking,
   appliedThinkingLevelOf,
   defaultThinkingLevelOf,
-  thinkingCanDisableOf,
   thinkingLevelsOf,
 } from "./thinkingLevels";
 import {
@@ -99,8 +98,9 @@ export abstract class LLMClient {
 
   /**
    * The thinking levels that send distinct thinking parameters to this model, from lowest to
-   * highest; empty where the client sends no thinking parameter or the same one for every level
-   * (MMSP-RFC-0014 §3.1).
+   * highest, `none` among them exactly where it turns thinking off; empty where the client sends no
+   * thinking parameter, or the same parameters naming no level for every level (MMSP-RFC-0014
+   * §3.1).
    */
   static thinkingLevels(model: string): ThinkingLevel[] {
     return thinkingLevelsOf(this._thinking, model);
@@ -123,14 +123,6 @@ export abstract class LLMClient {
    */
   static defaultThinkingLevel(model: string): ThinkingLevel | undefined {
     return defaultThinkingLevelOf(this._thinking, model);
-  }
-
-  /**
-   * Whether thinking can be turned off on this model: true where `none` is listed and turns it
-   * off; undefined where it has no listed levels (MMSP-RFC-0014 §3.3).
-   */
-  static thinkingCanDisable(model: string): boolean | undefined {
-    return thinkingCanDisableOf(this._thinking, model);
   }
 
   /**

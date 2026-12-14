@@ -3468,7 +3468,8 @@ export function createChatApp(): Express {
           // The level menu lists only the levels the chosen model tells apart, with its default
           // preselected, so a message always carries an explicit level. A model that lists none gets
           // a disabled "Not sent" control, and its messages carry no level.
-          const THINKING_LABELS = { low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max' };
+          // none is listed only where it turns thinking off
+          const THINKING_LABELS = { none: 'None (off)', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max' };
           let thinkingTimer = null;
           let thinkingTicket = 0;
           let thinkingKey = null;
@@ -3505,14 +3506,6 @@ export function createChatApp(): Express {
               renderThinkingLevels(choices, JSON.stringify([config.model, config.client_type]));
           }
 
-          // none turns thinking off only where the model can; elsewhere it asks for the least thinking
-          function thinkingLevelLabel(level, canDisable) {
-              if (level === 'none') {
-                  return canDisable ? 'None (off)' : 'Minimal';
-              }
-              return THINKING_LABELS[level] || level;
-          }
-
           function renderThinkingLevels(choices, key) {
               const root = document.getElementById('thinkingLevelCombobox');
               const menu = document.getElementById('thinkingLevelComboboxMenu');
@@ -3535,7 +3528,7 @@ export function createChatApp(): Express {
                   option.className = 'combo-option';
                   option.setAttribute('data-combobox-option', '');
                   option.dataset.value = level;
-                  option.dataset.label = thinkingLevelLabel(level, choices.can_disable);
+                  option.dataset.label = THINKING_LABELS[level] || level;
                   option.dataset.description = level === choices.default ? level + ' · default' : level;
                   option.onclick = () => selectComboboxOption('thinkingLevelCombobox', option);
                   const label = document.createElement('span');

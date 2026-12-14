@@ -1578,7 +1578,6 @@ describe("MMSP server models", () => {
           owned_by: "mmsp",
           thinking_levels: ON_LEVELS,
           default_thinking_level: "high",
-          thinking_can_disable: false,
         },
         {
           id: "gpt-5.5",
@@ -1586,8 +1585,7 @@ describe("MMSP server models", () => {
           created,
           owned_by: "mmsp",
           thinking_levels: ALL_LEVELS,
-          default_thinking_level: "high",
-          thinking_can_disable: true,
+          default_thinking_level: "medium",
         },
       ],
     });
@@ -1624,7 +1622,6 @@ describe("MMSP server models", () => {
         // DeepSeek settles medium and xhigh on high, and thinks at high when asked nothing
         thinking_levels: ["none", "low", "high", "max"],
         default_thinking_level: "high",
-        thinking_can_disable: true,
       },
       {
         id: "astra",
@@ -1633,7 +1630,6 @@ describe("MMSP server models", () => {
         // GPT-6 Astra has no off switch, so none runs at low; its default is the median
         thinking_levels: ON_LEVELS,
         default_thinking_level: "high",
-        thinking_can_disable: false,
       },
       // an openai-chat upstream is sent no reasoning_effort unless a request asks, and no level
       // is listed for an endpoint that is not verified to take it

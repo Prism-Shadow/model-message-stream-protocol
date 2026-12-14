@@ -40,7 +40,6 @@ export {
 export {
   appliedThinkingLevelFor,
   defaultThinkingLevelFor,
-  thinkingCanDisableFor,
   thinkingLevelsFor,
 } from "./clientThinking";
 export { normalizeLegacyMessages } from "./legacy";

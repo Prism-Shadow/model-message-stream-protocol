@@ -26,7 +26,6 @@ import {
   appliedThinkingLevelFor,
   defaultThinkingLevelFor,
   listSupportedModels,
-  thinkingCanDisableFor,
   thinkingLevelsFor,
 } from "../src";
 import { CLIENT_CREDENTIALS, routedClientType } from "../src/credentials";
@@ -46,133 +45,104 @@ const ON = ["low", "medium", "high", "xhigh", "max"];
 // One model of each family and client type: its listed levels, its default level (documented, or
 // else the median of the listed levels), and whether thinking can be turned off. Mirrored in
 // test_thinking_levels.py.
-const FAMILY_CASES: Array<
-  [string, string, string[], string | undefined, boolean | undefined]
-> = [
-  ["gpt-6.1-terra", "openai-official", ALL, "medium", true],
+const FAMILY_CASES: Array<[string, string, string[], string | undefined]> = [
+  ["gpt-6.1-terra", "openai-official", ALL, "medium"],
   // GPT-6 Astra has no off switch, so none runs at low; its default is the median
-  ["gpt-6-astra", "openai-official", ON, "high", false],
+  ["gpt-6-astra", "openai-official", ON, "high"],
   // GPT-5.4 stops at xhigh, so max runs as xhigh
   [
     "gpt-5.4",
     "openai-official",
     ["none", "low", "medium", "high", "xhigh"],
     "medium",
-    true,
   ],
   // the Pro models take medium to xhigh only
-  [
-    "gpt-5.4-pro",
-    "openai-official",
-    ["medium", "high", "xhigh"],
-    "high",
-    false,
-  ],
+  ["gpt-5.4-pro", "openai-official", ["medium", "high", "xhigh"], "high"],
   // Claude 4.6 has no xhigh, so it runs at high
   [
     "claude-opus-4-6",
     "anthropic-official",
     ["none", "low", "medium", "high", "max"],
     "none",
-    true,
   ],
-  // Sonnet 5.5's none is thinking between tools only, so it does not turn thinking off
-  ["claude-sonnet-5-5", "anthropic-official", ALL, "high", false],
-  ["claude-opus-5-5", "anthropic-official", ON, "medium", false],
+  // Sonnet 5.5 cannot turn thinking off ("between_tools" still thinks), so none runs at low
+  ["claude-sonnet-5-5", "anthropic-official", ON, "high"],
+  ["claude-opus-5-5", "anthropic-official", ON, "medium"],
   // Haiku 5.5 takes "disabled" at high effort or below (Anthropic's docs)
-  ["claude-haiku-5-5", "anthropic-official", ALL, "medium", true],
+  ["claude-haiku-5-5", "anthropic-official", ALL, "medium"],
   [
     "gemini-3.1-pro-preview",
     "google-official",
     ["low", "medium", "high"],
     "high",
-    false,
   ],
   [
     "gemini-4-neon",
     "google-official",
     ["low", "medium", "high", "xhigh"],
     "high",
-    false,
   ],
-  // "minimal" is distinct from low, so none is listed, but it still thinks
+  // "minimal" still thinks, so none runs at low and is not listed; the documented default,
+  // "minimal", is no level, so the default is the median
   [
     "gemini-3.1-flash-lite",
     "google-official",
-    ["none", "low", "medium", "high"],
-    "none",
-    false,
-  ],
-  ["gemini-2.5-flash", "google-official", ["low", "high"], "high", false],
-  // generateContent takes no level on Gemini 2.5
-  ["gemini-2.5-flash", "google-genai", [], undefined, undefined],
-  [
-    "gemini-3.1-pro-preview",
-    "google-genai",
     ["low", "medium", "high"],
-    "high",
-    false,
+    "medium",
   ],
-  ["gemini-embedding-2", "google-official", [], undefined, undefined],
+  // the Flash Image models take "minimal" and "high" only, so every level runs at high
+  ["gemini-3.1-flash-image", "google-official", ["high"], "high"],
+  ["gemini-nano-banana-3", "google-official", ["medium", "high"], "medium"],
+  ["gemini-2.5-flash", "google-official", ["low", "high"], "high"],
+  // generateContent takes no level on Gemini 2.5
+  ["gemini-2.5-flash", "google-genai", [], undefined],
+  ["gemini-3.1-pro-preview", "google-genai", ["low", "medium", "high"], "high"],
+  ["gemini-embedding-2", "google-official", [], undefined],
   [
     "deepseek-v4-flash",
     "deepseek-official",
     ["none", "low", "high", "max"],
     "high",
-    true,
   ],
   // served by deepseek-speech, which sends no thinking parameter
-  ["deepseek-tts", "deepseek-official", [], undefined, undefined],
-  ["glm-5.3", "zai-official", ["low", "high", "max"], "max", false],
-  ["glm-5.2", "zai-official", ["none", "high", "max"], "max", true],
-  ["glm-5.1", "zai-official", ["none", "low"], "low", true],
-  ["kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max", true],
-  ["kimi-k2.6", "moonshot-official", ["none", "low"], "low", true],
+  ["deepseek-tts", "deepseek-official", [], undefined],
+  ["glm-5.3", "zai-official", ["low", "high", "max"], "max"],
+  ["glm-5.2", "zai-official", ["none", "high", "max"], "max"],
+  ["glm-5.1", "zai-official", ["none", "low"], "low"],
+  ["kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max"],
+  ["kimi-k2.6", "moonshot-official", ["none", "low"], "low"],
   // K2.5 documents no default: the median of two levels is the higher one
-  ["kimi-k2.5", "moonshot-official", ["none", "low"], "low", true],
+  ["kimi-k2.5", "moonshot-official", ["none", "low"], "low"],
   // Kimi K2.7 Code always thinks, so no level changes what it is sent
-  ["kimi-k2.7-code", "moonshot-official", [], undefined, undefined],
-  [
-    "MiniMax-M3",
-    "minimax-official",
-    ["none", "low", "medium", "high"],
-    "none",
-    true,
-  ],
-  ["MiniMax-M4", "minimax-official", ON, "max", false],
+  ["kimi-k2.7-code", "moonshot-official", [], undefined],
+  ["MiniMax-M3", "minimax-official", ["none", "low", "medium", "high"], "none"],
+  ["MiniMax-M4", "minimax-official", ON, "max"],
   [
     "Qwen/Qwen3.8-27B",
     "openai-chat-vllm-adapter",
     ["none", "low", "medium", "xhigh"],
     "xhigh",
-    true,
   ],
   [
     "deepseek-ai/DeepSeek-V4-Pro",
     "openai-chat-vllm-adapter",
     ["none", "high", "max"],
     "none",
-    true,
   ],
-  ["openai/gpt-6-astra", "openai-responses", ON, "high", false],
+  ["openai/gpt-6-astra", "openai-responses", ON, "high"],
   // a gateway runs none at low where the vendor cannot turn thinking off
-  ["anthropic/claude-opus-5.5", "openai-responses", ON, "high", false],
-  ["google/gemini-3.6-flash", "openai-responses", ON, "high", false],
+  ["anthropic/claude-opus-5.5", "openai-responses", ON, "medium"],
+  // a gateway row defaults as the same model does on its vendor's endpoint
+  ["google/gemini-3.6-flash", "openai-responses", ON, "medium"],
   // a model of no known family keeps the gateway's own levels
-  ["x-ai/grok-5", "openai-responses", ALL, "high", true],
-  ["claude-sonnet-5-5", "ant-messages", ON, "high", false],
+  ["x-ai/grok-5", "openai-responses", ALL, "high"],
+  ["claude-sonnet-5-5", "ant-messages", ON, "high"],
   // any reasoning_effort, sent only when a level is asked for
-  ["qwen3.6-plus", "openai-chat", ALL, "high", true],
+  ["qwen3.6-plus", "openai-chat", ALL, "high"],
   // the server routes a model of a known family to its vendor's client
-  ["gpt-6.1-terra", "mmsp", ALL, "medium", true],
-  [
-    "gemini-3.6-flash",
-    "mmsp",
-    ["none", "low", "medium", "high"],
-    "medium",
-    false,
-  ],
-  ["no-such-family-1", "mmsp", ALL, "high", true],
+  ["gpt-6.1-terra", "mmsp", ALL, "medium"],
+  ["gemini-3.6-flash", "mmsp", ["low", "medium", "high"], "medium"],
+  ["no-such-family-1", "mmsp", ALL, "high"],
 ];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -278,16 +248,14 @@ async function disagreements(
 
 describe("thinking levels per model", () => {
   test.each(FAMILY_CASES)(
-    "%s through %s lists %j with default %s, off switch %s",
-    (model, clientType, levels, defaultLevel, canDisable) => {
+    "%s through %s lists %j with default %s",
+    (model, clientType, levels, defaultLevel) => {
       expect(thinkingLevelsFor(model, clientType)).toEqual(levels);
       expect(defaultThinkingLevelFor(model, clientType)).toBe(defaultLevel);
-      expect(thinkingCanDisableFor(model, clientType)).toBe(canDisable);
       // the client class answers the same as the module function
       const ClientClass = client(model, clientType).constructor;
       expect(ClientClass.thinkingLevels(model)).toEqual(levels);
       expect(ClientClass.defaultThinkingLevel(model)).toBe(defaultLevel);
-      expect(ClientClass.thinkingCanDisable(model)).toBe(canDisable);
     },
   );
 
@@ -377,11 +345,8 @@ describe("thinking levels of the catalog", () => {
         wrong.push(`${where}: an empty list is omitted`);
       }
       if (listed.length === 0) {
-        if (
-          row.default_thinking_level !== undefined ||
-          row.thinking_can_disable !== undefined
-        ) {
-          wrong.push(`${where}: thinking fields without levels`);
+        if (row.default_thinking_level !== undefined) {
+          wrong.push(`${where}: a default without levels`);
         }
         continue;
       }
@@ -397,12 +362,6 @@ describe("thinking levels of the catalog", () => {
       }
       if (defaultLevel === undefined) {
         wrong.push(`${where}: no default`);
-      }
-      const canDisable = isStated(row)
-        ? listed.includes(ThinkingLevel.NONE)
-        : thinkingCanDisableFor(row.model, row.client);
-      if (row.thinking_can_disable !== canDisable) {
-        wrong.push(`${where}: off switch ${row.thinking_can_disable}`);
       }
     }
     expect(wrong).toEqual([]);
@@ -449,11 +408,7 @@ describe("thinking levels of the catalog", () => {
         `${row.model}|${routedClientType(row.model, null)}`,
       );
       const fields = (entry: typeof row | undefined) =>
-        canonical([
-          entry?.thinking_levels,
-          entry?.default_thinking_level,
-          entry?.thinking_can_disable,
-        ]);
+        canonical([entry?.thinking_levels, entry?.default_thinking_level]);
       if (vendor === undefined || fields(vendor) !== fields(row)) {
         wrong.push(row.model);
       }

@@ -27,9 +27,9 @@ import { ThinkingLevel } from "../types";
 // "you can still turn thinking off with `thinking: {"type": "disabled"}` at `high` effort or below"
 // (llmsdk_docs/claude5_5/docs/whats-new-haiku-5-5.md). Claude 4.5 has no adaptive thinking
 // ("adaptive thinking is not supported on this model", Opus 4.5 and Haiku 4.5 verified live
-// 2026-11-19), so it is listed.
-// Sonnet 5.5 drops only up-front thinking, with "between_tools".
-const BETWEEN_TOOLS = ["sonnet-5-5"];
+// 2026-11-19), so it is listed. Sonnet 5.5 has no "disabled" either: its "between_tools" drops
+// only the thinking before the first tool call, so it is not sent, and `none` runs at the lowest
+// effort too (MMSP-RFC-0014 §3.1).
 const DISABLED_THINKING = ["4-5", "4-6", "4-7", "4-8", "haiku-5-5"];
 // Opus 5 and Sonnet 5, told from their 5.5 successors by the "-5-5" those carry
 const DISABLED_THINKING_5_0 = ["opus-5", "sonnet-5"];
@@ -79,11 +79,9 @@ export function convertThinkingLevelToThinkingConfig(
     generation(model, DISABLED_THINKING) ||
     (generation(model, DISABLED_THINKING_5_0) &&
       !generation(model, CLAUDE_5_5));
-  const none = generation(model, BETWEEN_TOOLS)
-    ? { thinking: { type: "between_tools" } }
-    : takesDisabled
-      ? { thinking: { type: "disabled" } }
-      : { thinking: { type: "adaptive" }, output_config: { effort: "low" } };
+  const none = takesDisabled
+    ? { thinking: { type: "disabled" } }
+    : { thinking: { type: "adaptive" }, output_config: { effort: "low" } };
   const mapping: {
     [key: string]: {
       thinking?: { type: string; display?: string };
@@ -132,12 +130,4 @@ export function thinkingParams(model: string, level: ThinkingLevel): object {
 export function defaultThinkingLevel(model: string): ThinkingLevel | undefined {
   const lowered = model.toLowerCase();
   return DEFAULT_THINKING.find(([version]) => lowered.includes(version))?.[1];
-}
-
-/**
- * Whether `none` turns thinking off: Sonnet 5.5's "between_tools" only drops the thinking before
- * the first tool call.
- */
-export function thinkingCanDisable(model: string): boolean {
-  return !generation(model, BETWEEN_TOOLS);
 }

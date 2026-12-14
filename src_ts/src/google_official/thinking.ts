@@ -47,13 +47,17 @@ const MINIMAL_THINKING_MODELS: readonly string[] = [
 // What a request without a thinking level runs at, from each model's page: "high" on Gemini 3
 // Flash, 3.1 Pro, Neon and Hydrogen, "medium" on 3.6 to 3.8 Flash, Argon, Carbon and Nano Banana,
 // "minimal" on the Flash-Lite and Flash Image models (llmsdk_docs/gemini3*, gemini4,
-// gemini_interactions). Gemini Omni's is not documented. First match wins, so an image model is
+// gemini_interactions). No level sends "minimal", so those take the median of their levels, as
+// Gemini Omni does, whose default is not documented. First match wins, so an image model is
 // matched before the Flash-Lite it may contain.
-const DEFAULT_THINKING: readonly (readonly [string, ThinkingLevel])[] = [
+const DEFAULT_THINKING: readonly (readonly [
+  string,
+  ThinkingLevel | undefined,
+])[] = [
   ["gemini-nano-banana", ThinkingLevel.MEDIUM],
-  ["-image", ThinkingLevel.NONE],
-  ["gemini-3.1-flash-lite", ThinkingLevel.NONE],
-  ["gemini-3.5-flash-lite", ThinkingLevel.NONE],
+  ["-image", undefined],
+  ["gemini-3.1-flash-lite", undefined],
+  ["gemini-3.5-flash-lite", undefined],
   ["gemini-3-flash", ThinkingLevel.HIGH],
   ["gemini-3.1-pro", ThinkingLevel.HIGH],
   ["gemini-3.6-flash", ThinkingLevel.MEDIUM],
@@ -121,7 +125,8 @@ export function convertThinkingLevel(
   if (!thinkingLevel) return undefined;
 
   const mapping: { [key: string]: GeminiThinkingLevel } = {
-    [ThinkingLevel.NONE]: "minimal",
+    // "minimal" still thinks, so `none` runs as the lowest level above it (MMSP-RFC-0014 §3.1)
+    [ThinkingLevel.NONE]: "low",
     [ThinkingLevel.LOW]: "low",
     [ThinkingLevel.MEDIUM]: "medium",
     [ThinkingLevel.HIGH]: "high",
@@ -134,7 +139,10 @@ export function convertThinkingLevel(
   if (level === undefined) {
     return undefined;
   }
-  const supported = supportedThinkingLevels(model);
+  // "minimal" is never sent: it is not a level MMSP lists
+  const supported: GeminiThinkingLevel[] = supportedThinkingLevels(
+    model,
+  ).filter((accepted) => accepted !== "minimal");
   if (supported.length === 0) {
     // A model that takes no thinking_level at all has nothing to clamp onto, so the
     // parameter is omitted rather than turned into a failed request. thinking_summary
@@ -145,8 +153,8 @@ export function convertThinkingLevel(
     return level;
   }
   // Degrade silently to the nearest supported level; ties round up,
-  // e.g. MEDIUM becomes HIGH on gemini-3-pro and NONE maps to LOW on
-  // gemini-3.7-flash. `supported` is non-empty here, so the
+  // e.g. MEDIUM becomes HIGH on gemini-3-pro and NONE runs at HIGH on the
+  // Flash Image models. `supported` is non-empty here, so the
   // initial-value-less reduce cannot throw.
   const index = GEMINI_LEVEL_ORDER.indexOf(level);
   return supported.reduce((best, candidate) => {
@@ -183,11 +191,4 @@ export function thinkingParams(
 export function defaultThinkingLevel(model: string): ThinkingLevel | undefined {
   const lowered = model.toLowerCase();
   return DEFAULT_THINKING.find(([version]) => lowered.includes(version))?.[1];
-}
-
-/**
- * Whether `none` turns thinking off: never, as the lowest Gemini level, "minimal", still thinks.
- */
-export function thinkingCanDisable(): boolean {
-  return false;
 }

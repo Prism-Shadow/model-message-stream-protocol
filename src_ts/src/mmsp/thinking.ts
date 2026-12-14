@@ -20,7 +20,10 @@
  */
 
 import { ThinkingLevel } from "../types";
-import { upstreamThinking } from "../upstreamThinking";
+import {
+  upstreamDefaultThinkingLevel,
+  upstreamThinking,
+} from "../upstreamThinking";
 
 /**
  * The thinking parameters the server's upstream sends for the level: its vendor client's where
@@ -40,14 +43,5 @@ export function thinkingParams(
  * The vendor's documented default where the model's family is known.
  */
 export function defaultThinkingLevel(model: string): ThinkingLevel | undefined {
-  const upstream = upstreamThinking(model);
-  return upstream?.thinking.defaultThinkingLevel(upstream.model);
-}
-
-/**
- * Whether `none` turns thinking off: as on the model's vendor where its family is known.
- */
-export function thinkingCanDisable(model: string): boolean {
-  const upstream = upstreamThinking(model);
-  return upstream?.thinking.thinkingCanDisable?.(upstream.model) ?? true;
+  return upstreamDefaultThinkingLevel(model);
 }

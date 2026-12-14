@@ -344,18 +344,18 @@ def test_chat_app_serves_the_registry_to_the_model_menu():
     [
         pytest.param(
             {"model": "gpt-6.1-terra", "client_type": "openai-official"},
-            {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "medium", "can_disable": True},
+            {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "medium"},
             id="a model that tells all six apart",
         ),
         pytest.param(
             {"model": "deepseek-flash", "client_type": "deepseek-official"},
-            {"levels": ["none", "low", "high", "max"], "default": "high", "can_disable": True},
+            {"levels": ["none", "low", "high", "max"], "default": "high"},
             id="a model that runs some levels as others",
         ),
         pytest.param(
             {"model": "gemini-3.1-flash-lite", "client_type": "google-official"},
-            {"levels": ["none", "low", "medium", "high"], "default": "none", "can_disable": False},
-            id="a model whose none only asks for the least thinking",
+            {"levels": ["low", "medium", "high"], "default": "medium"},
+            id="a model that cannot turn thinking off",
         ),
         pytest.param(
             {
@@ -372,12 +372,12 @@ def test_chat_app_serves_the_registry_to_the_model_menu():
                 "client_type": "openai-chat",
                 "base_url": "https://api.fireworks.ai/inference/v1/",
             },
-            {"levels": ["none", "low", "high", "max"], "default": "max", "can_disable": True},
+            {"levels": ["none", "low", "high", "max"], "default": "max"},
             id="a catalog endpoint that states its levels",
         ),
         pytest.param(
             {"model": "my-model", "client_type": "openai-chat", "base_url": "https://llm.example.test/v1"},
-            {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "high", "can_disable": True},
+            {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "high"},
             id="a model id typed in for an endpoint the registry does not list",
         ),
         pytest.param({"model": "my-model"}, {"levels": []}, id="a model id with no client type to route it"),

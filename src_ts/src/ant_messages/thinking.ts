@@ -18,7 +18,10 @@
  */
 
 import { ThinkingLevel } from "../types";
-import { upstreamNoneLevel, upstreamThinking } from "../upstreamThinking";
+import {
+  upstreamDefaultThinkingLevel,
+  upstreamNoneLevel,
+} from "../upstreamThinking";
 
 /**
  * Convert ThinkingLevel enum to the Messages API thinking config. `none` runs at the level the
@@ -72,16 +75,9 @@ export function thinkingParams(model: string, level: ThinkingLevel): object {
 }
 
 /**
- * Unstated: the endpoint decides what a request without a thinking config runs at.
+ * The default the model's vendor documents, as the same model has on the vendor's endpoint, where
+ * its family is known; undefined otherwise, for the median.
  */
-export function defaultThinkingLevel(): ThinkingLevel | undefined {
-  return undefined;
-}
-
-/**
- * Whether `none` turns thinking off: as on the model's vendor where its family is known.
- */
-export function thinkingCanDisable(model: string): boolean {
-  const upstream = upstreamThinking(model);
-  return upstream?.thinking.thinkingCanDisable?.(upstream.model) ?? true;
+export function defaultThinkingLevel(model: string): ThinkingLevel | undefined {
+  return upstreamDefaultThinkingLevel(model);
 }

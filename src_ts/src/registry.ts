@@ -52,13 +52,12 @@ export interface ModelPricing {
  * recorded: applying one is the consumer's job.
  *
  * The thinking fields come from the row's client (`thinkingLevelsFor`, MMSP-RFC-0014) and are all
- * omitted where it sends no thinking parameter or the same one for every level.
- * `thinking_levels` are the levels that send distinct thinking parameters to the model, from lowest
- * to highest. `default_thinking_level` is the level its vendor documents for a request without
- * `thinking_level`, else the median of the listed levels (§3.3). `thinking_can_disable` says
- * whether `none` is listed and turns thinking off; where it is false, a listed `none` only asks for
- * the least thinking, and a consumer labels it so. Every row that lists levels has a default, so a
- * consumer always stores and shows an explicit level.
+ * omitted where it sends no thinking parameter, or the same parameters naming no level for every
+ * level. `thinking_levels` are the levels that send distinct thinking parameters to the model, from
+ * lowest to highest; `none` is among them exactly where it turns thinking off.
+ * `default_thinking_level` is the level its vendor documents for a request without
+ * `thinking_level`, else the median of the listed levels (§3.3). Every row that lists levels has a
+ * default, so a consumer always stores and shows an explicit level.
  *
  * A row sets `thinking_levels` itself only for a model that never reasons, a gateway that treats
  * the levels otherwise, or an openai-chat endpoint, with a comment saying why, and only to a subset
@@ -76,7 +75,6 @@ export interface SupportedModel {
   pricing?: ModelPricing;
   thinking_levels?: ThinkingLevel[];
   default_thinking_level?: ThinkingLevel;
-  thinking_can_disable?: boolean;
 }
 
 const GOOGLE = "https://generativelanguage.googleapis.com";

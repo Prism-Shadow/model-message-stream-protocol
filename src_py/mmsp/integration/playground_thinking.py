@@ -21,7 +21,7 @@ model id typed in gets them too. Mirrors playgroundThinking.ts.
 import os
 from typing import Any
 
-from ..client_thinking import default_thinking_level_for, thinking_can_disable_for, thinking_levels_for
+from ..client_thinking import default_thinking_level_for, thinking_levels_for
 from ..credentials import CLIENT_CREDENTIALS, routed_client_type
 from ..registry import list_supported_models
 
@@ -33,7 +33,7 @@ def _trimmed_url(url: str) -> str:
 def thinking_choices(model: str | None, client_type: str | None, base_url: str | None) -> dict[str, Any]:
     """
     The thinking choices of a model through a client type and base URL: the levels in order (``levels``),
-    the one to preselect (``default``) and whether ``none`` turns thinking off (``can_disable``). No levels
+    ``none`` among them only where it turns thinking off, and the one to preselect (``default``). No levels
     means the client sends nothing for any level.
 
     Args:
@@ -54,15 +54,10 @@ def thinking_choices(model: str | None, client_type: str | None, base_url: str |
             choices: dict[str, Any] = {"levels": list(entry.get("thinking_levels", []))}
             if "default_thinking_level" in entry:
                 choices["default"] = entry["default_thinking_level"]
-            if "thinking_can_disable" in entry:
-                choices["can_disable"] = entry["thinking_can_disable"]
             return choices
 
     choices = {"levels": thinking_levels_for(model, client_type)}
     default_level = default_thinking_level_for(model, client_type)
     if default_level is not None:
         choices["default"] = default_level
-    can_disable = thinking_can_disable_for(model, client_type)
-    if can_disable is not None:
-        choices["can_disable"] = can_disable
     return choices

@@ -60,7 +60,7 @@ description: UniConfig, the options of a request, and what each client sends for
 
 A value a client cannot send raises `UnsupportedParameterError` before the request goes out, naming the client and the parameter. A key a client has no use for is ignored. The tables below give both, per client.
 
-`thinking_level` never raises. Where a model cannot turn thinking off, `"none"` asks for the least of it: the lowest effort on Claude Opus 5.5, Fable 5 and Fable 5.1, GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra and GPT-6.2 Sol, GPT-5.4 Pro and GPT-5.5 Pro (`medium`), MiniMax-M4, MiniMax-M3.1-Flash, GLM-5.4 and GLM-5.3; no up-front thinking on Claude Sonnet 5.5; thinking as at any level on Kimi K2.7 Code; `minimal` or `low` on Gemini, whichever the model takes. GPT-6 Luna, GPT-6.1 Terra, Kimi K3 and Kimi K3.1 Pro take `"none"` as it is.
+`thinking_level` never raises. Where a model cannot turn thinking off, `"none"` asks for the least of it: the lowest effort on Claude Opus 5.5, Sonnet 5.5, Fable 5 and Fable 5.1, GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra and GPT-6.2 Sol, GPT-5.4 Pro and GPT-5.5 Pro (`medium`), MiniMax-M4, MiniMax-M3.1-Flash, GLM-5.4 and GLM-5.3; thinking as at any level on Kimi K2.7 Code; on Gemini, the lowest level the model takes other than `minimal`, which still thinks and is not sent. GPT-6 Luna, GPT-6.1 Terra, Kimi K3 and Kimi K3.1 Pro take `"none"` as it is.
 
 ## What each client sends
 
@@ -129,11 +129,11 @@ Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 cannot be forced to call a 
 
 ### `thinking_level`
 
-Each client sends the level as its protocol's effort: `output_config.effort` with adaptive thinking on the Anthropic clients, `reasoning.effort` on the Responses clients, `reasoning_effort` on Kimi K3 and K3.1 Pro and on GLM-5.2 and later (with thinking enabled), `thinking_level` on Gemini. Kimi K2 and GLM before 5.2 get a thinking type instead; `disabled` and `between_tools` are thinking types too. `openai-chat` sends the level as `reasoning_effort` under its own name, and nothing without a level, so the endpoint runs its default; to a model and endpoint with a catalog entry it sends only the levels the entry lists, and on Mistral's endpoint only to a model Mistral's model list says reasons. A gateway (`openai-responses`, `ant-messages`) sends `low` for `none` where the model's vendor cannot turn thinking off. The first row that matches applies.
+Each client sends the level as its protocol's effort: `output_config.effort` with adaptive thinking on the Anthropic clients, `reasoning.effort` on the Responses clients, `reasoning_effort` on Kimi K3 and K3.1 Pro and on GLM-5.2 and later (with thinking enabled), `thinking_level` on Gemini. Kimi K2 and GLM before 5.2 get a thinking type instead; `disabled` is a thinking type too. `openai-chat` sends the level as `reasoning_effort` under its own name, and nothing without a level, so the endpoint runs its default; to a model and endpoint with a catalog entry it sends only the levels the entry lists, and on Mistral's endpoint only to a model Mistral's model list says reasons. A gateway (`openai-responses`, `ant-messages`) sends `low` for `none` where the model's vendor cannot turn thinking off. The first row that matches applies.
 
 | Client and model | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic-official`: Claude Sonnet 5.5 | `between_tools` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `anthropic-official`: Claude Sonnet 5.5 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `anthropic-official`: Claude 4.6 | `disabled` | `low` | `medium` | `high` | `high` | `max` |
 | `anthropic-official`: Claude 4.5, 4.7, 4.8, Opus 5, Sonnet 5, Haiku 5.5; `ant-messages`: models whose vendor can turn thinking off, and models of no known family | `disabled` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `anthropic-official`: Claude Opus 5.5, Fable 5, Fable 5.1, and other Claude models | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
@@ -157,11 +157,11 @@ Each client sends the level as its protocol's effort: `output_config.effort` wit
 | `zai-official`: GLM-5.4, GLM-5.3, GLM-5.3-Flash, and other GLM models | `low` | `low` | `high` | `high` | `max` | `max` |
 | `google-official`, `google-genai`: Gemini Omni | `low` | `low` | `high` | `high` | `high` | `high` |
 | `google-official`: Gemini 4 Hydrogen, Gemini 4 Neon | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
-| `google-official`, `google-genai`: Nano Banana (`gemini-nano-banana-2.1`) | `minimal` | `medium` | `medium` | `high` | `high` | `high` |
-| `google-official`, `google-genai`: other image models | `minimal` | `minimal` | `high` | `high` | `high` | `high` |
+| `google-official`, `google-genai`: Nano Banana (`gemini-nano-banana-2.1`) | `medium` | `medium` | `medium` | `high` | `high` | `high` |
+| `google-official`, `google-genai`: other image models | `high` | `high` | `high` | `high` | `high` | `high` |
 | `google-genai`: Gemini 2.5 | not sent | not sent | not sent | not sent | not sent | not sent |
 | `google-official`: Gemini 2.5; `google-official`, `google-genai`: Gemini 3 Pro | `low` | `low` | `high` | `high` | `high` | `high` |
-| `google-official`, `google-genai`: Gemini 3 Flash, 3.1 Flash-Lite, 3.5 Flash, 3.5 Flash-Lite, 3.6 Flash, Robotics | `minimal` | `low` | `medium` | `high` | `high` | `high` |
+| `google-official`, `google-genai`: Gemini 3 Flash, 3.1 Flash-Lite, 3.5 Flash, 3.5 Flash-Lite, 3.6 Flash, Robotics | `low` | `low` | `medium` | `high` | `high` | `high` |
 | `google-official`, `google-genai`: other Gemini models | `low` | `low` | `medium` | `high` | `high` | `high` |
 
 `openai-chat-vllm-adapter` sends no `reasoning_effort`. It sets the switch the served model's chat template reads, as `chat_template_kwargs`:
@@ -175,7 +175,7 @@ Each client sends the level as its protocol's effort: `output_config.effort` wit
 
 `openai-embedding`, the web tool clients, the media clients and Gemini speech and embedding models ignore `thinking_level`.
 
-A model therefore tells apart only some of the six levels. `thinkingLevelsFor(model, clientType)` / `thinking_levels_for(model, client_type)` lists the ones that send something different, from lowest to highest, read off the tables above for any model id: `["none", "low", "high", "max"]` for `deepseek-v4-flash`, nothing where the client sends no level or the same one for all six. A level that collapses with others is listed under the name of the value it sends, else as the lowest of them, so `"xhigh"` runs as `"high"` on DeepSeek. `defaultThinkingLevelFor` / `default_thinking_level_for` gives the default level: the listed level a request without `thinking_level` runs at where the vendor documents it, else the median of the list (the higher middle one for an even count), which a host preselects but a request without a level does not send; an `openai-chat` catalog entry states the one its endpoint documents. `thinkingCanDisableFor` / `thinking_can_disable_for` says whether `none` turns thinking off: false where `none` is not listed or only asks for the least thinking, as Gemini's `minimal` and Sonnet 5.5's `between_tools` do, so label such a `none` as the least thinking. `appliedThinkingLevelFor(model, clientType, level)` / `applied_thinking_level_for` gives the listed level a level runs as. Each client class answers the same for its own models (`thinkingLevels(model)`, `defaultThinkingLevel(model)`, `thinkingCanDisable(model)` and `appliedThinkingLevel(model, level)`; snake_case in Python), and every catalog entry carries the same fields ([Models](/docs/models/)). The `mmsp` client answers for the vendor client a model id's family names, as the MMSP server routes it. Without a client type the model id's family picks the client; `CLIENT_TYPE` is not read. A level outside the list is sent as the level it runs as, without an error; with `MMSP_DEBUG` set, the request logs one line, such as `MMSP thinking level xhigh runs as high on deepseek-v4-flash (DeepSeekOfficialClient)`.
+A model therefore tells apart only some of the six levels. `thinkingLevelsFor(model, clientType)` / `thinking_levels_for(model, client_type)` lists the ones that send something different, from lowest to highest, read off the tables above for any model id: `["none", "low", "high", "max"]` for `deepseek-v4-flash`, nothing where the client sends no level or the same one for all six. A level that collapses with others is listed under the name of the value it sends, else as the lowest of them, so `"xhigh"` runs as `"high"` on DeepSeek. `defaultThinkingLevelFor` / `default_thinking_level_for` gives the default level: the listed level a request without `thinking_level` runs at where the vendor documents it, else the median of the list (the higher middle one for an even count), which a host preselects; a gateway client (`openai-responses`, `ant-messages`, `openai-chat`, `mmsp`) takes the default the vendor of the model it serves documents, where the model's family is known and the level is listed, so the same model defaults alike on every endpoint but a request without a level does not send; an `openai-chat` catalog entry states the one its endpoint documents. `none` is listed only where it turns thinking off; where a model cannot, `none` runs as its lowest listed level. `appliedThinkingLevelFor(model, clientType, level)` / `applied_thinking_level_for` gives the listed level a level runs as. Each client class answers the same for its own models (`thinkingLevels(model)`, `defaultThinkingLevel(model)` and `appliedThinkingLevel(model, level)`; snake_case in Python), and every catalog entry carries the same fields ([Models](/docs/models/)). The `mmsp` client answers for the vendor client a model id's family names, as the MMSP server routes it. Without a client type the model id's family picks the client; `CLIENT_TYPE` is not read. A level outside the list is sent as the level it runs as, without an error; with `MMSP_DEBUG` set, the request logs one line, such as `MMSP thinking level xhigh runs as high on deepseek-v4-flash (DeepSeekOfficialClient)`.
 
 ### `thinking_summary`
 
@@ -188,7 +188,7 @@ A model therefore tells apart only some of the six levels. `thinkingLevelsFor(mo
 | `google-genai` | `include_thoughts: true` | `include_thoughts: false` |
 | `openai-chat`, `openai-chat-vllm-adapter`, `minimax-official`, `moonshot-official`, `zai-official` | ignored | ignored |
 
-On the Anthropic clients, a summary asked for without a `thinking_level` turns adaptive thinking on; with thinking `disabled` or `between_tools`, nothing is sent. `openai-embedding`, the web tool clients, the media clients and Gemini speech and embedding models ignore it.
+On the Anthropic clients, a summary asked for without a `thinking_level` turns adaptive thinking on; with thinking `disabled`, nothing is sent. `openai-embedding`, the web tool clients, the media clients and Gemini speech and embedding models ignore it.
 
 ### `prompt_caching`
 

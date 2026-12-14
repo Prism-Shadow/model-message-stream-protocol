@@ -21,7 +21,7 @@ plugins a model id alone enables (MMSP-RFC-0014). It imports no SDK, mirroring t
 from typing import Any
 
 from ..types import ThinkingLevel
-from ..upstream_thinking import upstream_none_level, upstream_thinking
+from ..upstream_thinking import upstream_default_thinking_level, upstream_none_level
 from .plugins import PLUGINS
 
 
@@ -52,15 +52,6 @@ def thinking_params(model: str, level: ThinkingLevel) -> dict[str, Any]:
 
 
 def default_thinking_level(model: str) -> ThinkingLevel | None:
-    """Unstated: the endpoint decides what a request without an effort runs at."""
-    return None
-
-
-def thinking_can_disable(model: str) -> bool:
-    """Whether ``none`` turns thinking off: as on the model's vendor where its family is known."""
-    upstream = upstream_thinking(model)
-    if upstream is None:
-        return True
-    thinking, model_id = upstream
-    can_disable = getattr(thinking, "thinking_can_disable", None)
-    return True if can_disable is None else can_disable(model_id)
+    """The default the model's vendor documents, as the same model has on the vendor's endpoint, where its
+    family is known; None otherwise, for the median."""
+    return upstream_default_thinking_level(model)

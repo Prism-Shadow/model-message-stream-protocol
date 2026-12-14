@@ -66,7 +66,7 @@ models = list_supported_models(currency="CNY")  # "USD" by default
 
 </div>
 
-An entry's `thinking_levels` are the levels that send something different to its model, from lowest to highest; `default_thinking_level` is the one its vendor documents for a request without `thinking_level`, else the median of the list; and `thinking_can_disable` says whether `none` turns thinking off rather than asking for the least thinking. Every entry that lists levels has a default, so a host always stores and shows an explicit level. An `openai-chat` entry lists levels only where its endpoint is documented to take `reasoning_effort`, with the default the endpoint documents. All are left out where they do not apply, as on a model that never reasons.
+An entry's `thinking_levels` are the levels that send something different to its model, from lowest to highest; `default_thinking_level` is the one its vendor documents for a request without `thinking_level`, else the median of the list; a gateway entry takes the default its model's vendor documents, as the same model has on the vendor's endpoint, where the entry lists it. `none` is among the levels only where it turns thinking off. Every entry that lists levels has a default, so a host always stores and shows an explicit level. An `openai-chat` entry lists levels only where its endpoint is documented to take `reasoning_effort`, with the default the endpoint documents. All are left out where they do not apply, as on a model that never reasons.
 
 ## Compatible clients
 

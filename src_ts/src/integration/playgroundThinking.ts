@@ -18,23 +18,18 @@
  * derives, so a model id typed in gets them too.
  */
 
-import {
-  defaultThinkingLevelFor,
-  thinkingCanDisableFor,
-  thinkingLevelsFor,
-} from "../clientThinking";
+import { defaultThinkingLevelFor, thinkingLevelsFor } from "../clientThinking";
 import { CLIENT_CREDENTIALS, routedClientType } from "../credentials";
 import { listSupportedModels } from "../registry";
 import { ThinkingLevel } from "../types";
 
 /**
- * What the level menu shows: the levels in order, the one to preselect, and whether `none` turns
- * thinking off. No levels means the client sends nothing for any level.
+ * What the level menu shows: the levels in order, `none` among them only where it turns thinking
+ * off, and the one to preselect. No levels means the client sends nothing for any level.
  */
 export interface ThinkingChoices {
   levels: ThinkingLevel[];
   default?: ThinkingLevel;
-  can_disable?: boolean;
 }
 
 function trimmedUrl(url: string): string {
@@ -73,14 +68,11 @@ export function thinkingChoices(
     return {
       levels: row.thinking_levels ?? [],
       default: row.default_thinking_level,
-      can_disable: row.thinking_can_disable,
     };
   }
 
-  const levels = thinkingLevelsFor(model, clientType);
   return {
-    levels,
+    levels: thinkingLevelsFor(model, clientType),
     default: defaultThinkingLevelFor(model, clientType),
-    can_disable: thinkingCanDisableFor(model, clientType),
   };
 }

@@ -23,6 +23,7 @@
  */
 
 import { ThinkingLevel } from "../types";
+import { upstreamDefaultThinkingLevel } from "../upstreamThinking";
 
 export const statedPerRow = true;
 
@@ -37,9 +38,9 @@ export function thinkingParams(
 }
 
 /**
- * Not documented here: a request without a level sends no effort, and the endpoint decides, so a
- * model takes its registry row's stated default, else the median of the levels.
+ * The default the model's vendor documents where its family is known, as the same model has on the
+ * vendor's endpoint; a registry row's stated default comes first, and the median serves otherwise.
  */
-export function defaultThinkingLevel(): ThinkingLevel | undefined {
-  return undefined;
+export function defaultThinkingLevel(model: string): ThinkingLevel | undefined {
+  return upstreamDefaultThinkingLevel(model);
 }

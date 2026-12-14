@@ -44,7 +44,9 @@ class ClientThinking(Protocol):
 
     def thinking_params(self, model: str, level: ThinkingLevel) -> dict[str, Any] | None:
         """The part of a request the client builds from ``thinking_level`` for this model, after the plugins
-        the model id alone enables; None where it sends nothing."""
+        the model id alone enables; None where it sends nothing. Where the model cannot turn thinking off,
+        ``none`` sends what the lowest level above it sends, so ``none`` is listed exactly where it turns
+        thinking off (MMSP-RFC-0014 §3.1)."""
         ...
 
     def default_thinking_level(self, model: str) -> ThinkingLevel | None:
@@ -52,10 +54,6 @@ class ClientThinking(Protocol):
         where the vendor documents it or a live call recorded it; None otherwise."""
         ...
 
-    # Optional: ``thinking_can_disable(model) -> bool``, whether the parameters ``none`` sends turn
-    # thinking off; absent means they do. False where the lowest level only asks for the least thinking
-    # the model does (Gemini's "minimal", Claude Sonnet 5.5's "between_tools").
-    #
     # Optional: ``STATED_PER_ROW = True`` for a client whose endpoint varies (openai-chat): a registry row
     # lists levels only where it states the ones its endpoint takes, with their default.
 
@@ -65,18 +63,11 @@ class ThinkingFields(TypedDict, total=False):
 
     thinking_levels: list[ThinkingLevel]
     default_thinking_level: ThinkingLevel
-    thinking_can_disable: bool
 
 
 def _stated_per_row(thinking: ClientThinking | None) -> bool:
     """Whether a registry row states the levels this client's endpoint takes."""
     return thinking is not None and bool(getattr(thinking, "STATED_PER_ROW", False))
-
-
-def _client_can_disable(thinking: ClientThinking | None, model: str) -> bool:
-    """Whether the parameters ``none`` sends turn thinking off; a client that does not say means they do."""
-    can_disable = getattr(thinking, "thinking_can_disable", None) if thinking is not None else None
-    return True if can_disable is None else can_disable(model)
 
 
 def _string_values(value: Any, found: set[str]) -> set[str]:
@@ -102,7 +93,8 @@ def applied_thinking_levels(thinking: ClientThinking | None, model: str) -> dict
         model: The model id
 
     Returns:
-        A dict from each level to the level it runs as; empty when all six send the same
+        A dict from each level to the level it runs as; empty when all six send the same parameters and
+        those name no level
     """
     if thinking is None:
         return {}
@@ -112,10 +104,18 @@ def applied_thinking_levels(thinking: ClientThinking | None, model: str) -> dict
         params = thinking.thinking_params(model, level)
         key = json.dumps(params, sort_keys=True)
         groups.setdefault(key, ([], params))[0].append(level)
-    if len(groups) == 1:
-        return {}
-
     applied: dict[ThinkingLevel, ThinkingLevel] = {}
+    if len(groups) == 1:
+        # a model that runs every level alike lists that level where its parameters name it (Gemini
+        # Flash Image's "high"), and none otherwise
+        ((levels, params),) = groups.values()
+        values = _string_values(params, set())
+        named = next((level for level in levels if level.value in values), None)
+        if named is not None:
+            for level in levels:
+                applied[level] = named
+        return applied
+
     for levels, params in groups.values():
         # the level the parameters name, else the lowest of the group
         values = _string_values(params, set())
@@ -128,7 +128,7 @@ def applied_thinking_levels(thinking: ClientThinking | None, model: str) -> dict
 
 def thinking_levels_of(thinking: ClientThinking | None, model: str) -> list[ThinkingLevel]:
     """The listed levels of a model, from lowest to highest; empty where the client sends no thinking
-    parameter or the same one for every level."""
+    parameter, or the same parameters naming no level for every level."""
     listed = set(applied_thinking_levels(thinking, model).values())
     return [level for level in THINKING_LEVELS if level in listed]
 
@@ -154,23 +154,15 @@ def default_thinking_level_of(thinking: ClientThinking | None, model: str) -> Th
     if thinking is None:
         return None
 
-    documented = thinking.default_thinking_level(model)
-    if documented is None:
-        return median_thinking_level(thinking_levels_of(thinking, model))
-    return applied_thinking_level_of(thinking, model, documented)
+    documented = _documented_thinking_level_of(thinking, model)
+    return documented if documented is not None else median_thinking_level(thinking_levels_of(thinking, model))
 
 
-def thinking_can_disable_of(
-    thinking: ClientThinking | None, model: str, levels: Sequence[ThinkingLevel] | None = None
-) -> bool | None:
-    """Whether thinking can be turned off on this model, with ``none`` among these levels: False where
-    ``none`` is missing or only asks for the least thinking; None where no level is listed."""
-    if levels is None:
-        levels = thinking_levels_of(thinking, model)
-    if len(levels) == 0:
-        return None
-
-    return ThinkingLevel.NONE in levels and _client_can_disable(thinking, model)
+def _documented_thinking_level_of(thinking: ClientThinking | None, model: str) -> ThinkingLevel | None:
+    """The listed level of the default the vendor documents, a gateway's included; None where none is
+    documented or the model has no listed levels."""
+    documented = thinking.default_thinking_level(model) if thinking is not None else None
+    return None if documented is None else applied_thinking_level_of(thinking, model, documented)
 
 
 def thinking_fields_of(
@@ -178,7 +170,7 @@ def thinking_fields_of(
 ) -> ThinkingFields:
     """
     The thinking fields of a model through a client: its listed levels, or the ones a registry row states,
-    with the default level and whether thinking can be turned off.
+    with the default level.
 
     Args:
         thinking: The client's level mapping, or None for a client that sends no thinking parameter
@@ -197,12 +189,14 @@ def thinking_fields_of(
     if len(levels) == 0:
         return {}
 
-    default_level = stated.get("default_thinking_level")
-    if default_level is None:
-        default_level = default_thinking_level_of(thinking, model)
+    # the stated default, else the documented one where the row lists it, else the median of the row's own
+    # levels
+    documented = stated.get("default_thinking_level")
+    if documented is None:
+        documented = _documented_thinking_level_of(thinking, model)
+    default_level = documented if documented is not None and documented in levels else median_thinking_level(levels)
     fields: ThinkingFields = {"thinking_levels": levels}
-    if default_level is not None and default_level in levels:
+    if default_level is not None:
         fields["default_thinking_level"] = default_level
-    fields["thinking_can_disable"] = thinking_can_disable_of(thinking, model, levels)
 
     return fields

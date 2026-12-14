@@ -22,7 +22,6 @@ levels are the values of google-genai's ThinkingLevel.
 from typing import Any
 
 from ..google_official.thinking import default_thinking_level as _google_default_thinking_level
-from ..google_official.thinking import thinking_can_disable as _google_thinking_can_disable
 from ..types import ThinkingLevel
 
 
@@ -79,7 +78,8 @@ def supported_thinking_levels(model: str) -> tuple[str, ...]:
 def convert_thinking_level(model: str, thinking_level: ThinkingLevel | None) -> str | None:
     """Convert ThinkingLevel enum to the closest Gemini ThinkingLevel the model supports."""
     mapping = {
-        ThinkingLevel.NONE: "MINIMAL",
+        # "minimal" still thinks, so ``none`` runs as the lowest level above it (MMSP-RFC-0014 §3.1)
+        ThinkingLevel.NONE: "LOW",
         ThinkingLevel.LOW: "LOW",
         ThinkingLevel.MEDIUM: "MEDIUM",
         ThinkingLevel.HIGH: "HIGH",
@@ -90,7 +90,8 @@ def convert_thinking_level(model: str, thinking_level: ThinkingLevel | None) -> 
     level = mapping.get(thinking_level)
     if level is None:
         return None
-    supported = supported_thinking_levels(model)
+    # "minimal" is never sent: it is not a level MMSP lists
+    supported = tuple(accepted for accepted in supported_thinking_levels(model) if accepted != "MINIMAL")
     if not supported:
         # A model that takes no thinking_level at all has nothing to clamp onto, so the
         # parameter is omitted rather than turned into a failed request. thinking_summary
@@ -99,8 +100,8 @@ def convert_thinking_level(model: str, thinking_level: ThinkingLevel | None) -> 
     if level in supported:
         return level
     # Degrade silently to the nearest supported level; ties round up,
-    # e.g. MEDIUM becomes HIGH on gemini-3-pro and NONE maps to LOW on
-    # gemini-3.7-flash.
+    # e.g. MEDIUM becomes HIGH on gemini-3-pro and NONE runs at HIGH on the
+    # Flash Image models.
     index = _GEMINI_LEVEL_ORDER.index(level)
     return min(
         supported,
@@ -121,8 +122,3 @@ def default_thinking_level(model: str) -> ThinkingLevel | None:
     """The level a request without a thinking level runs at: Google's models default alike on
     generateContent and the Interactions API."""
     return _google_default_thinking_level(model)
-
-
-def thinking_can_disable(model: str) -> bool:
-    """Whether ``none`` turns thinking off: never, as on the Interactions API."""
-    return _google_thinking_can_disable(model)

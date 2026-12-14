@@ -200,10 +200,9 @@ class AnthropicOfficialClient(LLMClient):
             # adaptive thinking; a block carrying display but no output_config is accepted on
             # 4.6 through 5 (verified live 2026-09-03). A disabled block rejects display
             # ("thinking.disabled.display: Extra inputs are not permitted", 400, verified live
-            # 2026-10-23) and has no thinking to show, and between_tools takes none: its
-            # updates between tool calls always carry their text.
+            # 2026-10-23) and has no thinking to show.
             thinking = claude_config.setdefault("thinking", {"type": "adaptive"})
-            if thinking["type"] not in ("disabled", "between_tools"):
+            if thinking["type"] != "disabled":
                 thinking["display"] = "summarized" if config["thinking_summary"] else "omitted"
 
         # Convert tools to Claude's tool schema

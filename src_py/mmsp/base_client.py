@@ -36,7 +36,6 @@ from .thinking_levels import (
     ClientThinking,
     applied_thinking_level_of,
     default_thinking_level_of,
-    thinking_can_disable_of,
     thinking_levels_of,
 )
 from .types import ContentItem, FinishReason, ThinkingLevel, UniConfig, UniEvent, UniMessage, UsageMetadata
@@ -72,8 +71,8 @@ class LLMClient(ABC):
     def thinking_levels(cls, model: str) -> list[ThinkingLevel]:
         """
         The thinking levels that send distinct thinking parameters to this model, from lowest to highest;
-        empty where the client sends no thinking parameter or the same one for every level
-        (MMSP-RFC-0014 §3.1).
+        ``none`` among them exactly where it turns thinking off; empty where the client sends no thinking
+        parameter, or the same parameters naming no level for every level (MMSP-RFC-0014 §3.1).
         """
         return thinking_levels_of(cls._thinking, model)
 
@@ -89,14 +88,6 @@ class LLMClient(ABC):
         None where it has no listed levels (MMSP-RFC-0014 §3.3).
         """
         return default_thinking_level_of(cls._thinking, model)
-
-    @classmethod
-    def thinking_can_disable(cls, model: str) -> bool | None:
-        """
-        Whether thinking can be turned off on this model: True where ``none`` is listed and turns it off; None
-        where it has no listed levels (MMSP-RFC-0014 §3.3).
-        """
-        return thinking_can_disable_of(cls._thinking, model)
 
     @abstractmethod
     def transform_uni_config_to_model_config(self, config: UniConfig) -> Any:

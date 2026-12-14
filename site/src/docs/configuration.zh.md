@@ -60,7 +60,7 @@ description: UniConfig，请求的配置选项，以及每个客户端为它们�
 
 客户端无法发送的参数值会在请求发出前抛出 `UnsupportedParameterError`，并指明客户端和具体参数。客户端用不到的字段会被忽略。下面的表格按客户端给出这两种情况。
 
-`thinking_level` 永远不会抛错。模型无法关闭思考时，`"none"` 取最少的思考：Claude Opus 5.5、Fable 5、Fable 5.1，GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol，GPT-5.4 Pro 与 GPT-5.5 Pro（`medium`），MiniMax-M4、MiniMax-M3.1-Flash、GLM-5.4 和 GLM-5.3 上是最低的思考档位；Claude Sonnet 5.5 上是不在回答前思考；Kimi K2.7 Code 上与其他级别一样思考；Gemini 上是 `minimal` 或 `low`，取模型支持的那一个。GPT-6 Luna、GPT-6.1 Terra、Kimi K3 和 Kimi K3.1 Pro 原样接受 `"none"`。
+`thinking_level` 永远不会抛错。模型无法关闭思考时，`"none"` 取最少的思考：Claude Opus 5.5、Sonnet 5.5、Fable 5、Fable 5.1，GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol，GPT-5.4 Pro 与 GPT-5.5 Pro（`medium`），MiniMax-M4、MiniMax-M3.1-Flash、GLM-5.4 和 GLM-5.3 上是最低的思考档位；Kimi K2.7 Code 上与其他级别一样思考；Gemini 上是模型支持的、`minimal` 以外最低的级别，`minimal` 仍会思考，不会发送。GPT-6 Luna、GPT-6.1 Terra、Kimi K3 和 Kimi K3.1 Pro 原样接受 `"none"`。
 
 ## 每个客户端发送什么
 
@@ -129,11 +129,11 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 
 ### `thinking_level`
 
-每个客户端都把级别作为其协议的思考档位发送：Anthropic 的两个客户端上是自适应思考加 `output_config.effort`，Responses 客户端上是 `reasoning.effort`，Kimi K3、K3.1 Pro 和 GLM-5.2 及之后的 GLM（同时开启思考）上是 `reasoning_effort`，Gemini 上是 `thinking_level`。Kimi K2 和 GLM-5.2 之前的 GLM 改为发送思考类型；`disabled` 和 `between_tools` 也是思考类型。`openai-chat` 以级别本身的名称发送 `reasoning_effort`，不带级别时什么都不发送，由端点使用其默认值；对目录中有对应项的模型与端点，只发送该项列出的级别；在 Mistral 的端点上，只对 Mistral 模型列表标明会推理的模型发送。厂商无法关闭思考时，网关（`openai-responses`、`ant-messages`）对 `none` 发送 `low`。取第一个匹配的行。
+每个客户端都把级别作为其协议的思考档位发送：Anthropic 的两个客户端上是自适应思考加 `output_config.effort`，Responses 客户端上是 `reasoning.effort`，Kimi K3、K3.1 Pro 和 GLM-5.2 及之后的 GLM（同时开启思考）上是 `reasoning_effort`，Gemini 上是 `thinking_level`。Kimi K2 和 GLM-5.2 之前的 GLM 改为发送思考类型；`disabled` 也是思考类型。`openai-chat` 以级别本身的名称发送 `reasoning_effort`，不带级别时什么都不发送，由端点使用其默认值；对目录中有对应项的模型与端点，只发送该项列出的级别；在 Mistral 的端点上，只对 Mistral 模型列表标明会推理的模型发送。厂商无法关闭思考时，网关（`openai-responses`、`ant-messages`）对 `none` 发送 `low`。取第一个匹配的行。
 
 | 客户端与模型 | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic-official`：Claude Sonnet 5.5 | `between_tools` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `anthropic-official`：Claude Sonnet 5.5 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `anthropic-official`：Claude 4.6 | `disabled` | `low` | `medium` | `high` | `high` | `max` |
 | `anthropic-official`：Claude 4.5、4.7、4.8、Opus 5、Sonnet 5、Haiku 5.5；`ant-messages`：厂商可关闭思考的模型及系列未知的模型 | `disabled` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `anthropic-official`：Claude Opus 5.5、Fable 5、Fable 5.1 及其他 Claude 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
@@ -157,11 +157,11 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 | `zai-official`：GLM-5.4、GLM-5.3、GLM-5.3-Flash 及其他 GLM 模型 | `low` | `low` | `high` | `high` | `max` | `max` |
 | `google-official`、`google-genai`：Gemini Omni | `low` | `low` | `high` | `high` | `high` | `high` |
 | `google-official`：Gemini 4 Hydrogen、Gemini 4 Neon | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
-| `google-official`、`google-genai`：Nano Banana（`gemini-nano-banana-2.1`） | `minimal` | `medium` | `medium` | `high` | `high` | `high` |
-| `google-official`、`google-genai`：其他图像模型 | `minimal` | `minimal` | `high` | `high` | `high` | `high` |
+| `google-official`、`google-genai`：Nano Banana（`gemini-nano-banana-2.1`） | `medium` | `medium` | `medium` | `high` | `high` | `high` |
+| `google-official`、`google-genai`：其他图像模型 | `high` | `high` | `high` | `high` | `high` | `high` |
 | `google-genai`：Gemini 2.5 | 不发送 | 不发送 | 不发送 | 不发送 | 不发送 | 不发送 |
 | `google-official`：Gemini 2.5；`google-official`、`google-genai`：Gemini 3 Pro | `low` | `low` | `high` | `high` | `high` | `high` |
-| `google-official`、`google-genai`：Gemini 3 Flash、3.1 Flash-Lite、3.5 Flash、3.5 Flash-Lite、3.6 Flash、Robotics | `minimal` | `low` | `medium` | `high` | `high` | `high` |
+| `google-official`、`google-genai`：Gemini 3 Flash、3.1 Flash-Lite、3.5 Flash、3.5 Flash-Lite、3.6 Flash、Robotics | `low` | `low` | `medium` | `high` | `high` | `high` |
 | `google-official`、`google-genai`：其他 Gemini 模型 | `low` | `low` | `medium` | `high` | `high` | `high` |
 
 `openai-chat-vllm-adapter` 不发送 `reasoning_effort`，而是以 `chat_template_kwargs` 设置所部署模型的对话模板读取的开关：
@@ -175,7 +175,7 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 
 `openai-embedding`、网页工具客户端、媒体客户端和 Gemini 语音、向量模型忽略 `thinking_level`。
 
-因此一个模型只区分六个级别中的一部分。`thinkingLevelsFor(model, clientType)` / `thinking_levels_for(model, client_type)` 按上面的表格，对任意模型 id 列出发送内容各不相同的级别，从低到高：`deepseek-v4-flash` 上是 `["none", "low", "high", "max"]`；客户端不发送级别或六个级别发送相同内容时为空。与其他级别合并的级别，以其发送的值同名的级别列出，否则以其中最低的级别列出，所以 DeepSeek 上 `"xhigh"` 按 `"high"` 运行。`defaultThinkingLevelFor` / `default_thinking_level_for` 给出默认级别：厂商有文档时为不带 `thinking_level` 的请求所运行的列出级别，否则为列表的中位数（偶数个时取靠上的那一个），中位数仅供宿主预选，不带级别的请求并不会发送它；`openai-chat` 的目录项写明其端点文档给出的默认级别。`thinkingCanDisableFor` / `thinking_can_disable_for` 给出 `none` 是否关闭思考：`none` 未列出、或只要求最少思考（如 Gemini 的 `minimal` 与 Sonnet 5.5 的 `between_tools`）时为 false，此时应把 `none` 标为最少思考。`appliedThinkingLevelFor(model, clientType, level)` / `applied_thinking_level_for` 给出某个级别实际运行的列出级别。每个客户端类对自己的模型给出相同的结果（`thinkingLevels(model)`、`defaultThinkingLevel(model)`、`thinkingCanDisable(model)` 和 `appliedThinkingLevel(model, level)`，Python 中为 snake_case），目录中的每一项都带有相同的字段（[模型](/docs/models/)）。`mmsp` 客户端按模型 id 所属系列对应的厂商客户端作答，与 MMSP 服务端的路由一致。未给出客户端类型时由模型 id 的系列选择客户端，不读取 `CLIENT_TYPE`。列表之外的级别按其实际运行的级别发送，不会报错；设置 `MMSP_DEBUG` 时，请求会记录一行日志，例如 `MMSP thinking level xhigh runs as high on deepseek-v4-flash (DeepSeekOfficialClient)`。
+因此一个模型只区分六个级别中的一部分。`thinkingLevelsFor(model, clientType)` / `thinking_levels_for(model, client_type)` 按上面的表格，对任意模型 id 列出发送内容各不相同的级别，从低到高：`deepseek-v4-flash` 上是 `["none", "low", "high", "max"]`；客户端不发送级别或六个级别发送相同内容时为空。与其他级别合并的级别，以其发送的值同名的级别列出，否则以其中最低的级别列出，所以 DeepSeek 上 `"xhigh"` 按 `"high"` 运行。`defaultThinkingLevelFor` / `default_thinking_level_for` 给出默认级别：厂商有文档时为不带 `thinking_level` 的请求所运行的列出级别，否则为列表的中位数（偶数个时取靠上的那一个）；网关客户端（`openai-responses`、`ant-messages`、`openai-chat`、`mmsp`）在模型系列已知且该级别已列出时，取其所服务模型的厂商写明的默认级别，使同一模型在各端点上的默认级别一致；中位数仅供宿主预选，不带级别的请求并不会发送它；`openai-chat` 的目录项写明其端点文档给出的默认级别。只有 `none` 能关闭思考时才列出 `none`；模型无法关闭思考时，`none` 按其最低的列出级别运行。`appliedThinkingLevelFor(model, clientType, level)` / `applied_thinking_level_for` 给出某个级别实际运行的列出级别。每个客户端类对自己的模型给出相同的结果（`thinkingLevels(model)`、`defaultThinkingLevel(model)` 和 `appliedThinkingLevel(model, level)`，Python 中为 snake_case），目录中的每一项都带有相同的字段（[模型](/docs/models/)）。`mmsp` 客户端按模型 id 所属系列对应的厂商客户端作答，与 MMSP 服务端的路由一致。未给出客户端类型时由模型 id 的系列选择客户端，不读取 `CLIENT_TYPE`。列表之外的级别按其实际运行的级别发送，不会报错；设置 `MMSP_DEBUG` 时，请求会记录一行日志，例如 `MMSP thinking level xhigh runs as high on deepseek-v4-flash (DeepSeekOfficialClient)`。
 
 ### `thinking_summary`
 
@@ -188,7 +188,7 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 | `google-genai` | `include_thoughts: true` | `include_thoughts: false` |
 | `openai-chat`、`openai-chat-vllm-adapter`、`minimax-official`、`moonshot-official`、`zai-official` | 忽略 | 忽略 |
 
-在 Anthropic 的两个客户端上，没有 `thinking_level` 时请求摘要会开启自适应思考；思考类型为 `disabled` 或 `between_tools` 时不发送。`openai-embedding`、网页工具客户端、媒体客户端和 Gemini 语音、向量模型忽略它。
+在 Anthropic 的两个客户端上，没有 `thinking_level` 时请求摘要会开启自适应思考；思考类型为 `disabled` 时不发送。`openai-embedding`、网页工具客户端、媒体客户端和 Gemini 语音、向量模型忽略它。
 
 ### `prompt_caching`
 

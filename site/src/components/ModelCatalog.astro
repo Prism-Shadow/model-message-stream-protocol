@@ -54,15 +54,14 @@ const ROW_ICONS = {
 
 const price = (value: number | undefined) => (value === undefined ? undefined : formatPrice(value));
 // the six thinking levels, lowest first: a row's ladder has a rung for each, and a level the model tells
-// apart from the others is drawn; none is a ring where it turns thinking off and a stub where it only
-// asks for the least thinking (MMSP-RFC-0014)
+// apart from the others is drawn, and none, listed only where it turns thinking off, is a ring
+// (MMSP-RFC-0014)
 const LEVELS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
-const thinkingName = (level: string, canDisable: boolean | undefined) =>
-  level === "none" ? `none (${canDisable ? s.thinking.off : s.thinking.minimal})` : level;
-const thinkingSummary = (row: { thinking_levels?: string[]; default_thinking_level?: string; thinking_can_disable?: boolean }) =>
+const thinkingName = (level: string) => (level === "none" ? `none (${s.thinking.off})` : level);
+const thinkingSummary = (row: { thinking_levels?: string[]; default_thinking_level?: string }) =>
   s.thinking.listed
-    .replace("{levels}", row.thinking_levels!.map((level) => thinkingName(level, row.thinking_can_disable)).join(" · "))
-    .replace("{default}", thinkingName(row.default_thinking_level!, row.thinking_can_disable));
+    .replace("{levels}", row.thinking_levels!.map(thinkingName).join(" · "))
+    .replace("{default}", thinkingName(row.default_thinking_level!));
 // the providers the rows name, once each, in the order they first appear; a row points at its
 // provider by index (data-p), and the dialog reads the name and key variable of its kit from here
 const kitProviders: KitProvider[] = [];
@@ -290,7 +289,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
                         <span
                           class:list={[
                             "rung",
-                            level === "none" && (row.thinking_can_disable ? "rung-off" : "rung-least"),
+                            level === "none" && "rung-off",
                             levels.includes(level) && "rung-listed",
                             level === defaultLevel && "rung-default",
                           ]}
@@ -298,7 +297,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
                         />
                       ))}
                     </span>
-                    <span class="mono text-[13px]">{defaultLevel === "none" && !row.thinking_can_disable ? s.thinking.minimal : defaultLevel}</span>
+                    <span class="mono text-[13px]">{defaultLevel}</span>
                   </span>
                 ) : (
                   <span class="text-gray-300 dark:text-gray-600">—</span>
@@ -478,7 +477,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     flex: none;
   }
   /* the thinking ladder: a rung per level, rising from none to max, on one baseline; a level the model
-     tells apart is drawn, its default darkest, and none is a ring where it turns thinking off */
+     tells apart is drawn, its default darkest, and none, which turns thinking off, is a ring */
   .thinking-ladder {
     display: inline-flex;
     flex: none;
@@ -507,9 +506,6 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
   }
   .dark .rung-default {
     background: var(--color-gray-100);
-  }
-  .rung-least {
-    height: 2px;
   }
   .rung.rung-off {
     width: 5px;

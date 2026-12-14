@@ -30,7 +30,6 @@ from mmsp import (
     applied_thinking_level_for,
     default_thinking_level_for,
     list_supported_models,
-    thinking_can_disable_for,
     thinking_levels_for,
 )
 from mmsp.credentials import CLIENT_CREDENTIALS, routed_client_type
@@ -43,58 +42,63 @@ ON = ["low", "medium", "high", "xhigh", "max"]
 # One model of each family and client type: its listed levels, its default level (documented, or else the
 # median of the listed levels), and whether thinking can be turned off. Mirrored in thinking-levels.test.ts.
 FAMILY_CASES = [
-    ("gpt-6.1-terra", "openai-official", ALL, "medium", True),
+    ("gpt-6.1-terra", "openai-official", ALL, "medium"),
     # GPT-6 Astra has no off switch, so none runs at low; its default is the median
-    ("gpt-6-astra", "openai-official", ON, "high", False),
+    ("gpt-6-astra", "openai-official", ON, "high"),
     # GPT-5.4 stops at xhigh, so max runs as xhigh
-    ("gpt-5.4", "openai-official", ["none", "low", "medium", "high", "xhigh"], "medium", True),
+    ("gpt-5.4", "openai-official", ["none", "low", "medium", "high", "xhigh"], "medium"),
     # the Pro models take medium to xhigh only
-    ("gpt-5.4-pro", "openai-official", ["medium", "high", "xhigh"], "high", False),
+    ("gpt-5.4-pro", "openai-official", ["medium", "high", "xhigh"], "high"),
     # Claude 4.6 has no xhigh, so it runs at high
-    ("claude-opus-4-6", "anthropic-official", ["none", "low", "medium", "high", "max"], "none", True),
-    # Sonnet 5.5's none is thinking between tools only, so it does not turn thinking off
-    ("claude-sonnet-5-5", "anthropic-official", ALL, "high", False),
-    ("claude-opus-5-5", "anthropic-official", ON, "medium", False),
+    ("claude-opus-4-6", "anthropic-official", ["none", "low", "medium", "high", "max"], "none"),
+    # Sonnet 5.5 cannot turn thinking off ("between_tools" still thinks), so none runs at low
+    ("claude-sonnet-5-5", "anthropic-official", ON, "high"),
+    ("claude-opus-5-5", "anthropic-official", ON, "medium"),
     # Haiku 5.5 takes "disabled" at high effort or below (Anthropic's docs)
-    ("claude-haiku-5-5", "anthropic-official", ALL, "medium", True),
-    ("gemini-3.1-pro-preview", "google-official", ["low", "medium", "high"], "high", False),
-    ("gemini-4-neon", "google-official", ["low", "medium", "high", "xhigh"], "high", False),
-    # "minimal" is distinct from low, so none is listed, but it still thinks
-    ("gemini-3.1-flash-lite", "google-official", ["none", "low", "medium", "high"], "none", False),
-    ("gemini-2.5-flash", "google-official", ["low", "high"], "high", False),
+    ("claude-haiku-5-5", "anthropic-official", ALL, "medium"),
+    ("gemini-3.1-pro-preview", "google-official", ["low", "medium", "high"], "high"),
+    ("gemini-4-neon", "google-official", ["low", "medium", "high", "xhigh"], "high"),
+    # "minimal" still thinks, so none runs at low and is not listed; the documented default,
+    # "minimal", is no level, so the default is the median
+    ("gemini-3.1-flash-lite", "google-official", ["low", "medium", "high"], "medium"),
+    # the Flash Image models take "minimal" and "high" only, so every level runs at high
+    ("gemini-3.1-flash-image", "google-official", ["high"], "high"),
+    ("gemini-nano-banana-3", "google-official", ["medium", "high"], "medium"),
+    ("gemini-2.5-flash", "google-official", ["low", "high"], "high"),
     # generateContent takes no level on Gemini 2.5
-    ("gemini-2.5-flash", "google-genai", [], None, None),
-    ("gemini-3.1-pro-preview", "google-genai", ["low", "medium", "high"], "high", False),
-    ("gemini-embedding-2", "google-official", [], None, None),
-    ("deepseek-v4-flash", "deepseek-official", ["none", "low", "high", "max"], "high", True),
+    ("gemini-2.5-flash", "google-genai", [], None),
+    ("gemini-3.1-pro-preview", "google-genai", ["low", "medium", "high"], "high"),
+    ("gemini-embedding-2", "google-official", [], None),
+    ("deepseek-v4-flash", "deepseek-official", ["none", "low", "high", "max"], "high"),
     # served by deepseek-speech, which sends no thinking parameter
-    ("deepseek-tts", "deepseek-official", [], None, None),
-    ("glm-5.3", "zai-official", ["low", "high", "max"], "max", False),
-    ("glm-5.2", "zai-official", ["none", "high", "max"], "max", True),
-    ("glm-5.1", "zai-official", ["none", "low"], "low", True),
-    ("kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max", True),
-    ("kimi-k2.6", "moonshot-official", ["none", "low"], "low", True),
+    ("deepseek-tts", "deepseek-official", [], None),
+    ("glm-5.3", "zai-official", ["low", "high", "max"], "max"),
+    ("glm-5.2", "zai-official", ["none", "high", "max"], "max"),
+    ("glm-5.1", "zai-official", ["none", "low"], "low"),
+    ("kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max"),
+    ("kimi-k2.6", "moonshot-official", ["none", "low"], "low"),
     # K2.5 documents no default: the median of two levels is the higher one
-    ("kimi-k2.5", "moonshot-official", ["none", "low"], "low", True),
+    ("kimi-k2.5", "moonshot-official", ["none", "low"], "low"),
     # Kimi K2.7 Code always thinks, so no level changes what it is sent
-    ("kimi-k2.7-code", "moonshot-official", [], None, None),
-    ("MiniMax-M3", "minimax-official", ["none", "low", "medium", "high"], "none", True),
-    ("MiniMax-M4", "minimax-official", ON, "max", False),
-    ("Qwen/Qwen3.8-27B", "openai-chat-vllm-adapter", ["none", "low", "medium", "xhigh"], "xhigh", True),
-    ("deepseek-ai/DeepSeek-V4-Pro", "openai-chat-vllm-adapter", ["none", "high", "max"], "none", True),
-    ("openai/gpt-6-astra", "openai-responses", ON, "high", False),
+    ("kimi-k2.7-code", "moonshot-official", [], None),
+    ("MiniMax-M3", "minimax-official", ["none", "low", "medium", "high"], "none"),
+    ("MiniMax-M4", "minimax-official", ON, "max"),
+    ("Qwen/Qwen3.8-27B", "openai-chat-vllm-adapter", ["none", "low", "medium", "xhigh"], "xhigh"),
+    ("deepseek-ai/DeepSeek-V4-Pro", "openai-chat-vllm-adapter", ["none", "high", "max"], "none"),
+    ("openai/gpt-6-astra", "openai-responses", ON, "high"),
     # a gateway runs none at low where the vendor cannot turn thinking off
-    ("anthropic/claude-opus-5.5", "openai-responses", ON, "high", False),
-    ("google/gemini-3.6-flash", "openai-responses", ON, "high", False),
+    ("anthropic/claude-opus-5.5", "openai-responses", ON, "medium"),
+    # a gateway row defaults as the same model does on its vendor's endpoint
+    ("google/gemini-3.6-flash", "openai-responses", ON, "medium"),
     # a model of no known family keeps the gateway's own levels
-    ("x-ai/grok-5", "openai-responses", ALL, "high", True),
-    ("claude-sonnet-5-5", "ant-messages", ON, "high", False),
+    ("x-ai/grok-5", "openai-responses", ALL, "high"),
+    ("claude-sonnet-5-5", "ant-messages", ON, "high"),
     # any reasoning_effort, sent only when a level is asked for
-    ("qwen3.6-plus", "openai-chat", ALL, "high", True),
+    ("qwen3.6-plus", "openai-chat", ALL, "high"),
     # the server routes a model of a known family to its vendor's client
-    ("gpt-6.1-terra", "mmsp", ALL, "medium", True),
-    ("gemini-3.6-flash", "mmsp", ["none", "low", "medium", "high"], "medium", False),
-    ("no-such-family-1", "mmsp", ALL, "high", True),
+    ("gpt-6.1-terra", "mmsp", ALL, "medium"),
+    ("gemini-3.6-flash", "mmsp", ["low", "medium", "high"], "medium"),
+    ("no-such-family-1", "mmsp", ALL, "high"),
 ]
 
 MESSAGES = [{"role": "user", "content_items": [{"type": "text.done", "text": "Hi"}]}]
@@ -147,24 +151,22 @@ async def _disagreements(model: str, client_type: str, base_url: str | None = No
     return found
 
 
-@pytest.mark.parametrize(("model", "client_type", "levels", "default_level", "can_disable"), FAMILY_CASES)
-def test_a_family_lists_its_levels_default_and_off_switch(
-    model: str, client_type: str, levels: list[str], default_level: str | None, can_disable: bool | None
+@pytest.mark.parametrize(("model", "client_type", "levels", "default_level"), FAMILY_CASES)
+def test_a_family_lists_its_levels_and_default(
+    model: str, client_type: str, levels: list[str], default_level: str | None
 ):
     assert thinking_levels_for(model, client_type) == levels
     assert default_thinking_level_for(model, client_type) == default_level
-    assert thinking_can_disable_for(model, client_type) is can_disable
     # the client class answers the same as the module function
     client_class = type(_client(model, client_type))
     assert client_class.thinking_levels(model) == levels
     assert client_class.default_thinking_level(model) == default_level
-    assert client_class.thinking_can_disable(model) is can_disable
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("model", "client_type", "levels", "default_level", "can_disable"), FAMILY_CASES)
+@pytest.mark.parametrize(("model", "client_type", "levels", "default_level"), FAMILY_CASES)
 async def test_a_family_builds_a_distinct_request_for_each_listed_level(
-    model: str, client_type: str, levels: list[str], default_level: str | None, can_disable: bool | None
+    model: str, client_type: str, levels: list[str], default_level: str | None
 ):
     assert await _disagreements(model, client_type) == []
 
@@ -210,8 +212,8 @@ def test_every_row_lists_a_subset_of_what_its_client_derives_low_to_high_with_a_
         if "thinking_levels" in row and not row["thinking_levels"]:
             wrong.append(f"{where}: an empty list is omitted")
         if not listed:
-            if any(field in row for field in ("default_thinking_level", "thinking_can_disable")):
-                wrong.append(f"{where}: thinking fields without levels")
+            if "default_thinking_level" in row:
+                wrong.append(f"{where}: a default without levels")
             continue
         default_level = row.get("default_thinking_level")
         if default_level is not None and default_level not in listed:
@@ -220,11 +222,6 @@ def test_every_row_lists_a_subset_of_what_its_client_derives_low_to_high_with_a_
             wrong.append(f"{where}: default {default_level} is not derived")
         if default_level is None:
             wrong.append(f"{where}: no default")
-        can_disable = (
-            ThinkingLevel.NONE in listed if _is_stated(row) else thinking_can_disable_for(row["model"], row["client"])
-        )
-        if row.get("thinking_can_disable") is not can_disable:
-            wrong.append(f"{where}: off switch {row.get('thinking_can_disable')}")
     assert wrong == []
 
 
@@ -264,11 +261,7 @@ def test_a_penguin_go_row_lists_the_levels_of_the_same_model_on_its_vendor_s_end
 
     def fields(entry: dict[str, Any] | None) -> tuple[Any, ...]:
         entry = entry or {}
-        return (
-            entry.get("thinking_levels"),
-            entry.get("default_thinking_level"),
-            entry.get("thinking_can_disable"),
-        )
+        return (entry.get("thinking_levels"), entry.get("default_thinking_level"))
 
     wrong = []
     for row in rows:
@@ -282,7 +275,7 @@ def test_a_penguin_go_row_lists_the_levels_of_the_same_model_on_its_vendor_s_end
 
 def test_the_rows_and_the_family_cases_reach_every_client_type():
     reached = {routed_client_type(row["model"], row["client"]) for row in list_supported_models()}
-    reached |= {routed_client_type(model, client_type) for model, client_type, _levels, _default, _off in FAMILY_CASES}
+    reached |= {routed_client_type(model, client_type) for model, client_type, _levels, _default in FAMILY_CASES}
     assert sorted(reached) == sorted(CLIENT_CREDENTIALS)
 
 

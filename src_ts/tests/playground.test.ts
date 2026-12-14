@@ -419,7 +419,6 @@ describe("Playground", () => {
       {
         levels: ["none", "low", "medium", "high", "xhigh", "max"],
         default: "medium",
-        can_disable: true,
       },
     ],
     [
@@ -428,17 +427,12 @@ describe("Playground", () => {
       {
         levels: ["none", "low", "high", "max"],
         default: "high",
-        can_disable: true,
       },
     ],
     [
-      "a model whose none only asks for the least thinking",
+      "a model that cannot turn thinking off",
       { model: "gemini-3.1-flash-lite", client_type: "google-official" },
-      {
-        levels: ["none", "low", "medium", "high"],
-        default: "none",
-        can_disable: false,
-      },
+      { levels: ["low", "medium", "high"], default: "medium" },
     ],
     [
       "a catalog endpoint not verified to take reasoning_effort",
@@ -459,7 +453,6 @@ describe("Playground", () => {
       {
         levels: ["none", "low", "high", "max"],
         default: "max",
-        can_disable: true,
       },
     ],
     [
@@ -472,7 +465,6 @@ describe("Playground", () => {
       {
         levels: ["none", "low", "medium", "high", "xhigh", "max"],
         default: "high",
-        can_disable: true,
       },
     ],
     [

@@ -262,13 +262,9 @@ export class AnthropicOfficialClient extends LLMClient {
       // adaptive thinking; a block carrying display but no output_config is accepted on
       // 4.6 through 5 (verified live 2026-09-03). A disabled block rejects display
       // ("thinking.disabled.display: Extra inputs are not permitted", 400, verified live
-      // 2026-10-23) and has no thinking to show, and between_tools takes none: its
-      // updates between tool calls always carry their text.
+      // 2026-10-23) and has no thinking to show.
       claudeConfig.thinking = claudeConfig.thinking ?? { type: "adaptive" };
-      if (
-        claudeConfig.thinking.type !== "disabled" &&
-        claudeConfig.thinking.type !== "between_tools"
-      ) {
+      if (claudeConfig.thinking.type !== "disabled") {
         claudeConfig.thinking.display = config.thinking_summary
           ? "summarized"
           : "omitted";

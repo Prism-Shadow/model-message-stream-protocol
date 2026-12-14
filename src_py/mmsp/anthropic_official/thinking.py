@@ -31,9 +31,9 @@ from ..types import ThinkingLevel
 # "you can still turn thinking off with `thinking: {"type": "disabled"}` at `high` effort or below"
 # (llmsdk_docs/claude5_5/docs/whats-new-haiku-5-5.md). Claude 4.5 has no adaptive thinking
 # ("adaptive thinking is not supported on this model", Opus 4.5 and Haiku 4.5 verified live
-# 2026-11-19), so it is listed.
-# Sonnet 5.5 drops only up-front thinking, with "between_tools".
-_BETWEEN_TOOLS = ("sonnet-5-5",)
+# 2026-11-19), so it is listed. Sonnet 5.5 has no "disabled" either: its "between_tools" drops
+# only the thinking before the first tool call, so it is not sent, and ``none`` runs at the lowest
+# effort too (MMSP-RFC-0014 §3.1).
 _DISABLED_THINKING = ("4-5", "4-6", "4-7", "4-8", "haiku-5-5")
 # Opus 5 and Sonnet 5, told from their 5.5 successors by the "-5-5" those carry
 _DISABLED_THINKING_5_0 = ("opus-5", "sonnet-5")
@@ -67,9 +67,8 @@ def _generation(model: str, versions: tuple[str, ...]) -> bool:
 
 def convert_thinking_level_to_thinking_config(model: str, thinking_level: ThinkingLevel) -> dict[str, Any]:
     """Convert ThinkingLevel enum to Claude's adaptive thinking config."""
-    if _generation(model, _BETWEEN_TOOLS):
-        none: dict[str, Any] = {"thinking": {"type": "between_tools"}}
-    elif _generation(model, _DISABLED_THINKING) or (
+    none: dict[str, Any]
+    if _generation(model, _DISABLED_THINKING) or (
         _generation(model, _DISABLED_THINKING_5_0) and not _generation(model, _CLAUDE_5_5)
     ):
         # without a thinking block Opus 5 still runs adaptive thinking (verified live 2026-10-23)
@@ -101,9 +100,3 @@ def default_thinking_level(model: str) -> ThinkingLevel | None:
     """The level a request without a thinking config runs at, where documented."""
     lowered = model.lower()
     return next((level for version, level in _DEFAULT_THINKING if version in lowered), None)
-
-
-def thinking_can_disable(model: str) -> bool:
-    """Whether ``none`` turns thinking off: Sonnet 5.5's "between_tools" only drops the thinking before the
-    first tool call."""
-    return not _generation(model, _BETWEEN_TOOLS)
