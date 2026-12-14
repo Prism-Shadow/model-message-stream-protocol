@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** feature
 - **Scope:** `site`
-- **PR:** [#PR](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/PR)
+- **PR:** [#387](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/387)
 
 [English](2026-12-14-site-catalog-polish.md)
 
