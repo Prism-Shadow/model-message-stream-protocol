@@ -28,6 +28,7 @@ from mmsp.abort_signal import AbortSignal
 from mmsp.integration import playground
 from mmsp.integration.playground import create_chat_app
 from mmsp.integration.server import SERVER_TEMPLATE, load_server_config
+from mmsp.types import text_counts
 
 
 # The rows build real upstream clients, whose constructors reach no network, and the server listens
@@ -803,7 +804,9 @@ def _probe_client(
     """A client class that records how it was built and asked, then streams `events` or raises `error`."""
 
     class ProbeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             captured["options"] = {
                 "model": model,
                 "api_key": api_key,
@@ -834,7 +837,12 @@ def _event(event_type: str, items: list[dict[str, Any]], usage: dict[str, Any] |
     }
 
 
-_USAGE = {"cached_tokens": None, "prompt_tokens": 3, "thoughts_tokens": None, "response_tokens": 1}
+_USAGE = {
+    "cached_tokens": None,
+    "prompt_tokens": text_counts(3),
+    "thoughts_tokens": None,
+    "response_tokens": text_counts(1),
+}
 _ANSWER = [_event("delta", [{"type": "text.delta", "text": "1 2 3"}]), _event("stop", [], _USAGE)]
 
 
@@ -930,7 +938,9 @@ def test_test_times_out(monkeypatch: pytest.MonkeyPatch):
     captured: dict[str, Any] = {}
 
     class SilentClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response(self, messages, config, signal=None):

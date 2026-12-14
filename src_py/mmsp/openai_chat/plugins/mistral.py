@@ -98,6 +98,8 @@ class MistralPlugin(ClientPlugin):
                     *content,
                 ]
 
+        # Mistral validates the effort per model, so its own mapping replaces the generic one
+        request.pop("reasoning_effort", None)
         effort = _REASONING_EFFORT.get(config.get("thinking_level"))
         if effort is not None and await self._model_reasons():
             request["reasoning_effort"] = effort

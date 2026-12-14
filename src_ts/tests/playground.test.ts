@@ -21,7 +21,7 @@ import {
   testUpstream,
 } from "../src/integration/playground";
 import { listSupportedModels } from "../src/registry";
-import { UniConfig, UniEvent, UniMessage } from "../src/types";
+import { textCounts, UniConfig, UniEvent, UniMessage } from "../src/types";
 
 let mockLastStreamingOptions: {
   message: UniMessage;
@@ -60,9 +60,9 @@ const mockEvents: UniEvent[] = [
     content_items: [],
     usage_metadata: {
       cached_tokens: null,
-      prompt_tokens: 3,
+      prompt_tokens: textCounts(3),
       thoughts_tokens: null,
-      response_tokens: 1,
+      response_tokens: textCounts(1),
     },
     finish_reason: "stop",
     created_at: 0,
@@ -410,6 +410,96 @@ describe("Playground", () => {
     });
   });
 
+  // the level menu follows the chosen model, client type and base URL: a registry row's `thinking`
+  // where one matches, else the client's, and nothing where the client sends no level
+  test.each([
+    [
+      "a model that tells all six apart",
+      { model: "gpt-6.1-terra", client_type: "openai-official" },
+      {
+        thinking: {
+          levels: ["none", "low", "medium", "high", "xhigh", "max"],
+          default: "medium",
+          applies_as: {},
+        },
+      },
+    ],
+    [
+      "a model that runs some levels as others",
+      { model: "deepseek-flash", client_type: "deepseek-official" },
+      {
+        thinking: {
+          levels: ["none", "low", "high", "max"],
+          default: "high",
+          applies_as: { medium: "high", xhigh: "high" },
+        },
+      },
+    ],
+    [
+      "a model that cannot turn thinking off",
+      { model: "gemini-3.1-flash-lite", client_type: "google-official" },
+      {
+        thinking: {
+          levels: ["low", "medium", "high"],
+          default: "medium",
+          applies_as: { none: "low", xhigh: "high", max: "high" },
+        },
+      },
+    ],
+    [
+      "a catalog endpoint not verified to take reasoning_effort",
+      {
+        model: "accounts/fireworks/models/glm-5p3",
+        client_type: "openai-chat",
+        base_url: "https://api.fireworks.ai/inference/v1",
+      },
+      {},
+    ],
+    [
+      "a catalog endpoint that states its levels",
+      {
+        model: "accounts/fireworks/models/kimi-k3",
+        client_type: "openai-chat",
+        base_url: "https://api.fireworks.ai/inference/v1/",
+      },
+      {
+        thinking: {
+          levels: ["none", "low", "high", "max"],
+          default: "max",
+          applies_as: {},
+        },
+      },
+    ],
+    [
+      "a model id typed in for an endpoint the registry does not list",
+      {
+        model: "my-model",
+        client_type: "openai-chat",
+        base_url: "https://llm.example.test/v1",
+      },
+      {
+        thinking: {
+          levels: ["none", "low", "medium", "high", "xhigh", "max"],
+          default: "high",
+          applies_as: {},
+        },
+      },
+    ],
+    ["a model id with no client type to route it", { model: "my-model" }, {}],
+  ])(
+    "should list the thinking levels of %s",
+    async (_name, config, expected) => {
+      const app = createChatApp();
+
+      const response = await request(app)
+        .post("/api/thinking")
+        .send({ config });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual(expected);
+    },
+  );
+
   test("should mount tracer on the same app", async () => {
     const app = createChatApp();
 
@@ -459,6 +549,7 @@ describe("Playground", () => {
       apiKey: "test-key",
       baseUrl: "https://example.test/v1",
       defaultHeaders: { "X-Title": "MMSP" },
+      onUnknownEvent: expect.any(Function),
     });
     expect(mockLastStreamingOptions?.config).toEqual({
       thinking_level: "low",
@@ -699,6 +790,7 @@ describe("Playground", () => {
       apiKey: "sk-test",
       baseUrl: "http://127.0.0.1:1/v1",
       clientType: "openai-chat",
+      onUnknownEvent: expect.any(Function),
     });
     expect(mockLastStreamOptions?.messages).toEqual([
       {

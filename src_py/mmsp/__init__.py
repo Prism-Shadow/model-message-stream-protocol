@@ -13,6 +13,7 @@
 # limitations under the License.
 
 from .auto_client import AutoLLMClient
+from .client_thinking import thinking_info
 from .errors import (
     ApiKeyRequiredError,
     ConcurrentCallError,
@@ -31,8 +32,29 @@ from .errors import (
     UpstreamError,
 )
 from .legacy import normalize_legacy_messages
-from .registry import Currency, Modality, ModelPricing, SupportedModel, list_supported_models
-from .types import PromptCaching, ThinkingLevel
+from .registry import (
+    Currency,
+    Modality,
+    ModalityPrices,
+    ModelPricing,
+    PriceSet,
+    SupportedModel,
+    compute_cost,
+    list_supported_models,
+    price_of,
+)
+from .thinking_levels import ThinkingInfo
+from .types import (
+    ModalityCounts,
+    PromptCaching,
+    ThinkingLevel,
+    UsageMetadata,
+    UsageModality,
+    add_modality_counts,
+    empty_modality_counts,
+    sum_modality_counts,
+    text_counts,
+)
 
 
 __all__ = [
@@ -45,12 +67,16 @@ __all__ = [
     "InvalidMessageError",
     "MMSPError",
     "Modality",
+    "ModalityCounts",
+    "ModalityPrices",
     "ModelPricing",
+    "PriceSet",
     "PromptCaching",
     "ProviderStreamError",
     "RoutingError",
     "StreamProtocolError",
     "SupportedModel",
+    "ThinkingInfo",
     "ThinkingLevel",
     "ToolCallArgumentParseError",
     "UnknownEventError",
@@ -58,6 +84,15 @@ __all__ = [
     "UnsupportedOperationError",
     "UnsupportedParameterError",
     "UpstreamError",
+    "UsageMetadata",
+    "UsageModality",
+    "add_modality_counts",
+    "compute_cost",
+    "empty_modality_counts",
     "list_supported_models",
     "normalize_legacy_messages",
+    "price_of",
+    "sum_modality_counts",
+    "text_counts",
+    "thinking_info",
 ]

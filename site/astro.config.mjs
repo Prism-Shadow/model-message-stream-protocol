@@ -2,6 +2,7 @@
 import { readdirSync } from "node:fs";
 import { defineConfig } from "astro/config";
 import tailwindcss from "@tailwindcss/vite";
+import { artspecRfcPlugin } from "artspec/vite";
 
 // the RFC pages moved from /docs/ to /rfcs/; each old URL is a page that sends its reader on, one per
 // file of design/rfcs/, so a new RFC needs no change here
@@ -64,7 +65,14 @@ export default defineConfig({
     shikiConfig: { themes: { light: "github-light", dark: "github-dark" } },
   },
   vite: {
-    plugins: [tailwindcss()],
+    plugins: [
+      tailwindcss(),
+      artspecRfcPlugin({
+        virtualId: "virtual:mmsp-rfc-prs",
+        offline: process.env.MMSP_RFCS_OFFLINE === "1" || process.env.ARTSPEC_OFFLINE === "1",
+        force: process.env.MMSP_RFCS_REFRESH === "1" || process.env.ARTSPEC_REFRESH === "1",
+      }),
+    ],
     // the changelog page renders the repository's CHANGELOG.md, one level above the site
     server: { fs: { allow: [".."] } },
   },

@@ -23,7 +23,7 @@ from anthropic import AsyncAnthropic, AsyncAnthropicBedrock
 from anthropic.types.beta import BetaMessageParam, BetaRawMessageStreamEvent
 
 from ..base_client import LLMClient
-from ..errors import InvalidMessageError, UnknownEventError, UnsupportedOperationError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnsupportedOperationError, UnsupportedParameterError
 from ..types import (
     EventContentItem,
     EventType,
@@ -35,25 +35,14 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import is_debug_enabled, resolve_credentials
+from ..utils import resolve_credentials
+from . import thinking as anthropic_thinking
 
 
 REDACTED_THINKING = "_REDACTED_THINKING"
 
-# Generations told apart by explicit version, matched anywhere in the id so Bedrock's
-# anthropic.claude-opus-5-5 counts too. NONE takes "disabled" only on the generations listed for
-# it: Opus 5.5 and Fable 5.1 always think, "disabled" and "between_tools" returning 400, and
-# Fable 5 returns 400 for "disabled" too (verified live 2026-10-23), so the default is adaptive
-# thinking at the lowest effort, which every generation from 4.6 on takes; Haiku 5.5 takes
-# "disabled" but runs NONE that way too. Claude 4.5 has no adaptive thinking ("adaptive thinking is
-# not supported on this model", Opus 4.5 and Haiku 4.5 verified live 2026-11-19), so it is listed.
-# Sonnet 5.5 drops only up-front thinking, with "between_tools".
-_BETWEEN_TOOLS = ("sonnet-5-5",)
-_DISABLED_THINKING = ("4-5", "4-6", "4-7", "4-8")
-# Opus 5 and Sonnet 5, told from their 5.5 successors by the "-5-5" those carry
-_DISABLED_THINKING_5_0 = ("opus-5", "sonnet-5")
-_CLAUDE_5_5 = ("opus-5-5", "sonnet-5-5")
 # The 2026-09 generation returns 400 for tool_choice "any" and "tool". Haiku 5.5 takes them but
 # answers without thinking, so it is rejected with the rest of the 5.5 family.
 _NO_FORCED_TOOL_CHOICE = ("opus-5-5", "sonnet-5-5", "haiku-5-5", "fable-5-1")
@@ -74,6 +63,8 @@ class _AsyncAnthropic(AsyncAnthropic):
 
 class AnthropicOfficialClient(LLMClient):
     """Claude LLM client: Claude 4.6 through Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1."""
+
+    _thinking = anthropic_thinking
 
     def __init__(
         self,
@@ -150,29 +141,7 @@ class AnthropicOfficialClient(LLMClient):
 
     def _convert_thinking_level_to_thinking_config(self, thinking_level: ThinkingLevel) -> dict[str, Any]:
         """Convert ThinkingLevel enum to Claude's adaptive thinking config."""
-        if self._generation(_BETWEEN_TOOLS):
-            none: dict[str, Any] = {"thinking": {"type": "between_tools"}}
-        elif self._generation(_DISABLED_THINKING) or (
-            self._generation(_DISABLED_THINKING_5_0) and not self._generation(_CLAUDE_5_5)
-        ):
-            # without a thinking block Opus 5 still runs adaptive thinking (verified live 2026-10-23)
-            none = {"thinking": {"type": "disabled"}}
-        else:
-            none = {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}}
-        mapping = {
-            ThinkingLevel.NONE: none,
-            ThinkingLevel.LOW: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "low"}},
-            ThinkingLevel.MEDIUM: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "medium"}},
-            ThinkingLevel.HIGH: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "high"}},
-            # Claude 4.6 has no xhigh effort, so XHIGH degrades to the closest supported level
-            ThinkingLevel.XHIGH: {
-                "thinking": {"type": "adaptive"},
-                "output_config": {"effort": "high" if self._generation(("4-6",)) else "xhigh"},
-            },
-            # every model this client serves is 4.6 or later, and max spans that whole range
-            ThinkingLevel.MAX: {"thinking": {"type": "adaptive"}, "output_config": {"effort": "max"}},
-        }
-        return mapping.get(thinking_level)
+        return anthropic_thinking.convert_thinking_level_to_thinking_config(self._model, thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> dict[str, str]:
         """Convert ToolChoice to Claude's tool_choice format."""
@@ -232,10 +201,9 @@ class AnthropicOfficialClient(LLMClient):
             # adaptive thinking; a block carrying display but no output_config is accepted on
             # 4.6 through 5 (verified live 2026-09-03). A disabled block rejects display
             # ("thinking.disabled.display: Extra inputs are not permitted", 400, verified live
-            # 2026-10-23) and has no thinking to show, and between_tools takes none: its
-            # updates between tool calls always carry their text.
+            # 2026-10-23) and has no thinking to show.
             thinking = claude_config.setdefault("thinking", {"type": "adaptive"})
-            if thinking["type"] not in ("disabled", "between_tools"):
+            if thinking["type"] != "disabled":
                 thinking["display"] = "summarized" if config["thinking_summary"] else "omitted"
 
         # Convert tools to Claude's tool schema
@@ -391,6 +359,10 @@ class AnthropicOfficialClient(LLMClient):
                         "fidelity": {"item_id": item_id, "signature": block.data},
                     }
                 )
+            elif block.type not in ("text", "thinking"):
+                # a text or thinking block opens empty and streams its content as deltas; a block of
+                # another type (a server tool's call or result, say) carries content no item maps
+                self._skip_unrecognized(model_output, block.type)
 
         elif claude_event_type == "content_block_delta":
             item_id = str(model_output.index)
@@ -420,6 +392,9 @@ class AnthropicOfficialClient(LLMClient):
                         "fidelity": {"item_id": item_id, "signature": delta.signature},
                     }
                 )
+            else:
+                # a delta of another type (citations_delta, say) carries content no item maps
+                self._skip_unrecognized(model_output, delta.type)
 
         elif claude_event_type == "message_start":
             event_type = "stop"
@@ -427,8 +402,10 @@ class AnthropicOfficialClient(LLMClient):
             if usage:
                 cache_creation_tokens = usage.cache_creation_input_tokens or 0
                 usage_metadata = {
-                    "cached_tokens": usage.cache_read_input_tokens,
-                    "prompt_tokens": usage.input_tokens + cache_creation_tokens,
+                    "cached_tokens": text_counts(usage.cache_read_input_tokens)
+                    if usage.cache_read_input_tokens is not None
+                    else None,
+                    "prompt_tokens": text_counts(usage.input_tokens + cache_creation_tokens),
                     "thoughts_tokens": None,
                     "response_tokens": None,
                 }
@@ -446,12 +423,18 @@ class AnthropicOfficialClient(LLMClient):
                 finish_reason = stop_reason_mapping.get(stop_reason, "unknown")
 
             if getattr(model_output, "usage", None):
-                # message_delta reports the output tokens; the input side came with message_start
+                # message_delta reports the output tokens, thinking included, and the server tool calls of the
+                # turn; the input side came with message_start. A web search is billed per call, a web fetch only
+                # by its tokens
+                server_tool_use = getattr(model_output.usage, "server_tool_use", None)
                 usage_metadata = {
                     "cached_tokens": None,
                     "prompt_tokens": None,
                     "thoughts_tokens": None,
-                    "response_tokens": model_output.usage.output_tokens,
+                    "response_tokens": {
+                        **text_counts(model_output.usage.output_tokens),
+                        "tool": (server_tool_use.web_search_requests or 0) if server_tool_use else 0,
+                    },
                 }
 
         elif claude_event_type in [
@@ -468,13 +451,10 @@ class AnthropicOfficialClient(LLMClient):
             # relabel it onto another event
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
-
         else:
             # a gateway injects its own events (heartbeats, cost tickers) into the stream, and
             # killing a long generation over one costs more than dropping it
-            pass
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",

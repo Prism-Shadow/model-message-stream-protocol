@@ -14,6 +14,7 @@
 
 import base64
 import mimetypes
+import sys
 from typing import Any, AsyncIterator
 
 import httpx
@@ -30,13 +31,22 @@ from ..types import (
     Fidelity,
     FinishReason,
     PromptCaching,
+    ThinkingLevel,
     ToolChoice,
     UniConfig,
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import openai_client_options, prompt_cache_key, resolve_credentials
+from ..utils import (
+    is_debug_enabled,
+    openai_client_options,
+    prompt_cache_key,
+    resolve_credentials,
+    split_modality_counts,
+)
+from . import thinking as chat_thinking
 from .plugins import PLUGINS
 
 
@@ -45,6 +55,7 @@ class OpenaiChatClient(LLMClient):
 
     # the client type whose credentials this class reads; the vLLM adapter subclass names its own
     _CLIENT_TYPE = "openai-chat"
+    _thinking = chat_thinking
 
     def __init__(
         self,
@@ -68,6 +79,13 @@ class OpenaiChatClient(LLMClient):
             **openai_client_options(self._CLIENT_TYPE, base_url, sdk_key, default_headers),
         )
         self._plugins = enabled_plugins(PLUGINS, model, str(self._client.base_url), self._client)
+        # the registry imports the thinking modules, and through them the clients, so it is read here
+        from ..registry import stated_thinking_levels
+
+        # the levels the registry row of this model and endpoint lists, None where none matches
+        self._stated_levels: list[ThinkingLevel] | None = stated_thinking_levels(
+            model, str(self._client.base_url), self._CLIENT_TYPE
+        )
         self._history: list[UniMessage] = []
 
     async def _convert_image_url_to_base64(self, url: str) -> str:
@@ -141,6 +159,21 @@ class OpenaiChatClient(LLMClient):
 
         if config.get("session_id"):
             openai_config["prompt_cache_key"] = prompt_cache_key(config["session_id"])
+
+        # a level goes out as reasoning_effort, except to a catalog endpoint whose registry row does not list
+        # it, which is sent nothing as before (MMSP-RFC-0014 §3.6); a subclass with its own mapping, the vLLM
+        # adapter, sends the level its own way
+        level = config.get("thinking_level")
+        if level is not None and type(self)._thinking is chat_thinking:
+            if self._stated_levels is None or level in self._stated_levels:
+                openai_config.update(chat_thinking.thinking_params(self._model, level))
+            elif is_debug_enabled():
+                listed = ", ".join(stated.value for stated in self._stated_levels)
+                print(
+                    f"MMSP thinking level {ThinkingLevel(level).value} is not sent to {self._model} "
+                    f"({self.__class__.__name__}): its registry row lists {listed or 'no levels'}",
+                    file=sys.stderr,
+                )
 
         return openai_config
 
@@ -369,6 +402,11 @@ class OpenaiChatClient(LLMClient):
             if delta.content:
                 content_items.append({"type": "text.delta", "text": delta.content, "fidelity": {"item_id": "content"}})
 
+            # a refusal is the answer, sent in a field of its own
+            refusal = getattr(delta, "refusal", None)
+            if refusal:
+                content_items.append({"type": "text.delta", "text": refusal, "fidelity": {"item_id": "refusal"}})
+
             if delta.tool_calls:
                 for tool_call in delta.tool_calls:
                     content_items.append(
@@ -380,6 +418,24 @@ class OpenaiChatClient(LLMClient):
                             "fidelity": {"item_id": "tool_calls"},
                         }
                     )
+
+            # every field a delta carries is read above, except the speaker's role, which is always
+            # the assistant; a field of another name would carry content no item maps
+            known_fields = (
+                "role",
+                "content",
+                "refusal",
+                "tool_calls",
+                "reasoning_content",
+                "reasoning",
+                "reasoning_details",
+            )
+            # the SDK keeps the fields it does not declare apart from the ones it does
+            fields = {**vars(delta), **(getattr(delta, "model_extra", None) or {})}
+            for field, value in fields.items():
+                if value not in (None, "", []) and field not in known_fields:
+                    self._skip_unrecognized(model_output, field)
+                    break
 
             if choice.finish_reason:
                 event_type = "stop"
@@ -394,13 +450,17 @@ class OpenaiChatClient(LLMClient):
         if model_output.usage:
             event_type = "stop"
 
-            if model_output.usage.prompt_tokens_details:
-                cached_tokens = model_output.usage.prompt_tokens_details.cached_tokens
+            # OpenAI details the audio of either side, OpenRouter also the video of the prompt and the images of the
+            # completion; the details hold no cached media
+            prompt_details = model_output.usage.prompt_tokens_details
+            completion_details = model_output.usage.completion_tokens_details
+            if prompt_details:
+                cached_tokens = prompt_details.cached_tokens
             else:
                 cached_tokens = None
 
-            if model_output.usage.completion_tokens_details:
-                reasoning_tokens = model_output.usage.completion_tokens_details.reasoning_tokens
+            if completion_details:
+                reasoning_tokens = completion_details.reasoning_tokens
             else:
                 reasoning_tokens = None
 
@@ -415,10 +475,18 @@ class OpenaiChatClient(LLMClient):
                 response_tokens = model_output.usage.completion_tokens
 
             usage_metadata = {
-                "cached_tokens": cached_tokens,
-                "prompt_tokens": prompt_tokens,
-                "thoughts_tokens": reasoning_tokens,
-                "response_tokens": response_tokens,
+                "cached_tokens": text_counts(cached_tokens) if cached_tokens is not None else None,
+                "prompt_tokens": split_modality_counts(
+                    prompt_tokens,
+                    video=getattr(prompt_details, "video_tokens", None),
+                    audio=getattr(prompt_details, "audio_tokens", None),
+                ),
+                "thoughts_tokens": text_counts(reasoning_tokens) if reasoning_tokens is not None else None,
+                "response_tokens": split_modality_counts(
+                    response_tokens,
+                    image=getattr(completion_details, "image_tokens", None),
+                    audio=getattr(completion_details, "audio_tokens", None),
+                ),
             }
 
         return {

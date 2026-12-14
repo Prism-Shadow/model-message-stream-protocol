@@ -32,10 +32,16 @@ export {
 } from "./errors";
 export {
   listSupportedModels,
+  computeCost,
+  priceOf,
   Currency,
   Modality,
+  ModalityPrices,
   ModelPricing,
+  PriceSet,
   SupportedModel,
 } from "./registry";
+export { thinkingInfo } from "./clientThinking";
+export type { ThinkingInfo } from "./thinkingLevels";
 export { normalizeLegacyMessages } from "./legacy";
 export * from "./types";

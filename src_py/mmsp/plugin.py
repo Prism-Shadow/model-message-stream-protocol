@@ -25,7 +25,7 @@ from collections.abc import Iterable
 from typing import Any
 from urllib.parse import urlparse
 
-from .types import UniConfig, UniEvent
+from .types import ThinkingLevel, UniConfig, UniEvent
 
 
 class ClientPlugin:
@@ -59,6 +59,16 @@ class ClientPlugin:
             return False
 
         return cls.models is None or re.search(cls.models, model, re.IGNORECASE) is not None
+
+    @classmethod
+    def thinking_params(cls, model: str, level: ThinkingLevel, params: dict[str, Any]) -> None:
+        """
+        Change, in place, the thinking parameters a request at this level sends to this model.
+
+        The client's thinking module runs it for the plugins a model id alone enables, so that the model's
+        thinking levels see what its requests send (MMSP-RFC-0014 §3.4); a plugin that changes them calls
+        it from on_request too.
+        """
 
     async def on_request(self, config: UniConfig, request: dict[str, Any]) -> None:
         """Change the keyword arguments of the SDK call, the wire messages among them, before it is sent."""

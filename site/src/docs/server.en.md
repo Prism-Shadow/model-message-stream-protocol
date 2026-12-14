@@ -90,11 +90,17 @@ Serving models: claude, gpt-5.5, qwen3.8
 
 `--config` defaults to `MMSP_SERVER_CONFIG`; `--host`, `--port` default to `127.0.0.1:25752`, so a client's base URL is `http://127.0.0.1:25752/v1`. `--metrics FILE` (`metricsPath` / `metrics_path` in code) keeps the [metrics history](#metrics) in that file, so the next start continues it; one server per file. Without it nothing is written. `createServerApp({ models, apiKeys })` / `create_server_app(models, api_keys)` return the Express / Flask app without starting it; `startServer` returns the `http.Server`. `announceServer` / `announce_server` prints the lines above, with `Open server: api_keys is empty, every request is accepted` for an open server.
 
+When an upstream sends an event its client does not recognize, the server writes one line to standard error, naming the client, the event type and the upstream model, never the event itself; repeats within a minute are counted on the next line. With `MMSP_DEBUG` set it raises instead, and the client receives the error.
+
+```text
+MMSP skipped an unknown event: client OpenaiChatClient, event chat.completion.chunk/images, model glm-5.2
+```
+
 ## Routes
 
 | Route | Request | Answer |
 | --- | --- | --- |
-| `GET /v1/models` | | `{"object": "list", "data": [{"id": "claude", "object": "model", "created": …, "owned_by": "mmsp"}, …]}`, one entry per row |
+| `GET /v1/models` | | `{"object": "list", "data": [{"id": "claude", "object": "model", "created": …, "owned_by": "mmsp", "thinking": {"levels": […], "default": "high", "applies_as": {…}}}, …]}`, one entry per row, with the [thinking levels](/docs/configuration/#thinking_level) of its upstream where it has them |
 | `POST /v1/stream` | `{"model", "messages", "config"}` | Server-sent events: one `data: <UniEvent>` per event, then `data: [DONE]` |
 | `GET /v1/metrics` | `?window=N` or `?from=F&to=T`, and `?columns=C`; optional | What the server has served since it started, and over a range; see [Metrics](#metrics) |
 

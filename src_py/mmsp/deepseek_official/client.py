@@ -23,7 +23,6 @@ from ..credentials import CLIENT_CREDENTIALS
 from ..errors import (
     ApiKeyRequiredError,
     InvalidMessageError,
-    UnknownEventError,
     UnsupportedContentError,
     UnsupportedParameterError,
 )
@@ -38,8 +37,10 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import is_debug_enabled, openai_client_options, resolve_credentials
+from ..utils import openai_client_options, resolve_credentials
+from . import thinking as deepseek_thinking
 
 
 # The DeepSeek ids that read no image: the current V4 Flash and V4 Pro, bare or with a dated
@@ -51,6 +52,8 @@ _TEXT_ONLY_MODELS = re.compile(r"deepseek-v4-(flash|pro)(-\d{4})?")
 
 class DeepSeekOfficialClient(LLMClient):
     """DeepSeek V4-specific LLM client implementation using the OpenAI-compatible Responses API."""
+
+    _thinking = deepseek_thinking
 
     def __init__(
         self,
@@ -74,23 +77,8 @@ class DeepSeekOfficialClient(LLMClient):
         self._history: list[UniMessage] = []
 
     def _convert_thinking_level_to_effort(self, thinking_level: ThinkingLevel) -> str:
-        """Convert ThinkingLevel enum to DeepSeek's reasoning effort.
-
-        DeepSeek accepts low/high/max and maps medium and xhigh onto high server-side
-        (llmsdk_docs/deepseek_v4/docs/thinking-mode.md), so this sends the value the
-        server would settle on anyway. Effort "none" is what turns thinking off on this
-        endpoint: the Chat Completions `thinking` toggle is ignored here (verified live
-        2026-08-21).
-        """
-        mapping = {
-            ThinkingLevel.NONE: "none",
-            ThinkingLevel.LOW: "low",
-            ThinkingLevel.MEDIUM: "high",
-            ThinkingLevel.HIGH: "high",
-            ThinkingLevel.XHIGH: "high",
-            ThinkingLevel.MAX: "max",
-        }
-        return mapping[thinking_level]
+        """Convert ThinkingLevel enum to DeepSeek's reasoning effort."""
+        return deepseek_thinking.convert_thinking_level_to_effort(thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str:
         """Convert ToolChoice to DeepSeek's Responses-compatible tool_choice format."""
@@ -203,8 +191,9 @@ class DeepSeekOfficialClient(LLMClient):
 
                     content_items.append({"type": "input_image", "image_url": item["image_url"]})
                 elif item["type"] == "thinking.done":
-                    # DeepSeek carries the chain of thought as plain reasoning_text and ignores the
-                    # summary and encrypted_content channels, so the item is rebuilt from the text
+                    # DeepSeek takes the chain of thought back as plain reasoning_text, whichever
+                    # channel streamed it, and ignores encrypted_content, so the item is rebuilt from
+                    # the text
                     reasoning = {"type": "reasoning", "summary": []}
                     if item["thinking"]:
                         reasoning["content"] = [{"type": "reasoning_text", "text": item["thinking"]}]
@@ -282,7 +271,8 @@ class DeepSeekOfficialClient(LLMClient):
         finish_reason: FinishReason | None = None
 
         deepseek_event_type = model_output.type
-        if deepseek_event_type == "response.output_text.delta":
+        if deepseek_event_type in ("response.output_text.delta", "response.refusal.delta"):
+            # a refusal is the answer, streamed on its own content part of the message item
             content_items.append(
                 {
                     "type": "text.delta",
@@ -291,7 +281,10 @@ class DeepSeekOfficialClient(LLMClient):
                 }
             )
 
-        elif deepseek_event_type == "response.reasoning_text.delta":
+        elif deepseek_event_type in ("response.reasoning_text.delta", "response.reasoning_summary_text.delta"):
+            # api.deepseek.com streams the chain of thought as reasoning_text; a gateway serving
+            # DeepSeek on its own Responses path (TokenDance, live capture 2026-12-10) streams the
+            # same raw chain of thought on the summary channel
             content_items.append(
                 {
                     "type": "thinking.delta",
@@ -323,6 +316,9 @@ class DeepSeekOfficialClient(LLMClient):
                 content_items.append(
                     {"type": "thinking.delta", "thinking": "", "fidelity": {"item_id": getattr(item, "id", None)}}
                 )
+            else:
+                # an item of another type (a built-in tool's call, say) would carry output no item maps
+                self._skip_unrecognized(model_output, model_output.item.type)
 
         elif deepseek_event_type == "response.function_call_arguments.delta":
             content_items.append(
@@ -349,11 +345,14 @@ class DeepSeekOfficialClient(LLMClient):
                 output_details = model_output.response.usage.output_tokens_details
                 cached_tokens = input_details.cached_tokens if input_details else None
                 reasoning_tokens = output_details.reasoning_tokens if output_details else None
+                # the details split the input by cache and the output by reasoning, never by modality
                 usage_metadata = {
-                    "cached_tokens": cached_tokens,
-                    "prompt_tokens": model_output.response.usage.input_tokens - (cached_tokens or 0),
-                    "thoughts_tokens": reasoning_tokens,
-                    "response_tokens": model_output.response.usage.output_tokens - (reasoning_tokens or 0),
+                    "cached_tokens": text_counts(cached_tokens) if cached_tokens is not None else None,
+                    "prompt_tokens": text_counts(model_output.response.usage.input_tokens - (cached_tokens or 0)),
+                    "thoughts_tokens": text_counts(reasoning_tokens) if reasoning_tokens is not None else None,
+                    "response_tokens": text_counts(
+                        model_output.response.usage.output_tokens - (reasoning_tokens or 0)
+                    ),
                 }
 
         elif deepseek_event_type in (
@@ -361,7 +360,11 @@ class DeepSeekOfficialClient(LLMClient):
             "response.in_progress",
             "response.output_item.done",
             "response.output_text.done",
+            "response.refusal.done",
             "response.reasoning_text.done",
+            "response.reasoning_summary_part.added",
+            "response.reasoning_summary_part.done",
+            "response.reasoning_summary_text.done",
             "response.function_call_arguments.done",
             "response.content_part.added",
             "response.content_part.done",
@@ -370,13 +373,10 @@ class DeepSeekOfficialClient(LLMClient):
             # lifecycle events, and repeats of what the deltas carry
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
-
         else:
             # a gateway injects its own events (heartbeats, cost tickers) into the stream, and
             # killing a long generation over one costs more than dropping it
-            pass
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",

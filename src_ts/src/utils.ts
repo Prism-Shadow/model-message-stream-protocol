@@ -16,7 +16,37 @@ import { createHash } from "crypto";
 
 import { CLIENT_CREDENTIALS, environmentCredential } from "./credentials";
 import { ApiKeyRequiredError, InvalidMessageError } from "./errors";
-import { UsageMetadata } from "./types";
+import { ModalityCounts, sumModalityCounts, UsageMetadata } from "./types";
+
+/**
+ * One usage bucket from a vendor's total and the media tokens its details list (MMSP-RFC-0012
+ * §3): each medium in its own key and the rest of the total, the text, in `text`. A total below
+ * the media it should hold left them out, so it is the text alone.
+ *
+ * @param total - The bucket's total as the vendor reports it.
+ * @param media - The image, video and audio tokens of the vendor's breakdown; a missing one is 0.
+ * @returns The bucket split by modality, with no tool calls.
+ */
+export function splitModalityCounts(
+  total: number,
+  media: {
+    image?: number | null;
+    video?: number | null;
+    audio?: number | null;
+  },
+): ModalityCounts {
+  const image = media.image ?? 0;
+  const video = media.video ?? 0;
+  const audio = media.audio ?? 0;
+  const mediaTokens = image + video + audio;
+  return {
+    text: total >= mediaTokens ? total - mediaTokens : total,
+    image,
+    video,
+    audio,
+    tool: 0,
+  };
+}
 
 /**
  * Fix the usage metadata for OpenRouter.
@@ -32,13 +62,15 @@ export function fixOpenrouterUsageMetadata(
   baseUrl: string,
 ): UsageMetadata {
   const fixedUsageMetadata = { ...usageMetadata };
-  if (
-    baseUrl.includes("openrouter.ai") &&
-    fixedUsageMetadata.response_tokens !== null &&
-    fixedUsageMetadata.response_tokens < 0
-  ) {
-    fixedUsageMetadata.response_tokens +=
-      fixedUsageMetadata.thoughts_tokens || 0;
+  // the response's text is what remains of the completion tokens after the reasoning (and any
+  // media), so it falls below zero when the reasoning was left out of them
+  const response = fixedUsageMetadata.response_tokens;
+  if (baseUrl.includes("openrouter.ai") && response && response.text < 0) {
+    fixedUsageMetadata.response_tokens = {
+      ...response,
+      text:
+        response.text + sumModalityCounts(fixedUsageMetadata.thoughts_tokens),
+    };
   }
 
   return fixedUsageMetadata;
@@ -402,6 +434,47 @@ export function exceedsOpenaiPatchLimit(imageUrl: string): boolean {
     height = Math.round((height * OPENAI_ORIGINAL_MAX_SIDE) / longest);
   }
   return Math.ceil(width / 32) * Math.ceil(height / 32) > OPENAI_PATCH_LIMIT;
+}
+
+/**
+ * The container types the OpenAI Responses API reads audio in, by the MIME types that name them:
+ * WAV, MP3, M4A, WebM and Ogg, whose container carries its own format
+ * (developers.openai.com/api/docs/guides/audio-understanding and the `input_audio` part of the
+ * Responses reference, read 2026-12-11). Raw PCM is left out: the API needs its sample rate, which
+ * a MIME type need not carry.
+ */
+const OPENAI_AUDIO_TYPES: Record<string, string> = {
+  "audio/wav": "audio/wav",
+  "audio/wave": "audio/wav",
+  "audio/x-wav": "audio/wav",
+  "audio/mpeg": "audio/mpeg",
+  "audio/mp3": "audio/mpeg",
+  "audio/mp4": "audio/mp4",
+  "audio/m4a": "audio/mp4",
+  "audio/x-m4a": "audio/mp4",
+  "audio/webm": "audio/webm",
+  "audio/ogg": "audio/ogg",
+};
+
+/**
+ * The OpenAI Responses API's audio input part for audio bytes: an `input_audio` part holding a
+ * base64 data URL, which the API takes in a user message only.
+ *
+ * @param data - The audio file's bytes.
+ * @param mimeType - The MIME type of the `inline_data` item.
+ * @returns The part, or undefined for a type the API does not read.
+ */
+export function openaiAudioPart(
+  data: Buffer,
+  mimeType: string,
+): { type: "input_audio"; audio_url: string } | undefined {
+  const type = OPENAI_AUDIO_TYPES[mimeType.split(";")[0].trim().toLowerCase()];
+  return type
+    ? {
+        type: "input_audio",
+        audio_url: `data:${type};base64,${data.toString("base64")}`,
+      }
+    : undefined;
 }
 
 /**

@@ -53,7 +53,7 @@ MMSP（Model Message Stream Protocol，模型消息流协议）为所有模型�
 | ----------------- | ------------------------------------------------------------------------ | -------------------- | ----------- | ------------------------------ |
 | Gemini 3-4        | Official, Google Vertex AI, OpenRouter, OpenCode Go, Penguin Go          | `gemini-4-carbon`    | Text, Image, Video, Audio | Text, Image, Video, Speech, Embedding |
 | Claude 4.5-5.5    | Official, Amazon Bedrock, OpenRouter, OpenCode Go                        | `claude-opus-5-5`    | Text, Image | Text                           |
-| GPT-5.3-6.2       | Official, OpenRouter, OpenCode Go                                        | `gpt-6.2-sol`        | Text, Image, Audio | Text, Image, Embedding       |
+| GPT-5.3-6.3       | Official, OpenRouter, OpenCode Go                                        | `gpt-6.2-sol`        | Text, Image, Audio | Text, Image, Embedding       |
 | DeepSeek V3.2/V4  | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go, Penguin Go, vLLM | `deepseek-flash` | Text, Image | Text                           |
 | Kimi-K2.5-K3.1    | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `kimi-k3.1-pro`      | Text, Image | Text                           |
 | GLM-4.5-5.4       | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `glm-5.4`            | Text, Image | Text                           |
@@ -147,7 +147,7 @@ MMSP 提供适用于 Codex / Claude Code 的 Skill 文件，帮助编码助手�
 
 ## API 概览
 
-`AutoLLMClient` 是与 MMSP SDK 交互的核心类，接收 `model` 以及可选的 `client_type`、`api_key`、`base_url` 和 `default_headers`（详见[客户端 API](https://mmsp.penguin.ooo/zh/docs/client/)）：
+`AutoLLMClient` 是与 MMSP SDK 交互的核心类，接收 `model` 以及可选的 `client_type`、`api_key`、`base_url`、`default_headers` 和 `on_unknown_event`（详见[客户端 API](https://mmsp.penguin.ooo/zh/docs/client/)）：
 
 - `(async) streaming_response(messages, config)`：以无状态方式流式获取模型响应。
 - `(async) streaming_response_stateful(message, config)`：以有状态方式流式获取模型响应并自动维护对话历史。
@@ -191,7 +191,7 @@ asyncio.run(main())
 # {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.delta', 'text': ' World'}], 'usage_metadata': None, 'finish_reason': None}
 # {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.delta', 'text': '!'}], 'usage_metadata': None, 'finish_reason': None}
 # {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.done', 'text': 'Hello, World!'}], 'usage_metadata': None, 'finish_reason': None}
-# {'role': 'assistant', 'event_type': 'stop', 'content_items': [], 'usage_metadata': {'cached_tokens': 0, 'prompt_tokens': 12, 'thoughts_tokens': 0, 'response_tokens': 8}, 'finish_reason': 'stop'}
+# {'role': 'assistant', 'event_type': 'stop', 'content_items': [], 'usage_metadata': {'cached_tokens': {'text': 0, ...}, 'prompt_tokens': {'text': 12, ...}, 'thoughts_tokens': {'text': 0, ...}, 'response_tokens': {'text': 8, ...}}, 'finish_reason': 'stop'}
 ```
 
 TypeScript 示例：
@@ -220,7 +220,7 @@ main().catch(console.error);
 // {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.delta', 'text': ' World'}], 'usage_metadata': null, 'finish_reason': null}
 // {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.delta', 'text': '!'}], 'usage_metadata': null, 'finish_reason': null}
 // {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.done', 'text': 'Hello, World!'}], 'usage_metadata': null, 'finish_reason': null}
-// {'role': 'assistant', 'event_type': 'stop', 'content_items': [], 'usage_metadata': {'cached_tokens': 0, 'prompt_tokens': 12, 'thoughts_tokens': 0, 'response_tokens': 8}, 'finish_reason': 'stop'}
+// {'role': 'assistant', 'event_type': 'stop', 'content_items': [], 'usage_metadata': {'cached_tokens': {'text': 0, ...}, 'prompt_tokens': {'text': 12, ...}, 'thoughts_tokens': {'text': 0, ...}, 'response_tokens': {'text': 8, ...}}, 'finish_reason': 'stop'}
 ```
 
 ### Anthropic Claude Opus 5
@@ -575,22 +575,24 @@ main();
 {"role": "assistant", "event_type": "delta", "content_items": [{"type": "tool_call.delta", "name": "math", "arguments": "{\"expression\": ", "tool_call_id": "123"}], "usage_metadata": null, "finish_reason": null, "created_at": 1694502400000}
 {"role": "assistant", "event_type": "delta", "content_items": [{"type": "tool_call.delta", "name": "", "arguments": "\"2 + 3\"}", "tool_call_id": ""}], "usage_metadata": null, "finish_reason": null, "created_at": 1694502400010}
 {"role": "assistant", "event_type": "delta", "content_items": [{"type": "tool_call.done", "name": "math", "arguments": "{\"expression\": \"2 + 3\"}", "tool_call_id": "123"}], "usage_metadata": null, "finish_reason": null, "created_at": 1694502400010}
-{"role": "assistant", "event_type": "stop", "content_items": [], "usage_metadata": {"cached_tokens": null, "prompt_tokens": 10, "thoughts_tokens": null, "response_tokens": 12}, "finish_reason": "tool_call", "created_at": 1694502400020}
+{"role": "assistant", "event_type": "stop", "content_items": [], "usage_metadata": {"cached_tokens": null, "prompt_tokens": {"text": 10, "image": 0, "video": 0, "audio": 0, "tool": 0}, "thoughts_tokens": null, "response_tokens": {"text": 12, "image": 0, "video": 0, "audio": 0, "tool": 0}}, "finish_reason": "tool_call", "created_at": 1694502400020}
 ```
 
 请从 `.done` 项读取完整内容（如工具调用），并从最后的 `stop` 事件读取 token 用量。
 
 ## Token 用量
 
-MMSP 在每次流式响应最后的 `stop` 事件中通过 `usage_metadata` 提供细粒度 token 统计：
-- `cached_tokens`：命中缓存的输入 token 数
-- `prompt_tokens`：未命中缓存的输入 token 数
-- `thoughts_tokens`：思考链（Chain-of-Thought）输出 token 数
-- `response_tokens`：正文回复输出 token 数
+MMSP 在每次流式响应最后的 `stop` 事件中通过 `usage_metadata` 提供细粒度 token 统计，共四个分桶：
+- `cached_tokens`：命中缓存的输入
+- `prompt_tokens`：未命中缓存的输入
+- `thoughts_tokens`：思考输出
+- `response_tokens`：正文回复（含各模态）以及按次计费的工具调用
 
-总 token 计算方式如下：
-- `input_tokens = cached_tokens + prompt_tokens`
-- `output_tokens = thoughts_tokens + response_tokens`
+每个分桶都是一个 `ModalityCounts`，五个键始终齐全：`text`、`image`、`video`、`audio` 计 token 数，`tool` 计厂商按次计费的服务端工具调用或按请求计费的端点调用次数，只出现在 `response_tokens` 中。厂商只报告总数时，总数记入 `text`。端点对某个分桶毫无报告时，该分桶为 `null`。
+
+`sum_modality_counts` / `sumModalityCounts` 给出一个分桶的 token 数（不含 `tool`，`null` 记为 0）：
+- `input_tokens = sum(cached_tokens) + sum(prompt_tokens)`
+- `output_tokens = sum(thoughts_tokens) + sum(response_tokens)`
 - `total_tokens = input_tokens + output_tokens`
 
 ```

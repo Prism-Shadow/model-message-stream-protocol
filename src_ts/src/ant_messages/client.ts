@@ -19,17 +19,14 @@ import {
 } from "@anthropic-ai/sdk/resources/beta/messages";
 import { Stream } from "@anthropic-ai/sdk/core/streaming";
 import { LLMClient } from "../baseClient";
-import {
-  InvalidMessageError,
-  UnknownEventError,
-  UnsupportedParameterError,
-} from "../errors";
+import { InvalidMessageError, UnsupportedParameterError } from "../errors";
 import {
   EventContentItem,
   EventType,
   FinishReason,
   PromptCaching,
   ThinkingLevel,
+  textCounts,
   ToolChoice,
   UniConfig,
   UniEvent,
@@ -37,8 +34,9 @@ import {
   UsageMetadata,
 } from "../types";
 import { enabledPlugins } from "../plugin";
-import { isDebugEnabled, resolveCredentials } from "../utils";
+import { resolveCredentials } from "../utils";
 import { PLUGINS } from "./plugins";
+import * as messagesThinking from "./thinking";
 
 const REDACTED_THINKING = "_REDACTED_THINKING";
 
@@ -46,6 +44,7 @@ const REDACTED_THINKING = "_REDACTED_THINKING";
  * Anthropic Messages-compatible client implementation.
  */
 export class AntMessagesClient extends LLMClient {
+  protected static _thinking = messagesThinking;
   protected _model: string;
   private _client: Anthropic;
 
@@ -114,32 +113,10 @@ export class AntMessagesClient extends LLMClient {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     [key: string]: any;
   } {
-    // NONE is explicit rather than omitted because some servers (e.g. Z.AI) think by default
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const mapping: { [key: string]: any } = {
-      [ThinkingLevel.NONE]: { thinking: { type: "disabled" } },
-      [ThinkingLevel.LOW]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "low" },
-      },
-      [ThinkingLevel.MEDIUM]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "medium" },
-      },
-      [ThinkingLevel.HIGH]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "high" },
-      },
-      [ThinkingLevel.XHIGH]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "xhigh" },
-      },
-      [ThinkingLevel.MAX]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "max" },
-      },
-    };
-    return mapping[thinkingLevel];
+    return messagesThinking.convertThinkingLevelToThinkingConfig(
+      this._model,
+      thinkingLevel,
+    );
   }
 
   /**
@@ -370,6 +347,10 @@ export class AntMessagesClient extends LLMClient {
           thinking: REDACTED_THINKING,
           fidelity: { item_id: itemId, signature: block.data },
         });
+      } else if (block.type !== "text" && block.type !== "thinking") {
+        // a text or thinking block opens empty and streams its content as deltas; a block of
+        // another type (a server tool's call or result, say) carries content no item maps
+        this._skipUnrecognized(modelOutput, block.type);
       }
     } else if (antEventType === "content_block_delta") {
       const itemId = String(modelOutput.index);
@@ -401,6 +382,9 @@ export class AntMessagesClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: itemId, signature: delta.signature },
         });
+      } else {
+        // a delta of another type (citations_delta, say) carries content no item maps
+        this._skipUnrecognized(modelOutput, delta.type);
       }
     } else if (antEventType === "message_start") {
       eventType = "stop";
@@ -408,8 +392,11 @@ export class AntMessagesClient extends LLMClient {
       if (usage) {
         const cacheCreationTokens = usage.cache_creation_input_tokens || 0;
         usageMetadata = {
-          cached_tokens: usage.cache_read_input_tokens,
-          prompt_tokens: usage.input_tokens + cacheCreationTokens,
+          cached_tokens:
+            usage.cache_read_input_tokens != null
+              ? textCounts(usage.cache_read_input_tokens)
+              : null,
+          prompt_tokens: textCounts(usage.input_tokens + cacheCreationTokens),
           thoughts_tokens: null,
           response_tokens: null,
         };
@@ -438,11 +425,20 @@ export class AntMessagesClient extends LLMClient {
         const thinkingTokens =
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           (usage as any).output_tokens_details?.thinking_tokens ?? null;
+        // a web search is billed per call, a web fetch only by its tokens
         usageMetadata = {
-          cached_tokens: usage.cache_read_input_tokens ?? null,
-          prompt_tokens: promptTokens,
-          thoughts_tokens: thinkingTokens,
-          response_tokens: usage.output_tokens - (thinkingTokens || 0),
+          cached_tokens:
+            usage.cache_read_input_tokens != null
+              ? textCounts(usage.cache_read_input_tokens)
+              : null,
+          prompt_tokens:
+            promptTokens !== null ? textCounts(promptTokens) : null,
+          thoughts_tokens:
+            thinkingTokens !== null ? textCounts(thinkingTokens) : null,
+          response_tokens: {
+            ...textCounts(usage.output_tokens - (thinkingTokens || 0)),
+            tool: usage.server_tool_use?.web_search_requests ?? 0,
+          },
         };
       }
     } else if (
@@ -459,14 +455,10 @@ export class AntMessagesClient extends LLMClient {
       // a block needs no stop: it is done when the next one begins or the stream ends. The SDK
       // drops the "ping" heartbeat at the SSE layer; it reaches here only from gateways that
       // relabel it onto another event
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
     } else {
       // a gateway injects its own events (heartbeats, cost tickers) into the stream, and
       // killing a long generation over one costs more than dropping it
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

@@ -63,7 +63,7 @@ from mmsp.integration.server import (
     resolve_server_config,
     start_server,
 )
-from mmsp.types import ContentItem, UniConfig, UniEvent, UniMessage
+from mmsp.types import ContentItem, ModalityCounts, UniConfig, UniEvent, UniMessage, text_counts
 from mmsp.wire import decode_wire, server_base_url
 
 
@@ -71,7 +71,12 @@ from mmsp.wire import decode_wire, server_base_url
 # table decides what is served and which keys open it.
 _SERVER_ENV = ["MMSP_SERVER_CONFIG", "PROBE_UPSTREAM_KEY", "PROBE_SERVER_KEY", "PROBE_BASE_URL"]
 
-USAGE = {"cached_tokens": None, "prompt_tokens": 3, "thoughts_tokens": None, "response_tokens": 5}
+USAGE = {
+    "cached_tokens": None,
+    "prompt_tokens": text_counts(3),
+    "thoughts_tokens": None,
+    "response_tokens": text_counts(5),
+}
 
 PNG = b"\x89PNG\r\n\x1a\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00"
 
@@ -161,6 +166,20 @@ class SlowScriptedClient(ScriptedClient):
             self.cleaned.set()
 
 
+class UnknownEventScriptedClient(ScriptedClient):
+    """Skips the same unknown gateway event, carrying user text, three times before its script."""
+
+    async def _streaming_response_internal(
+        self,
+        messages: list[UniMessage],
+        config: UniConfig,
+    ) -> AsyncIterator[UniEvent]:
+        for _ in range(3):
+            self._skip_unrecognized(SimpleNamespace(type="gateway.cost", note="the user's secret text"))
+        async for event in super()._streaming_response_internal(messages, config):
+            yield event
+
+
 class UnfinishedScriptedClient(ScriptedClient):
     """Hands the server its script as the public stream itself, so a script without a stop event ends in [DONE]."""
 
@@ -215,9 +234,12 @@ def use_upstream(monkeypatch: pytest.MonkeyPatch, constructions: list[Constructi
             base_url: str | None = None,
             client_type: str | None = None,
             default_headers: dict[str, str] | None = None,
+            on_unknown_event: Callable[[UnknownEventError], None] | None = None,
         ) -> LLMClient:
             constructions.append((model, client_type, api_key, base_url))
-            return factory(model)
+            client = factory(model)
+            client._on_unknown_event = on_unknown_event  # noqa: SLF001
+            return client
 
         monkeypatch.setattr(server, "AutoLLMClient", fake_auto_client)
 
@@ -874,6 +896,12 @@ def test_failing_stream_ends_with_an_error_event_then_the_done_marker(use_upstre
     assert events[-1] == "[DONE]"
 
 
+# what an openai-responses upstream sends differs at every level, except that it runs none at low where the
+# vendor cannot turn thinking off
+_ALL_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"]
+_ON_LEVELS = ["low", "medium", "high", "xhigh", "max"]
+
+
 @pytest.mark.asyncio
 async def test_models_lists_every_row_in_openai_format(use_upstream, serve):
     use_upstream(lambda model: ScriptedClient([], model))
@@ -884,18 +912,72 @@ async def test_models_lists_every_row_in_openai_format(use_upstream, serve):
 
     assert response.status_code == 200
     body = response.get_json()
-    assert [list(body), list(body["data"][0])] == [["object", "data"], ["id", "object", "created", "owned_by"]]
+    assert [list(body), list(body["data"][0])] == [
+        ["object", "data"],
+        ["id", "object", "created", "owned_by", "thinking"],
+    ]
     created = [entry.pop("created") for entry in body["data"]]
     assert body == {
         "object": "list",
         "data": [
-            {"id": "claude", "object": "model", "owned_by": "mmsp"},
-            {"id": "gpt-5.5", "object": "model", "owned_by": "mmsp"},
+            {
+                "id": "claude",
+                "object": "model",
+                "owned_by": "mmsp",
+                "thinking": {"levels": _ON_LEVELS, "default": "high", "applies_as": {"none": "low"}},
+            },
+            {
+                "id": "gpt-5.5",
+                "object": "model",
+                "owned_by": "mmsp",
+                "thinking": {"levels": _ALL_LEVELS, "default": "medium", "applies_as": {}},
+            },
         ],
     }
     assert isinstance(created[0], int)
     assert created[0] == created[1]
     assert await _mmsp_client(serve(app)).list_models() == ["claude", "gpt-5.5"]
+
+
+def test_models_lists_each_row_s_thinking_levels_as_its_upstream_client_derives_them(use_upstream):
+    use_upstream(lambda model: ScriptedClient([], model))
+    app = _server_app(
+        [
+            _row("deepseek-v4-flash", "deepseek", client_type="deepseek-official"),
+            _row("gpt-6-astra", "astra"),
+            _row("qwen3.6-plus", "qwen", client_type="openai-chat"),
+        ]
+    )
+
+    with app.test_client() as client:
+        response = client.get("/v1/models")
+
+    assert response.status_code == 200
+    assert [
+        {key: value for key, value in model.items() if key != "created"} for model in response.get_json()["data"]
+    ] == [
+        {
+            "id": "deepseek",
+            "object": "model",
+            "owned_by": "mmsp",
+            # DeepSeek settles medium and xhigh on high, and thinks at high when asked nothing
+            "thinking": {
+                "levels": ["none", "low", "high", "max"],
+                "default": "high",
+                "applies_as": {"medium": "high", "xhigh": "high"},
+            },
+        },
+        # GPT-6 Astra has no off switch, so none runs at low; its default is the median
+        {
+            "id": "astra",
+            "object": "model",
+            "owned_by": "mmsp",
+            "thinking": {"levels": _ON_LEVELS, "default": "high", "applies_as": {"none": "low"}},
+        },
+        # an openai-chat upstream is sent no reasoning_effort unless a request asks, and no level is listed
+        # for an endpoint that is not verified to take it
+        {"id": "qwen", "object": "model", "owned_by": "mmsp"},
+    ]
 
 
 @pytest.mark.asyncio
@@ -1594,7 +1676,7 @@ def test_metrics_sum_output_tokens_and_tps_over_generation_time():
     moment = [0.0]
     metrics = ServerMetrics(["m"], now=lambda: moment[0], clock=lambda: 1790000000.0 + moment[0])
 
-    def request(begin: float, first_event: float, end: float, usage: dict[str, int]) -> None:
+    def request(begin: float, first_event: float, end: float, usage: dict[str, ModalityCounts]) -> None:
         moment[0] = begin
         sample = metrics.begin("m")
         moment[0] = first_event
@@ -1602,9 +1684,9 @@ def test_metrics_sum_output_tokens_and_tps_over_generation_time():
         moment[0] = end
         metrics.finish(sample, "success", usage=usage)
 
-    request(0.0, 0.5, 2.5, {"thoughts_tokens": 20, "response_tokens": 80})
+    request(0.0, 0.5, 2.5, {"thoughts_tokens": text_counts(20), "response_tokens": text_counts(80)})
     # its first event is its stop event: a generation of 0 ms, counted as 1 ms
-    request(3.0, 3.2, 3.2, {"response_tokens": 5})
+    request(3.0, 3.2, 3.2, {"response_tokens": text_counts(5)})
     snapshot = metrics.snapshot()
     total = metrics.window(60)["total"]
 
@@ -1638,7 +1720,7 @@ def test_metrics_window_counts_a_request_in_the_bucket_it_began_in():
     sample = metrics.begin("m")
     wall[0] = 1790000017.0
     metrics.first_event(sample)
-    metrics.finish(sample, "success", usage={"response_tokens": 7})
+    metrics.finish(sample, "success", usage={"response_tokens": text_counts(7)})
     window = metrics.window(60)
 
     assert list(window) == ["seconds", "bucket_s", "start", "end", "total", "models", "previous"]
@@ -2065,3 +2147,22 @@ def test_metrics_drop_what_is_older_than_sixty_days():
     window = metrics.window(RETENTION_S)
     assert (window["total"]["requests"], window["total"]["refused"]) == (0, 1)
     assert metrics.snapshot()["requests"] == 1
+
+
+@pytest.mark.asyncio
+async def test_the_server_logs_an_unknown_event_once_and_streams_on_unaffected(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], use_upstream, serve
+):
+    monkeypatch.delenv("MMSP_DEBUG", raising=False)
+    script = STREAM_CASES[0].script
+    use_upstream(lambda model: UnknownEventScriptedClient(script, model))
+    url = serve(_server_app())
+
+    expected = [event async for event in ScriptedClient(script).streaming_response(_messages(), {})]
+    actual = [event async for event in _mmsp_client(url).streaming_response(_messages(), {})]
+
+    assert _strip(actual) == _strip(expected)
+    lines = [line for line in capsys.readouterr().err.splitlines() if "unknown event" in line]
+    assert lines == [
+        "MMSP skipped an unknown event: client UnknownEventScriptedClient, event gateway.cost, model gpt-5.5"
+    ]

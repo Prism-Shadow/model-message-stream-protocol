@@ -10,7 +10,7 @@ description: MMSP 的客户端构成、各客户端支持的模型，以及如�
 
 | `client_type` | 模型 | 协议 | Key 与端点 |
 | --- | --- | --- | --- |
-| `openai-official` | `gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6-astra`、`gpt-5.6-sol`、`gpt-5.5`；`text-embedding-3-large`、`text-embedding-3-small`；`gpt-image-2.6-sunburst`、`gpt-image-2.6-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.5-flare`；`gpt-transcribe` | OpenAI Responses；`text-embedding-*` 走 Embeddings；`gpt-image-*` 走 Images；`gpt-transcribe` 走 Audio Transcriptions | `OPENAI_API_KEY` `OPENAI_BASE_URL` |
+| `openai-official` | `gpt-6.3-astra`、`gpt-6.2-astra`、`gpt-6.2-sol`、`gpt-6.1-sol`、`gpt-6.1-terra`、`gpt-6-astra`、`gpt-5.6-sol`、`gpt-5.5`；`text-embedding-3-large`、`text-embedding-3-small`；`gpt-image-2.6-sunburst`、`gpt-image-2.6-flare`、`gpt-image-2.5-sunburst`、`gpt-image-2.5-flare`；`gpt-transcribe` | OpenAI Responses；`text-embedding-*` 走 Embeddings；`gpt-image-*` 走 Images；`gpt-transcribe` 走 Audio Transcriptions | `OPENAI_API_KEY` `OPENAI_BASE_URL` |
 | `anthropic-official` | `claude-opus-5-5`、`claude-sonnet-5-5`、`claude-haiku-5-5`、`claude-fable-5-1`、`claude-opus-5`、`claude-sonnet-5` | Anthropic Messages | `ANTHROPIC_API_KEY` `ANTHROPIC_BASE_URL` |
 | `google-official` | `gemini-4-neon`、`gemini-4-hydrogen`、`gemini-4-carbon`、`gemini-4-argon`、`gemini-3.8-flash`、`gemini-3.1-pro-preview`；`gemini-nano-banana-3`、`gemini-nano-banana-2.1`、`gemini-3.1-flash-image`、`gemini-3.8-flash-tts`、`gemini-omni-1.2-flash`；`gemini-embedding-2` | Gemini Interactions | `GEMINI_API_KEY` `GEMINI_BASE_URL` |
 | `zai-official` | `glm-5.4`、`glm-5.3`、`glm-5.3-flash`、`glm-5.2` | Chat Completions | `ZAI_API_KEY` `ZAI_BASE_URL` |
@@ -28,6 +28,8 @@ Gemini 4 Neon（`gemini-4-neon`）和 Gemini 4 Hydrogen（`gemini-4-hydrogen`）
 Gemini Omni 1.2 Flash（`gemini-omni-1.2-flash`）生成视频：它以一个 `inline_data` 内容项返回带音轨的 MP4，默认采用 Google 的设置（16:9、720p、10 秒；每段视频约 0.70 美元），`video_config` 可以设置 `aspect_ratio`（`16:9`、`9:16`）、`resolution`（`360p` 到 `4K`）和 `duration`（3 到 15 秒）。MMSP 只发送最新一条消息中的文本和图片，并且不发送 `max_tokens`，因为视频本身的 token 也计入 Google 的上限。它支持 `low` 和 `high` 两档思考：`none` 和 `low` 按 `low` 运行，其余按 `high`。`tools`、`tool_choice`、`image_config` 和 `fast_mode` 会抛出 `UnsupportedParameterError`。
 
 MiniMax-M4（`MiniMax-M4`）和 MiniMax-M3.1-Flash（`MiniMax-M3.1-Flash`）始终思考，支持 `low` 到 `max` 档位（默认 `max`）。MMSP 将 `none` 映射为 `low`，`xhigh` 和 `max` 原样传递。它们没有 priority 档位，也会忽略 `tool_choice: "none"`，因此 `fast_mode` 和 `tool_choice: "none"` 会抛出 `UnsupportedParameterError`。
+
+GPT-6.3 Astra（`gpt-6.3-astra`，以及 OpenRouter 上的 `openai/gpt-6.3-astra`）可以读取音频：用户消息中 MIME 类型为 `audio/*` 的 `inline_data` 项以 Responses API 的 `input_audio` 部件发送，`openai-official` 支持 WAV、MP3、M4A、WebM 与 Ogg，OpenRouter 只接受 WAV 与 MP3。其他 GPT 模型收到音频、助手消息中含音频或格式不受支持时，抛出 `UnsupportedContentError`。OpenAI 的用量不单列音频计数，因此除非服务端报告 `audio_tokens`，音频 token 按文本计。
 
 GLM-5.4（`glm-5.4`）沿用 GLM-5.3 的思考约定（始终思考，档位为 `low`、`high` 和 `max`），并与 `glm-5.3-flash` 一样支持图像输入；`zai-official` 只向这两个 GLM 发送图像。
 
@@ -48,7 +50,7 @@ GLM-5.4（`glm-5.4`）沿用 GLM-5.3 的思考约定（始终思考，档位为 
 
 匹配不区分大小写，因此 `MiniMax-M3` 也能正确路由。网关的模型 id（如 `moonshotai/kimi-k3`）或 Amazon Bedrock 的 id（如 `global.anthropic.claude-fable-5`）不以已知系列开头，必须显式指定 `client_type`。环境变量 `CLIENT_TYPE` 可为代码中未指定的客户端设置默认值。
 
-代码中的支持模型列表始终保持最新，包含每个模型的 base URL、客户端类型、模态、上下文窗口和价格：
+代码中的支持模型列表始终保持最新，包含每个模型的 base URL、客户端类型、模态、上下文窗口、价格和[思考级别](/docs/configuration/#thinking_level)：
 
 <div class="code-group">
 
@@ -66,9 +68,11 @@ models = list_supported_models(currency="CNY")  # 默认 "USD"
 
 </div>
 
+每一项的 `thinking` 是 [`thinkingInfo`](/docs/configuration/#thinking_level) 对其模型和客户端给出的结果：`levels` 是向其模型发送不同内容的级别，从低到高，只有 `none` 能关闭思考时才包含 `none`；`default` 是厂商为不带 `thinking_level` 的请求写明的级别，否则为 `levels` 的中位数，网关的项取其模型的厂商写明的默认级别（只要该项列出了它），与同一模型在厂商端点上一致；`applies_as` 是其他每个级别实际运行的列出级别。每个列出级别的项都带有默认级别，因此宿主总是保存并显示一个明确的级别。`openai-chat` 的项只在其端点有文档写明接受 `reasoning_effort` 时列出级别，带有端点写明的默认级别，且不把其他级别按列出级别运行。不适用时省略 `thinking`，例如从不推理的模型。
+
 ## 兼容客户端
 
-十三个兼容客户端可调用任何提供对应协议的端点。使用时需用 `client_type` 指定协议，并同时提供端点和 key：可以传入 `base_url` 和 `api_key` 参数，或在环境变量中设置 `OPENAI_BASE_URL` 和 `OPENAI_API_KEY`（`ant-messages` 对应 `ANTHROPIC_` 变量对，`google-genai` 对应 `GEMINI_` 变量对，`deepseek-webtool`、`deepseek-speech` 和 `deepseek-transcription` 对应 `DEEPSEEK_` 变量对，`openai-chat-vllm-adapter` 对应 `VLLM_` 变量对，`mmsp` 对应 `MMSP_` 变量对）。如果传入的 `base_url` 不是客户端的默认端点，又不提供 `api_key`，会报错：环境变量中的 key 不会自动用于代码指定的端点（[规则](/zh/docs/client/)）。`openai-chat-vllm-adapter` 和 `mmsp` 例外：它们的服务端可以不要 key，因此改为不带 key 调用；两者都不传时，分别发往 `http://127.0.0.1:8000/v1` 和 `http://127.0.0.1:25752/v1`。
+十四个兼容客户端可调用任何提供对应协议的端点。使用时需用 `client_type` 指定协议，并同时提供端点和 key：可以传入 `base_url` 和 `api_key` 参数，或在环境变量中设置 `OPENAI_BASE_URL` 和 `OPENAI_API_KEY`（`ant-messages` 对应 `ANTHROPIC_` 变量对，`google-genai` 对应 `GEMINI_` 变量对，`deepseek-webtool`、`deepseek-speech` 和 `deepseek-transcription` 对应 `DEEPSEEK_` 变量对，`dashscope-video` 对应 `DASHSCOPE_` 变量对，`openai-chat-vllm-adapter` 对应 `VLLM_` 变量对，`mmsp` 对应 `MMSP_` 变量对）。如果传入的 `base_url` 不是客户端的默认端点，又不提供 `api_key`，会报错：环境变量中的 key 不会自动用于代码指定的端点（[规则](/zh/docs/client/)）。`openai-chat-vllm-adapter` 和 `mmsp` 例外：它们的服务端可以不要 key，因此改为不带 key 调用；两者都不传时，分别发往 `http://127.0.0.1:8000/v1` 和 `http://127.0.0.1:25752/v1`。
 
 | `client_type` | 协议 | 提供方 |
 | --- | --- | --- |
@@ -76,7 +80,7 @@ models = list_supported_models(currency="CNY")  # 默认 "USD"
 | `openai-chat` | OpenAI Chat Completions。`openai` 是其别名。 | 大多数网关、SiliconFlow、vLLM |
 | `openai-chat-vllm-adapter` | vLLM 提供的 Chat Completions。将 `thinking_level` 映射到模板自有的开关。 | vLLM |
 | `openai-embedding` | OpenAI Embeddings | 任何向量端点 |
-| `openai-image` | OpenAI Images，`/images/generations`：每条消息一张图 | OpenAI、OpenRouter、TokenDance |
+| `openai-image` | OpenAI Images，`/images/generations`，消息带参考图时用 `/images/edits`：每条消息一张图 | OpenAI、OpenRouter、TokenDance |
 | `openai-speech` | OpenAI Audio Speech，`/audio/speech`：音频边生成边流出 | OpenAI、OpenRouter |
 | `openai-transcription` | OpenAI Audio Transcriptions，`/audio/transcriptions`：每条消息一个音频内容项 | OpenAI、OpenRouter |
 | `ant-messages` | Anthropic Messages | Anthropic、OpenRouter、DeepSeek、Z.AI、MiniMax |
@@ -84,6 +88,7 @@ models = list_supported_models(currency="CNY")  # 默认 "USD"
 | `deepseek-webtool` | DeepSeek 的网页搜索与网页抓取，`/v1/tools/search` 和 `/v1/tools/fetch` | DeepSeek、TokenDance |
 | `deepseek-speech` | DeepSeek 的语音合成，`/v1/tools/tts`：边生成边流出原始 PCM | DeepSeek |
 | `deepseek-transcription` | DeepSeek 的语音识别，`/v1/tools/asr`：每条消息一个 WAV 或 Ogg Opus 内容项 | DeepSeek、TokenDance |
+| `dashscope-video` | DashScope 的异步视频生成，先 `/services/aigc/video-generation/video-synthesis` 再 `/tasks/{task_id}`：每条消息一段视频 | DashScope、TokenDance |
 | `mmsp` | MMSP 本身 | [MMSP 服务端](/zh/docs/server/) |
 
 如果网关支持多种协议，优先选择 `openai-responses`。OpenRouter 为其所有托管模型提供此协议；SiliconFlow 仅提供 Chat Completions。
@@ -129,7 +134,7 @@ client = AutoLLMClient(
 | ModelScope（魔搭） | `https://api-inference.modelscope.cn/v1` | `MODELSCOPE_API_KEY`：账号的访问令牌 |
 | vLLM | `http://127.0.0.1:8000/v1/` | `VLLM_API_KEY`，仅在服务端启动时设置了 key 才需要 |
 
-TokenDance 用一个 key 提供多种协议。它的模型列表写明了每个模型支持的协议；选择支持其中一种协议的客户端，例如 `qwen3.5-flash` 用 `openai-chat`，`ling-3.1-flash` 用 `ant-messages`；TokenDance 支持厂商自有 API 时选用厂商的官方客户端：`kimi-k3` 用 `moonshot-official`，`glm-5.3` 用 `zai-official`，`deepseek-v4.1-flash` 用 `deepseek-official`。`openai-chat` 不发送思考等级，注册表中的 TokenDance 条目只在网关没有为该模型定价其他协议、或其他协议无法使用时才用它。
+TokenDance 用一个 key 提供多种协议。它的模型列表写明了每个模型支持的协议；选择支持其中一种协议的客户端，例如 `qwen3.5-flash` 用 `openai-chat`，`ling-3.1-flash` 用 `ant-messages`；TokenDance 支持厂商自有 API 时选用厂商的官方客户端：`kimi-k3` 用 `moonshot-official`，`glm-5.3` 用 `zai-official`。它为 DeepSeek 提供的 Responses 路径像 OpenAI 形态的服务端一样，把思维链放在 summary 通道上流式输出，因此 `deepseek-v4.1-flash` 用 `openai-responses`。`openai-chat` 不发送思考等级，注册表中的 TokenDance 条目只在网关没有为该模型定价其他协议、或其他协议无法使用时才用它。
 
 OpenCode Go 也用一个 key 提供多种协议，每种协议各有自己的 base URL，它的文档写明了每个模型用哪种协议：`gpt-6-luna`、`gpt-5.6-luna`、`grok-4.7` 和 Muse Spark 系列用 `openai-responses`；`claude-haiku-5-5`、`minimax-m3` 和 Qwen 系列在 Anthropic 地址上用 `ant-messages`；`gemini-4-argon` 在 Google 地址上用 `google-genai`；其余模型用 `openai-chat`。Fireworks AI、DashScope、Qwen Token Plan 和 Atlas Cloud 上的所有模型都用 `openai-chat`，ModelScope 上的用 `openai-responses`。Penguin Go 是一个 MMSP 服务端，它的模型用 `mmsp`；vLLM 服务端的模型用 `openai-chat-vllm-adapter`。
 
@@ -202,5 +207,6 @@ client = AutoLLMClient(
 | `deepseek-webtool`，以及 `deepseek-search` 和 `deepseek-fetch` 下的 `deepseek-official` | `deepseek-webtool` |
 | `deepseek-speech`，以及 `deepseek-tts` 下的 `deepseek-official` | `deepseek-speech` |
 | `deepseek-transcription`，以及 `deepseek-asr` 下的 `deepseek-official` | `deepseek-transcription` |
+| `dashscope-video` | `dashscope-video` |
 | `jina-webtool` | `jina-webtool` |
 | `mmsp` | `mmsp` |

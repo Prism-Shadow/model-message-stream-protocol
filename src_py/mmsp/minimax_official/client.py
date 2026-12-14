@@ -19,7 +19,7 @@ from openai.types.responses import ResponseStreamEvent
 
 from ..base_client import LLMClient
 from ..credentials import CLIENT_CREDENTIALS
-from ..errors import ApiKeyRequiredError, InvalidMessageError, UnknownEventError, UnsupportedParameterError
+from ..errors import ApiKeyRequiredError, InvalidMessageError, UnsupportedParameterError
 from ..types import (
     EventContentItem,
     EventType,
@@ -31,12 +31,16 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import is_debug_enabled, openai_client_options, prompt_cache_key, resolve_credentials
+from ..utils import openai_client_options, prompt_cache_key, resolve_credentials
+from . import thinking as minimax_thinking
 
 
 class MiniMaxOfficialClient(LLMClient):
     """MiniMax M-series (M4, M3.1-Flash, M3) client using MiniMax's Responses API."""
+
+    _thinking = minimax_thinking
 
     def __init__(
         self,
@@ -61,32 +65,7 @@ class MiniMaxOfficialClient(LLMClient):
 
     def _convert_thinking_level_to_effort(self, thinking_level: ThinkingLevel) -> str:
         """Map MMSP thinking levels to the MiniMax reasoning effort vocabulary."""
-        model = self._model.lower()
-        if "minimax-m3" in model and "minimax-m3." not in model:
-            # Older MiniMax-M3 (3.0) accepts "none" and stops at "high".
-            mapping = {
-                ThinkingLevel.NONE: "none",
-                ThinkingLevel.LOW: "low",
-                ThinkingLevel.MEDIUM: "medium",
-                ThinkingLevel.HIGH: "high",
-                ThinkingLevel.XHIGH: "high",
-                ThinkingLevel.MAX: "high",
-            }
-        else:
-            # M3.1-Flash and M4 always reason and tune their depth from low to max; "none" is a 400
-            # (verified live 2026-10-19 and 2026-12-09: "requires adaptive thinking; ...
-            # reasoning.effort=none is not allowed (2013)"), so NONE degrades to the lowest effort. A
-            # new generation inherits this, and M2.x take it too: they always reason and accept low,
-            # xhigh and max (MiniMax-M2.7 verified live 2026-11-19).
-            mapping = {
-                ThinkingLevel.NONE: "low",
-                ThinkingLevel.LOW: "low",
-                ThinkingLevel.MEDIUM: "medium",
-                ThinkingLevel.HIGH: "high",
-                ThinkingLevel.XHIGH: "xhigh",
-                ThinkingLevel.MAX: "max",
-            }
-        return mapping[thinking_level]
+        return minimax_thinking.convert_thinking_level_to_effort(self._model, thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str:
         """Validate MiniMax's supported automatic tool-selection modes."""
@@ -249,7 +228,8 @@ class MiniMaxOfficialClient(LLMClient):
         finish_reason: FinishReason | None = None
 
         minimax_event_type = model_output.type
-        if minimax_event_type == "response.output_text.delta":
+        if minimax_event_type in ("response.output_text.delta", "response.refusal.delta"):
+            # a refusal is the answer, streamed on its own content part of the message item
             content_items.append(
                 {
                     "type": "text.delta",
@@ -258,7 +238,10 @@ class MiniMaxOfficialClient(LLMClient):
                 }
             )
 
-        elif minimax_event_type == "response.reasoning_text.delta":
+        elif minimax_event_type in ("response.reasoning_text.delta", "response.reasoning_summary_text.delta"):
+            # api.minimax.io and TokenDance (live captures 2026-12-11) stream the chain of thought as
+            # reasoning_text; a gateway that streams it on the summary channel, as TokenDance does for
+            # DeepSeek, sends the same thinking, so both spellings are read
             content_items.append(
                 {
                     "type": "thinking.delta",
@@ -281,6 +264,9 @@ class MiniMaxOfficialClient(LLMClient):
                         "fidelity": {"item_id": getattr(model_output.item, "id", None)},
                     }
                 )
+            elif model_output.item.type != "function_call":
+                # a call is read whole from response.output_item.done
+                self._skip_unrecognized(model_output, model_output.item.type)
 
         elif minimax_event_type == "response.output_item.done":
             # MiniMax's tool calls are read from the completed item alone: the argument deltas are
@@ -300,6 +286,12 @@ class MiniMaxOfficialClient(LLMClient):
                         "fidelity": {"item_id": item.id or item.call_id},
                     }
                 )
+            elif item.type not in ("message", "reasoning"):
+                # only a call is read here: a completed message or reasoning item repeats what its
+                # deltas carried. TokenDance also puts encrypted_content on the reasoning item, left
+                # unread because a replay of the thinking text alone is billed the same input and cached
+                # tokens as one carrying it (replay probe 2026-12-11)
+                self._skip_unrecognized(model_output, item.type)
 
         elif minimax_event_type in ("response.completed", "response.incomplete"):
             event_type = "stop"
@@ -314,29 +306,30 @@ class MiniMaxOfficialClient(LLMClient):
                 output_details = response.usage.output_tokens_details
                 cached_tokens = input_details.cached_tokens if input_details else None
                 reasoning_tokens = output_details.reasoning_tokens if output_details else None
+                # the details split the input by cache and the output by reasoning, never by modality
                 usage_metadata = {
-                    "cached_tokens": cached_tokens,
-                    "prompt_tokens": response.usage.input_tokens - (cached_tokens or 0),
-                    "thoughts_tokens": reasoning_tokens,
-                    "response_tokens": response.usage.output_tokens - (reasoning_tokens or 0),
+                    "cached_tokens": text_counts(cached_tokens) if cached_tokens is not None else None,
+                    "prompt_tokens": text_counts(response.usage.input_tokens - (cached_tokens or 0)),
+                    "thoughts_tokens": text_counts(reasoning_tokens) if reasoning_tokens is not None else None,
+                    "response_tokens": text_counts(response.usage.output_tokens - (reasoning_tokens or 0)),
                 }
 
-        elif (
-            minimax_event_type
-            not in (
-                "response.created",
-                "response.in_progress",
-                "response.output_text.done",
-                "response.reasoning_text.done",
-                "response.function_call_arguments.delta",
-                "response.function_call_arguments.done",
-                "response.content_part.added",
-                "response.content_part.done",
-                "keepalive",  # gateway heartbeat on long generations; carries no content
-            )
-            and is_debug_enabled()
+        elif minimax_event_type not in (
+            "response.created",
+            "response.in_progress",
+            "response.output_text.done",
+            "response.refusal.done",
+            "response.reasoning_text.done",
+            "response.reasoning_summary_part.added",
+            "response.reasoning_summary_part.done",
+            "response.reasoning_summary_text.done",
+            "response.function_call_arguments.delta",
+            "response.function_call_arguments.done",
+            "response.content_part.added",
+            "response.content_part.done",
+            "keepalive",  # gateway heartbeat on long generations; carries no content
         ):
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",

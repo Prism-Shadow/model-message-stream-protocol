@@ -50,7 +50,9 @@ from ..credentials import (
     routed_client_type,
 )
 from ..registry import list_supported_models
+from ..types import sum_modality_counts
 from ..wire import DEFAULT_HOST, DEFAULT_PORT, decode_wire, server_base_url
+from .playground_thinking import thinking_choices
 from .server import (
     _COLUMNS,
     SERVER_TEMPLATE,
@@ -65,6 +67,7 @@ from .server import (
     resolve_server_config,
 )
 from .tracer import Tracer
+from .unknown_event_log import UnknownEventLog
 
 
 # Global event loop and lock for thread-safe async operations
@@ -73,6 +76,9 @@ _loop_lock = threading.Lock()
 _session_clients: dict[str, AutoLLMClient] = {}
 _session_client_options: dict[str, tuple[str, str | None, str | None, str | None, dict[str, str] | None]] = {}
 _session_abort_signals: dict[str, AbortSignal] = {}
+# a line in the playground's log for each event a client skips while MMSP_DEBUG is off; with it on the client raises
+# and the chat shows the error (MMSP-RFC-0013 §3.3)
+_unknown_events = UnknownEventLog()
 
 
 @dataclass
@@ -427,7 +433,9 @@ async def _probe_upstream(client: AutoLLMClient, timeout_s: float) -> dict[str, 
     first_token_ms = None if first is None else int((first - started) * 1000 + 0.5)
     tokens_out = None
     if usage and (usage.get("thoughts_tokens") is not None or usage.get("response_tokens") is not None):
-        tokens_out = (usage.get("thoughts_tokens") or 0) + (usage.get("response_tokens") or 0)
+        tokens_out = sum_modality_counts(usage.get("thoughts_tokens")) + sum_modality_counts(
+            usage.get("response_tokens")
+        )
     tps = None
     if first_token_ms is not None and tokens_out is not None:
         tps = _tps(tokens_out, max(total_ms - first_token_ms, 1))
@@ -455,6 +463,7 @@ def _test_upstream(row: dict[str, Any], timeout_s: float = TEST_TIMEOUT_S) -> di
             api_key=resolved["api_key"],
             base_url=resolved.get("base_url") or None,
             client_type=resolved.get("client_type") or None,
+            on_unknown_event=_unknown_events.reporter(resolved["model_id"]),
         )
     except Exception as exc:  # an unknown client type, a model no client serves, a key the client refuses
         return {"ok": False, "error": str(exc) or type(exc).__name__}
@@ -1083,6 +1092,10 @@ def create_chat_app() -> Flask:
 
             .combo-button[aria-expanded="true"] {
                 box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft);
+            }
+
+            .combo-button:disabled {
+                color: var(--subtle);
             }
 
             .combo-button [data-combobox-label] {
@@ -2260,18 +2273,11 @@ def create_chat_app() -> Flask:
                             </div>
                             <div id="thinkingLevelCombobox" data-combobox>
                                 <input id="thinkingLevelSelect" type="hidden" value="" data-combobox-value>
-                                <button id="thinkingLevelComboboxButton" type="button" role="combobox" aria-controls="thinkingLevelComboboxMenu" aria-expanded="false" class="control combo-button" onclick="toggleCombobox('thinkingLevelCombobox')" onkeydown="handleComboboxKeydown(event, 'thinkingLevelCombobox')" data-combobox-button>
-                                    <span data-combobox-label>Default</span>
+                                <button id="thinkingLevelComboboxButton" type="button" role="combobox" aria-controls="thinkingLevelComboboxMenu" aria-expanded="false" class="control combo-button" disabled onclick="toggleCombobox('thinkingLevelCombobox')" onkeydown="handleComboboxKeydown(event, 'thinkingLevelCombobox')" data-combobox-button>
+                                    <span data-combobox-label>Not sent</span>
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
                                 </button>
                                 <div id="thinkingLevelComboboxMenu" class="hidden" role="listbox" aria-labelledby="thinkingLevelComboboxButton" data-combobox-menu onkeydown="handleMenuKeydown(event, 'thinkingLevelCombobox')">
-                                    <button type="button" role="option" aria-selected="true" class="combo-option" data-combobox-option data-value="" data-label="Default" data-description="The provider's default" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Default</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="none" data-label="None" data-description="No thinking" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>None</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="low" data-label="Low" data-description="low" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Low</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="medium" data-label="Medium" data-description="medium" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Medium</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="high" data-label="High" data-description="high" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>High</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="xhigh" data-label="XHigh" data-description="xhigh" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>XHigh</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="max" data-label="Max" data-description="max" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Max</span></button>
                                 </div>
                             </div>
                         </div>
@@ -2462,6 +2468,20 @@ def create_chat_app() -> Flask:
 
             function formatCount(n) {
                 return Number(n).toLocaleString('en-US');
+            }
+
+            // the tokens of a usage bucket; tool calls are not tokens
+            function bucketTokens(counts) {
+                return counts ? counts.text + counts.image + counts.video + counts.audio : 0;
+            }
+
+            // the token modalities of a usage bucket that holds media, as "text 130, image 1,120"
+            function bucketModalities(counts) {
+                if (!counts || (!counts.image && !counts.video && !counts.audio)) return '';
+                return ['text', 'image', 'video', 'audio']
+                    .filter(modality => counts[modality])
+                    .map(modality => `${modality} ${formatCount(counts[modality])}`)
+                    .join(', ');
             }
 
             const AUDIO_MIME_TYPES = ['audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/mp3', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/aac', 'audio/mp4'];
@@ -3206,6 +3226,7 @@ def create_chat_app() -> Flask:
                 'deepseek-webtool': 'DeepSeek Search and Fetch',
                 'deepseek-speech': 'DeepSeek Text to Speech',
                 'deepseek-transcription': 'DeepSeek Speech to Text',
+                'dashscope-video': 'DashScope Video Synthesis',
                 'mmsp': 'MMSP server'
             };
 
@@ -3314,11 +3335,110 @@ def create_chat_app() -> Flask:
                 hint.textContent = switchPending() ? `Enter starts a new conversation with ${model}` : 'Enter to send, Shift+Enter for a new line';
                 // the key an empty key field sends follows the model, the client type and the base URL
                 scheduleKeySource();
+                // so do the thinking levels the model tells apart
+                scheduleThinkingLevels();
             }
 
             function scheduleKeySource() {
                 clearTimeout(keySourceTimer);
                 keySourceTimer = setTimeout(updateKeySource, 150);
+            }
+
+            // The level menu lists only the levels the chosen model tells apart, with its default
+            // preselected, so a message always carries an explicit level. A model that lists none gets
+            // a disabled "Not sent" control, and its messages carry no level.
+            // none is listed only where it turns thinking off
+            const THINKING_LABELS = { none: 'None (off)', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max' };
+            let thinkingTimer = null;
+            let thinkingTicket = 0;
+            let thinkingKey = null;
+            let restoredThinkingLevel = '';
+
+            function scheduleThinkingLevels() {
+                clearTimeout(thinkingTimer);
+                thinkingTimer = setTimeout(updateThinkingLevels, 150);
+            }
+
+            async function updateThinkingLevels() {
+                const ticket = ++thinkingTicket;
+                const config = {
+                    model: getSelectedModel(),
+                    client_type: effectiveClientType(),
+                    base_url: document.getElementById('baseUrlInput').value.trim()
+                };
+                let choices = {};
+                try {
+                    const response = await fetch('/api/thinking', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ config })
+                    });
+                    if (response.ok) {
+                        choices = await response.json();
+                    }
+                } catch (error) {
+                    choices = {};
+                }
+                if (ticket !== thinkingTicket) {
+                    return;
+                }
+                renderThinkingLevels(choices, JSON.stringify([config.model, config.client_type]));
+            }
+
+            function renderThinkingLevels(choices, key) {
+                const root = document.getElementById('thinkingLevelCombobox');
+                const menu = document.getElementById('thinkingLevelComboboxMenu');
+                const value = document.getElementById('thinkingLevelSelect');
+                const thinking = choices.thinking || { levels: [] };
+                const levels = thinking.levels;
+                // the same model keeps the level chosen for it, a page load the level it was left at, and
+                // another model starts from its default
+                const kept = restoredThinkingLevel || (key === thinkingKey ? value.value : '');
+                restoredThinkingLevel = '';
+                thinkingKey = key;
+
+                menu.replaceChildren();
+                let chosen = null;
+                let preselected = null;
+                levels.forEach((level) => {
+                    const option = document.createElement('button');
+                    option.type = 'button';
+                    option.setAttribute('role', 'option');
+                    option.setAttribute('aria-selected', 'false');
+                    option.className = 'combo-option';
+                    option.setAttribute('data-combobox-option', '');
+                    option.dataset.value = level;
+                    option.dataset.label = THINKING_LABELS[level] || level;
+                    option.dataset.description = level === thinking.default ? level + ' · default' : level;
+                    option.onclick = () => selectComboboxOption('thinkingLevelCombobox', option);
+                    const label = document.createElement('span');
+                    label.textContent = option.dataset.label;
+                    option.appendChild(label);
+                    menu.appendChild(option);
+                    if (level === kept) {
+                        chosen = option;
+                    }
+                    if (level === thinking.default) {
+                        preselected = option;
+                    }
+                });
+
+                document.getElementById('thinkingLevelComboboxButton').disabled = levels.length === 0;
+                const option = chosen || preselected || menu.querySelector('[data-combobox-option]');
+                if (!option) {
+                    closeCombobox('thinkingLevelCombobox');
+                    value.value = '';
+                    root.querySelector('[data-combobox-label]').textContent = 'Not sent';
+                    saveConfig();
+                    return;
+                }
+                // chosen without closing or focusing anything: the page did this, not the reader
+                value.value = option.dataset.value;
+                root.querySelector('[data-combobox-label]').textContent = option.dataset.label;
+                menu.querySelectorAll('[data-combobox-option]').forEach((item) => {
+                    item.setAttribute('aria-selected', item === option ? 'true' : 'false');
+                });
+                saveConfig();
             }
 
             // An empty key field sends no key, and the client takes the environment's where the credential
@@ -3686,6 +3806,7 @@ def create_chat_app() -> Flask:
 
                 restoringConfig = true;
                 try {
+                    restoredThinkingLevel = saved.thinkingLevelSelect || '';
                     CONFIG_COMBOBOXES.forEach(([comboboxId, valueId]) => {
                         const option = comboboxOption(comboboxId, saved[valueId] || '');
                         if (option) {
@@ -3798,10 +3919,14 @@ def create_chat_app() -> Flask:
                     metadataHtml += `<span class="reason reason-${escapeHtml(metadata.finish_reason)}" title="Finish reason">${escapeHtml(metadata.finish_reason)}</span>`;
                 }
                 const parts = [];
-                if (metadata.cached_tokens) parts.push(`<span>Cached <b>${formatCount(metadata.cached_tokens)}</b></span>`);
-                if (metadata.prompt_tokens) parts.push(`<span>Prompt <b>${formatCount(metadata.prompt_tokens)}</b></span>`);
-                if (metadata.thoughts_tokens) parts.push(`<span>Thoughts <b>${formatCount(metadata.thoughts_tokens)}</b></span>`);
-                if (metadata.response_tokens) parts.push(`<span>Response <b>${formatCount(metadata.response_tokens)}</b></span>`);
+                const add = (label, tokens, modalities) => {
+                    if (tokens) parts.push(`<span${modalities ? ` title="${escapeHtml(modalities)}"` : ''}>${label} <b>${formatCount(tokens)}</b></span>`);
+                };
+                add('Cached', metadata.cached_tokens, metadata.cached_modalities);
+                add('Prompt', metadata.prompt_tokens, metadata.prompt_modalities);
+                add('Thoughts', metadata.thoughts_tokens, metadata.thoughts_modalities);
+                add('Response', metadata.response_tokens, metadata.response_modalities);
+                if (metadata.tool_calls) parts.push(`<span>Tool calls <b>${formatCount(metadata.tool_calls)}</b></span>`);
                 if (metadata.total_tokens) parts.push(`<span>Total <b>${formatCount(metadata.total_tokens)}</b></span>`);
                 if (parts.length) {
                     metadataHtml += `<span class="usage" title="Token usage">${parts.join('')}</span>`;
@@ -4020,15 +4145,21 @@ def create_chat_app() -> Flask:
 
                                     if (event.event_type === 'stop') {
                                         const usage = event.usage_metadata;
-                                        const inputTokens = (usage.cached_tokens || 0) + (usage.prompt_tokens || 0);
-                                        const outputTokens = (usage.thoughts_tokens || 0) + (usage.response_tokens || 0);
-                                        const totalTokens = inputTokens + outputTokens;
                                         metadata = {
-                                            cached_tokens: usage.cached_tokens || 0,
-                                            prompt_tokens: usage.prompt_tokens || 0,
-                                            thoughts_tokens: usage.thoughts_tokens || 0,
-                                            response_tokens: usage.response_tokens || 0,
-                                            total_tokens: totalTokens,
+                                            cached_tokens: bucketTokens(usage.cached_tokens),
+                                            prompt_tokens: bucketTokens(usage.prompt_tokens),
+                                            thoughts_tokens: bucketTokens(usage.thoughts_tokens),
+                                            response_tokens: bucketTokens(usage.response_tokens),
+                                            cached_modalities: bucketModalities(usage.cached_tokens),
+                                            prompt_modalities: bucketModalities(usage.prompt_tokens),
+                                            thoughts_modalities: bucketModalities(usage.thoughts_tokens),
+                                            response_modalities: bucketModalities(usage.response_tokens),
+                                            tool_calls: usage.response_tokens ? usage.response_tokens.tool : 0,
+                                            total_tokens:
+                                                bucketTokens(usage.cached_tokens) +
+                                                bucketTokens(usage.prompt_tokens) +
+                                                bucketTokens(usage.thoughts_tokens) +
+                                                bucketTokens(usage.response_tokens),
                                             finish_reason: event.finish_reason
                                         };
                                         lastCreatedAt = event.created_at;
@@ -4324,6 +4455,7 @@ def create_chat_app() -> Flask:
                         base_url=base_url,
                         client_type=client_type,
                         default_headers=default_headers,
+                        on_unknown_event=_unknown_events.reporter(model),
                     )
                     # the session is the conversation: a key or headers edit rebuilds the client and keeps the
                     # history; only /api/clear ends it
@@ -4444,6 +4576,18 @@ def create_chat_app() -> Flask:
         """Say where the key comes from when the page's key field is empty."""
         data = request.json or {}
         return jsonify(_key_source(data.get("config") or {}))
+
+    @app.route("/api/thinking", methods=["POST"])
+    def thinking() -> Response:
+        """List the thinking levels of the chosen model, client type and base URL, for the level menu."""
+        config = (request.json or {}).get("config") or {}
+        return jsonify(
+            thinking_choices(
+                _normalize_optional_string(config.get("model")),
+                _normalize_optional_string(config.get("client_type")),
+                _normalize_optional_string(config.get("base_url")),
+            )
+        )
 
     @app.route("/api/registry")
     def registry() -> Response:

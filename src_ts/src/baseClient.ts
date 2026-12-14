@@ -19,11 +19,13 @@ import {
   InvalidMessageError,
   StreamProtocolError,
   toolCallArgumentsError,
+  UnknownEventError,
 } from "./errors";
 import type { Tracer } from "./integration/tracer";
 import { normalizeLegacyMessages } from "./legacy";
 import type { ClientPlugin } from "./plugin";
 import { StreamItems } from "./streamItems";
+import { ClientThinking, appliedThinkingLevelOf } from "./thinkingLevels";
 import {
   ContentItem,
   DeltaContentItem,
@@ -33,6 +35,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "./types";
+import { isDebugEnabled } from "./utils";
 
 /**
  * Stamp each message that has no created_at with the time it is sent, on the caller's own object.
@@ -65,6 +68,23 @@ function deepCopy(value: unknown): unknown {
 }
 
 /**
+ * The wire event's own type (`type`, `event_type` or a chunk's `object`), then `detail`.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function wireType(event: any, detail?: string): string | null {
+  let name: string | null = null;
+  for (const key of ["type", "event_type", "object"]) {
+    const value =
+      event != null && typeof event === "object" ? event[key] : undefined;
+    if (typeof value === "string" && value) {
+      name = value;
+      break;
+    }
+  }
+  return [name, detail].filter((part) => part).join("/") || null;
+}
+
+/**
  * Abstract base class for LLM clients.
  *
  * All model-specific clients must inherit from this class and implement
@@ -77,6 +97,12 @@ export abstract class LLMClient {
   private _inFlight: { signal?: AbortSignal } | null;
   // the plugins the client runs, built in its constructor from its plugins/ folder (MMSP-RFC-0009 §9)
   protected _plugins: readonly ClientPlugin[] = [];
+  // the onUnknownEvent callback AutoLLMClient was given, if any (MMSP-RFC-0013 §3.1)
+  _onUnknownEvent?: (report: UnknownEventError) => void;
+
+  // the client's level mapping, from its folder's thinking module; null where it sends no
+  // thinking parameter (MMSP-RFC-0014)
+  protected static _thinking: ClientThinking | null = null;
 
   constructor() {
     this._model = "";
@@ -113,6 +139,29 @@ export abstract class LLMClient {
    */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   abstract transformModelOutputToUniEvent(modelOutput: any): UniEvent;
+
+  /**
+   * Skip a wire event, or content inside one, that the client neither maps nor lists as ignored:
+   * raise UnknownEventError with MMSP_DEBUG set (MMSP-RFC-0003 §4.1), otherwise hand the error,
+   * unraised, to the onUnknownEvent callback, if any (MMSP-RFC-0013 §3.1). `detail` names the
+   * unknown item, block or delta type, or delta field, inside a known event.
+   */
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  protected _skipUnrecognized(event: any, detail?: string): void {
+    const debug = isDebugEnabled();
+    if (!debug && !this._onUnknownEvent) {
+      return;
+    }
+    const report = new UnknownEventError({
+      client: this.constructor.name,
+      event: typeof event === "string" ? event : JSON.stringify(event),
+      eventType: wireType(event, detail),
+    });
+    if (debug) {
+      throw report;
+    }
+    this._onUnknownEvent?.(report);
+  }
 
   /**
    * Concatenate a stream of universal events into a single universal message.
@@ -204,6 +253,21 @@ export abstract class LLMClient {
             messageIndex: index,
           });
         }
+      }
+    }
+
+    // an unlisted level runs as its listed one without an error; MMSP_DEBUG names the swap
+    // (MMSP-RFC-0014 §3.6)
+    if (config.thinking_level !== undefined && isDebugEnabled()) {
+      const applied = appliedThinkingLevelOf(
+        (this.constructor as typeof LLMClient)._thinking,
+        this._model,
+        config.thinking_level,
+      );
+      if (applied !== undefined && applied !== config.thinking_level) {
+        console.warn(
+          `MMSP thinking level ${config.thinking_level} runs as ${applied} on ${this._model} (${clientName})`,
+        );
       }
     }
 

@@ -50,8 +50,8 @@ const MODELS: Record<string, string> = {
 };
 
 // openai-embedding, the web tools, openai-image and the transcription clients answer with one
-// response, not a stream, and the speech clients stream audio, not text (media-clients.test.ts
-// interrupts them)
+// response, not a stream, the speech clients stream audio, not text, and dashscope-video reads a
+// task until it ends (media-clients.test.ts interrupts them)
 const STREAMING_CLIENT_TYPES = Object.keys(CLIENT_CREDENTIALS).filter(
   (clientType) =>
     ![
@@ -63,6 +63,7 @@ const STREAMING_CLIENT_TYPES = Object.keys(CLIENT_CREDENTIALS).filter(
       "openai-transcription",
       "deepseek-speech",
       "deepseek-transcription",
+      "dashscope-video",
     ].includes(clientType),
 );
 

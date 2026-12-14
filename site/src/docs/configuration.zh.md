@@ -50,7 +50,7 @@ description: UniConfig，请求的配置选项，以及每个客户端为它们�
 | `session_id` | 字符串 | 请求所属的对话。推荐设置：每个对话一个固定的 id，能提高提示词缓存的命中率。 |
 | `fast_mode` | 布尔 | 请求使用服务商的快速档位。 |
 | `image_config` | 对象 | 图像输出配置，用于 Gemini 和 `openai-image`：`aspect_ratio`（`1:1`、`2:3`、`3:2`、`3:4`、`4:3`、`9:16`、`16:9`、`21:9`）和 `resolution`（`1K`、`2K`）。 |
-| `video_config` | 对象 | 视频输出配置，用于 Gemini Omni：`aspect_ratio`、`resolution`（`360p`、`720p`、`1080p`、`4K`）和以整秒计的 `duration`。 |
+| `video_config` | 对象 | 视频输出配置，用于 Gemini Omni 和 `dashscope-video`：`aspect_ratio`、`resolution`（`360p`、`720p`、`1080p`、`4K`）和以整秒计的 `duration`。 |
 | `tts_config` | 列表 | 语音合成配置：每个说话人对应一项，包含 `voice` 和可选的 `speaker`。Gemini 语音支持两个说话人，此时文本写成台词稿，每轮一行 `Name: 台词`；`openai-speech` 只接受一项。 |
 | `embedding_config` | 对象 | 向量生成配置：`dimensions` 指定向量维度。 |
 | `webtool_config` | 对象 | 网页搜索配置：`count` 指定一次搜索返回的结果条数。 |
@@ -60,11 +60,11 @@ description: UniConfig，请求的配置选项，以及每个客户端为它们�
 
 客户端无法发送的参数值会在请求发出前抛出 `UnsupportedParameterError`，并指明客户端和具体参数。客户端用不到的字段会被忽略。下面的表格按客户端给出这两种情况。
 
-`thinking_level` 永远不会抛错。模型无法关闭思考时，`"none"` 取最少的思考：Claude Opus 5.5、Haiku 5.5、Fable 5、Fable 5.1，GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol，MiniMax-M4、MiniMax-M3.1-Flash、GLM-5.4 和 GLM-5.3 上是最低的思考档位；Claude Sonnet 5.5 上是不在回答前思考；Gemini 上是 `minimal` 或 `low`，取模型支持的那一个。GPT-6 Luna、GPT-6.1 Terra、Kimi K3 和 Kimi K3.1 Pro 原样接受 `"none"`。
+`thinking_level` 永远不会抛错。模型无法关闭思考时，`"none"` 取最少的思考：Claude Opus 5.5、Sonnet 5.5、Fable 5、Fable 5.1，GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol、GPT-6.3 Astra，GPT-5.4 Pro 与 GPT-5.5 Pro（`medium`），MiniMax-M4、MiniMax-M3.1-Flash、GLM-5.4 和 GLM-5.3 上是最低的思考档位；Kimi K2.7 Code 上与其他级别一样思考；Gemini 上是模型支持的、`minimal` 以外最低的级别，`minimal` 仍会思考，不会发送。GPT-6 Luna、GPT-6.1 Terra、Kimi K3 和 Kimi K3.1 Pro 原样接受 `"none"`。
 
 ## 每个客户端发送什么
 
-客户端以 `client_type` 命名（见[模型与端点](/zh/docs/models/)）；`openai-official` 通过 `openai-embedding` 服务 `text-embedding-*` 模型，通过 `openai-image` 服务 `gpt-image-*` 模型，通过 `openai-transcription` 服务 `gpt-transcribe`，`deepseek-official` 通过 `deepseek-webtool` 服务 `deepseek-search` 和 `deepseek-fetch`，通过 `deepseek-speech` 服务 `deepseek-tts`，通过 `deepseek-transcription` 服务 `deepseek-asr`。媒体客户端 `openai-image`、`openai-speech`、`openai-transcription`、`deepseek-speech` 和 `deepseek-transcription` 只发送模型（DeepSeek 的两个不发送）、提示词、输入文本或文件，以及 `image_config` 或 `tts_config`；`deepseek-speech` 另外请求 `format: "pcm"`。两个网页工具客户端 `deepseek-webtool` 和 `jina-webtool` 按 ID 里的 `-search` 或 `-fetch` 区分搜索和抓取。在两个 Google 客户端上，ID 含 `tts` 的是语音模型，含 `embedding` 的是向量模型；在 `google-official` 上，ID 含 `gemini-omni` 的是 Gemini Omni。`mmsp` 客户端原样发送配置，由服务端交给该模型自己的客户端处理，因此适用那个客户端的行。
+客户端以 `client_type` 命名（见[模型与端点](/zh/docs/models/)）；`openai-official` 通过 `openai-embedding` 服务 `text-embedding-*` 模型，通过 `openai-image` 服务 `gpt-image-*` 模型，通过 `openai-transcription` 服务 `gpt-transcribe`，`deepseek-official` 通过 `deepseek-webtool` 服务 `deepseek-search` 和 `deepseek-fetch`，通过 `deepseek-speech` 服务 `deepseek-tts`，通过 `deepseek-transcription` 服务 `deepseek-asr`。媒体客户端 `openai-image`、`openai-speech`、`openai-transcription`、`deepseek-speech` 和 `deepseek-transcription` 只发送模型（DeepSeek 的两个不发送）、提示词、输入文本或文件，以及 `image_config` 或 `tts_config`；`deepseek-speech` 另外请求 `format: "pcm"`。`dashscope-video` 把模型、提示词和参考素材作为 `input` 发送，把 `video_config` 作为 `parameters` 发送。两个网页工具客户端 `deepseek-webtool` 和 `jina-webtool` 按 ID 里的 `-search` 或 `-fetch` 区分搜索和抓取。在两个 Google 客户端上，ID 含 `tts` 的是语音模型，含 `embedding` 的是向量模型；在 `google-official` 上，ID 含 `gemini-omni` 的是 Gemini Omni。`mmsp` 客户端原样发送配置，由服务端交给该模型自己的客户端处理，因此适用那个客户端的行。
 
 ### `max_tokens`
 
@@ -129,36 +129,42 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 
 ### `thinking_level`
 
-每个客户端都把级别作为其协议的思考档位发送：Anthropic 的两个客户端上是自适应思考加 `output_config.effort`，Responses 客户端上是 `reasoning.effort`，Kimi K3、K3.1 Pro 和 GLM（同时开启思考）上是 `reasoning_effort`，Gemini 上是 `thinking_level`。Kimi K2 改为发送思考类型；`disabled` 和 `between_tools` 也是思考类型。`openai-chat` 不发送级别，由端点使用其默认值；Mistral 的端点除外，在那里它对 Mistral 模型列表标明会推理的模型发送 `reasoning_effort`。取第一个匹配的行。
+每个客户端都把级别作为其协议的思考档位发送：Anthropic 的两个客户端上是自适应思考加 `output_config.effort`，Responses 客户端上是 `reasoning.effort`，Kimi K3、K3.1 Pro 和 GLM-5.2 及之后的 GLM（同时开启思考）上是 `reasoning_effort`，Gemini 上是 `thinking_level`。Kimi K2 和 GLM-5.2 之前的 GLM 改为发送思考类型；`disabled` 也是思考类型。`openai-chat` 以级别本身的名称发送 `reasoning_effort`，不带级别时什么都不发送，由端点使用其默认值；对目录中有对应项的模型与端点，只发送该项列出的级别；在 Mistral 的端点上，只对 Mistral 模型列表标明会推理的模型发送。厂商无法关闭思考时，网关（`openai-responses`、`ant-messages`）对 `none` 发送 `low`。取第一个匹配的行。
 
 | 客户端与模型 | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic-official`：Claude Sonnet 5.5 | `between_tools` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `anthropic-official`：Claude Sonnet 5.5 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `anthropic-official`：Claude 4.6 | `disabled` | `low` | `medium` | `high` | `high` | `max` |
-| `anthropic-official`：Claude 4.5、4.7、4.8、Opus 5、Sonnet 5；`ant-messages` | `disabled` | `low` | `medium` | `high` | `xhigh` | `max` |
-| `anthropic-official`：Claude Opus 5.5、Haiku 5.5、Fable 5、Fable 5.1 及其他 Claude 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
-| `openai-official`、`openai-responses`：GPT-5.1 至 GPT-5.6、GPT-6 Luna、GPT-6.1 Terra | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `anthropic-official`：Claude 4.5、4.7、4.8、Opus 5、Sonnet 5、Haiku 5.5；`ant-messages`：厂商可关闭思考的模型及系列未知的模型 | `disabled` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `anthropic-official`：Claude Opus 5.5、Fable 5、Fable 5.1 及其他 Claude 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `ant-messages`：其他模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `openai-official`：GPT-5.4 Pro、GPT-5.5 Pro | `medium` | `medium` | `medium` | `high` | `xhigh` | `xhigh` |
+| `openai-official`：GPT-5.4（含 Mini 与 Nano）、GPT-5.5 | `none` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
+| `openai-official`、`openai-responses`：GPT-5.1 至 GPT-5.6（Pro 模型除外）、GPT-6 Luna、GPT-6.1 Terra | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-official`：其他模型（含 GPT-5 本身）；`openai-responses`：其他 GPT-6 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
-| `openai-responses`：其他模型 | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `openai-responses`：厂商可关闭思考的模型及系列未知的模型 | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `openai-responses`：其他模型 | `low`（GPT-5.4 Pro 与 GPT-5.5 Pro 上为 `medium`） | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-chat`：Mistral 端点上会推理的模型 | 不发送 | `low` | `high` | `high` | `xhigh` | `max` |
-| `openai-chat`：其他模型 | 不发送 | 不发送 | 不发送 | 不发送 | 不发送 | 不发送 |
+| `openai-chat`：其他模型（对目录中有对应项的模型与端点，只发送该项列出的级别） | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `deepseek-official` | `none` | `low` | `high` | `high` | `high` | `max` |
 | `minimax-official`：MiniMax-M3 | `none` | `low` | `medium` | `high` | `high` | `high` |
 | `minimax-official`：MiniMax-M4、MiniMax-M3.1-Flash 及其他 MiniMax 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `moonshot-official`：Kimi K2.7 Code | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `moonshot-official`：Kimi K2 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `moonshot-official`：Kimi K3、Kimi K3.1 Pro 及其他 Kimi 模型 | `none` | `low` | `high` | `high` | `max` | `max` |
-| `zai-official`：GLM-4 系列、GLM-5（含 GLM-5-Turbo 与 GLM-5V-Turbo）、GLM-5.1、GLM-5.2 | `disabled` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `zai-official`：GLM-5.2 | `disabled` | `high` | `high` | `high` | `max` | `max` |
+| `zai-official`：GLM-4 系列、GLM-5（含 GLM-5-Turbo 与 GLM-5V-Turbo）、GLM-5.1 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `zai-official`：GLM-5.4、GLM-5.3、GLM-5.3-Flash 及其他 GLM 模型 | `low` | `low` | `high` | `high` | `max` | `max` |
 | `google-official`、`google-genai`：Gemini Omni | `low` | `low` | `high` | `high` | `high` | `high` |
 | `google-official`：Gemini 4 Hydrogen、Gemini 4 Neon | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
-| `google-official`、`google-genai`：Nano Banana（`gemini-nano-banana-2.1`） | `minimal` | `medium` | `medium` | `high` | `high` | `high` |
-| `google-official`、`google-genai`：其他图像模型 | `minimal` | `minimal` | `high` | `high` | `high` | `high` |
+| `google-official`、`google-genai`：Nano Banana（`gemini-nano-banana-2.1`） | `medium` | `medium` | `medium` | `high` | `high` | `high` |
+| `google-official`、`google-genai`：其他图像模型 | `high` | `high` | `high` | `high` | `high` | `high` |
 | `google-genai`：Gemini 2.5 | 不发送 | 不发送 | 不发送 | 不发送 | 不发送 | 不发送 |
 | `google-official`：Gemini 2.5；`google-official`、`google-genai`：Gemini 3 Pro | `low` | `low` | `high` | `high` | `high` | `high` |
-| `google-official`、`google-genai`：Gemini 3 Flash、3.1 Flash-Lite、3.5 Flash、3.5 Flash-Lite、3.6 Flash、Robotics | `minimal` | `low` | `medium` | `high` | `high` | `high` |
+| `google-official`、`google-genai`：Gemini 3 Flash、3.1 Flash-Lite、3.5 Flash、3.5 Flash-Lite、3.6 Flash、Robotics | `low` | `low` | `medium` | `high` | `high` | `high` |
 | `google-official`、`google-genai`：其他 Gemini 模型 | `low` | `low` | `medium` | `high` | `high` | `high` |
 
-`openai-chat-vllm-adapter` 同样不发送 `reasoning_effort`，而是以 `chat_template_kwargs` 设置所部署模型的对话模板读取的开关：
+`openai-chat-vllm-adapter` 不发送 `reasoning_effort`，而是以 `chat_template_kwargs` 设置所部署模型的对话模板读取的开关：
 
 | 部署的模型 | `chat_template_kwargs` |
 | --- | --- |
@@ -168,6 +174,15 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 | Qwen3.6-35B-A3B、Qwen3.5-0.8B、Qwen3.5-9B 及其他任何模型 | `enable_thinking`：`none` 为 `false`，其余为 `true` |
 
 `openai-embedding`、网页工具客户端、媒体客户端和 Gemini 语音、向量模型忽略 `thinking_level`。
+
+因此一个模型只区分六个级别中的一部分。`thinkingInfo(model, clientType)` / `thinking_info(model, client_type)` 按上面的表格对任意模型 id 读出这些级别；客户端不发送级别，或六个级别发送相同内容时，返回 `undefined` / `None`，否则返回三个字段：
+
+- `levels`：发送内容各不相同的级别，从低到高，例如 `deepseek-v4-flash` 上是 `["none", "low", "high", "max"]`。与其他级别合并的级别，以其发送的值同名的级别列出，否则以其中最低的级别列出。只有 `none` 能关闭思考时才列出 `none`。
+- `default`：宿主预选的级别。厂商写明了不带 `thinking_level` 的请求所运行的级别时取该级别，否则取 `levels` 的中位数（偶数个时取靠上的那一个）。网关客户端（`openai-responses`、`ant-messages`、`openai-chat`、`mmsp`）在模型系列已知且该级别已列出时，取其所服务模型的厂商写明的默认级别，使同一模型在各端点上的默认级别一致。中位数仅供预选，不带级别的请求并不会发送它。
+- `applies_as`：每个不在 `levels` 中的级别及其实际运行的列出级别，例如 DeepSeek 上是 `{"medium": "high", "xhigh": "high"}`。模型无法关闭思考时，`none` 按其最低的列出级别运行。
+
+目录中的每一项都以 `thinking` 带有同样的对象（[模型](/docs/models/)）；`openai-chat` 的项只列出其端点接受的级别，带有端点写明的默认级别，对其他级别不发送任何内容。`mmsp` 客户端按模型 id 所属系列对应的厂商客户端作答，与 MMSP 服务端的路由一致。未给出客户端类型时由模型 id 的系列选择客户端，不读取 `CLIENT_TYPE`。`levels` 之外的级别按其实际运行的级别发送，不会报错；设置 `MMSP_DEBUG` 时，请求会记录一行日志，例如 `MMSP thinking level xhigh runs as high on deepseek-v4-flash (DeepSeekOfficialClient)`。
+
 
 ### `thinking_summary`
 
@@ -180,7 +195,7 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 | `google-genai` | `include_thoughts: true` | `include_thoughts: false` |
 | `openai-chat`、`openai-chat-vllm-adapter`、`minimax-official`、`moonshot-official`、`zai-official` | 忽略 | 忽略 |
 
-在 Anthropic 的两个客户端上，没有 `thinking_level` 时请求摘要会开启自适应思考；思考类型为 `disabled` 或 `between_tools` 时不发送。`openai-embedding`、网页工具客户端、媒体客户端和 Gemini 语音、向量模型忽略它。
+在 Anthropic 的两个客户端上，没有 `thinking_level` 时请求摘要会开启自适应思考；思考类型为 `disabled` 时不发送。`openai-embedding`、网页工具客户端、媒体客户端和 Gemini 语音、向量模型忽略它。
 
 ### `prompt_caching`
 
@@ -247,6 +262,7 @@ GPT-5.6 与 GPT-6 上，12 小时的缓存写入按 30 分钟写入价格的两�
 | 客户端 | 发送为 |
 | --- | --- |
 | `google-official` 上的 Gemini Omni | `response_format`：一个视频项，带 `aspect_ratio`、`resolution`（`4K` 发送为 `4k`）和写成 `"<n>s"` 的 `duration`，每个字段只在给出时发送；没有 `video_config` 时不发送 `response_format`，使用 Google 的默认值（16:9、720p、10 秒） |
+| `dashscope-video` | 任务的 `parameters`：`resolution` 发送为 DashScope 的档位（`360p` 为 `480P`，`720p` 为 `720P`，`1080p` 为 `1080P`；`4K` 抛错），`aspect_ratio` 发送为 `ratio`（`2:3` 和 `3:2` 抛错），`duration` 原样发送，每个字段只在给出时发送；不给出时使用 DashScope 的默认值（1080P、自适应宽高比、由模型决定的时长） |
 | `google-official` 上的其他模型 | 抛错 |
 | 其他所有客户端 | 忽略 |
 

@@ -26,7 +26,7 @@ from google.genai import types
 from google.oauth2 import service_account
 
 from ..base_client import LLMClient
-from ..errors import InvalidMessageError, UnknownEventError, UnsupportedContentError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnsupportedContentError, UnsupportedParameterError
 from ..types import (
     EventContentItem,
     EventType,
@@ -38,8 +38,10 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import is_debug_enabled, resolve_credentials, speaker_turns
+from ..utils import resolve_credentials, speaker_turns, split_modality_counts
+from . import thinking as genai_thinking
 
 
 # generate_content_stream reads its HTTP response under nested async generators, the innermost in a
@@ -83,6 +85,8 @@ class GoogleGenaiClient(LLMClient):
     (silently ignored today, HTTP 400 in future generations), and this client applies that contract to
     the whole family: temperature is rejected everywhere.
     """
+
+    _thinking = genai_thinking
 
     def __init__(
         self,
@@ -148,88 +152,11 @@ class GoogleGenaiClient(LLMClient):
 
         return {"data": image_bytes, "mime_type": mime_type}
 
-    # Gemini thinking levels from weakest to strongest, used to pick the
-    # closest supported level when a model rejects the requested one.
-    _GEMINI_LEVEL_ORDER = (
-        types.ThinkingLevel.MINIMAL,
-        types.ThinkingLevel.LOW,
-        types.ThinkingLevel.MEDIUM,
-        types.ThinkingLevel.HIGH,
-    )
-
-    # The models that still take "minimal". Gemini 2.5, every Pro model, 3.7 onward and Gemini 4
-    # refuse it with a 400, so a model matched by no row gets the LOW/MEDIUM/HIGH that all of them
-    # take, and a new generation inherits the newest one's levels rather than the oldest's.
-    _MINIMAL_THINKING_MODELS = (
-        "gemini-3-flash",
-        "gemini-3.1-flash-lite",
-        "gemini-3.5-flash",
-        "gemini-3.6-flash",
-        "gemini-robotics",
-    )
-
-    def _supported_thinking_levels(self) -> tuple[types.ThinkingLevel, ...]:
-        """Thinking levels the target model accepts (llmsdk_docs/gemini4/docs/thinking.md).
-
-        An empty tuple means the model rejects the thinking_level parameter
-        entirely, so it must be omitted from the request. The levels stop at HIGH
-        even on Hydrogen and Neon: @google/genai 2.x, which the TypeScript package
-        accepts, has no XHIGH, and both packages send the same levels.
-        """
-        # family routing ignores case, so the generation markers do too
-        model = self._model.lower()
-        if "gemini-omni" in model:
-            # "minimal" and "medium" are refused: "Allowed values are: high, low." (verified live 2026-11-06)
-            return (types.ThinkingLevel.LOW, types.ThinkingLevel.HIGH)
-        if "gemini-nano-banana" in model:
-            # "low" and "xhigh" are refused: "Allowed values are: high, medium, minimal." (verified live 2026-11-19)
-            return (types.ThinkingLevel.MINIMAL, types.ThinkingLevel.MEDIUM, types.ThinkingLevel.HIGH)
-        if "-image" in model:
-            return (types.ThinkingLevel.MINIMAL, types.ThinkingLevel.HIGH)
-        if "gemini-2.5" in model:
-            # generateContent refuses any level on 2.5, which takes a thinking budget instead: "Thinking level is
-            # not supported for this model." (verified live 2026-11-19)
-            return ()
-        if "gemini-3-pro" in model:
-            # The only pro generation without "medium".
-            return (types.ThinkingLevel.LOW, types.ThinkingLevel.HIGH)
-        if any(version in model for version in self._MINIMAL_THINKING_MODELS):
-            return self._GEMINI_LEVEL_ORDER
-        return (types.ThinkingLevel.LOW, types.ThinkingLevel.MEDIUM, types.ThinkingLevel.HIGH)
-
     def _convert_thinking_level(self, thinking_level: ThinkingLevel | None) -> types.ThinkingLevel | None:
         """Convert ThinkingLevel enum to the closest Gemini ThinkingLevel the model supports."""
-        mapping = {
-            ThinkingLevel.NONE: types.ThinkingLevel.MINIMAL,
-            ThinkingLevel.LOW: types.ThinkingLevel.LOW,
-            ThinkingLevel.MEDIUM: types.ThinkingLevel.MEDIUM,
-            ThinkingLevel.HIGH: types.ThinkingLevel.HIGH,
-            ThinkingLevel.XHIGH: types.ThinkingLevel.HIGH,
-            # Gemini stops at "high", so both top levels land there before per-model clamping
-            ThinkingLevel.MAX: types.ThinkingLevel.HIGH,
-        }
-        level = mapping.get(thinking_level)
-        if level is None:
-            return None
-        supported = self._supported_thinking_levels()
-        if not supported:
-            # A model that takes no thinking_level at all has nothing to clamp onto, so the
-            # parameter is omitted rather than turned into a failed request. thinking_summary
-            # is unaffected -- include_thoughts still rides along.
-            return None
-        if level in supported:
-            return level
-        # Degrade silently to the nearest supported level; ties round up,
-        # e.g. MEDIUM becomes HIGH on gemini-3-pro and NONE maps to LOW on
-        # gemini-3.7-flash.
-        index = self._GEMINI_LEVEL_ORDER.index(level)
-        return min(
-            supported,
-            key=lambda candidate: (
-                abs(self._GEMINI_LEVEL_ORDER.index(candidate) - index),
-                -self._GEMINI_LEVEL_ORDER.index(candidate),
-            ),
-        )
+        # the module spells the levels as the values of google-genai's ThinkingLevel
+        level = genai_thinking.convert_thinking_level(self._model, thinking_level)
+        return None if level is None else types.ThinkingLevel(level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> types.FunctionCallingConfig:
         """Convert ToolChoice to Gemini's tool config."""
@@ -565,8 +492,18 @@ class GoogleGenaiClient(LLMClient):
                         content_items.append(
                             {"type": "text.delta", "text": part.text, "fidelity": {"item_id": "text", **fidelity}}
                         )
-                elif is_debug_enabled():
-                    raise UnknownEventError(self.__class__.__name__, str(part))
+                else:
+                    # a part has no type: the first field it carries names its kind
+                    fields = getattr(type(part), "model_fields", None) or vars(part)
+                    kind = next(
+                        (
+                            key
+                            for key in fields
+                            if key not in ("thought", "thought_signature") and getattr(part, key, None) is not None
+                        ),
+                        None,
+                    )
+                    self._skip_unrecognized(part, kind)
 
             if candidate.finish_reason:
                 event_type = "stop"
@@ -577,15 +514,42 @@ class GoogleGenaiClient(LLMClient):
                 finish_reason = stop_reason_mapping.get(candidate.finish_reason, "unknown")
 
         # Vertex AI puts a usage object carrying only its traffic type on every chunk; the counts arrive with
-        # the last one
+        # the last one. tool_use_prompt_token_count counts the prompts of built-in tools, which no request
+        # enables
         usage = model_output.usage_metadata
         if usage is not None and usage.prompt_token_count is not None:
             event_type = "stop"
+
+            # Each count is split by the modality details beside it (MMSP-RFC-0012 §3): the image, video and
+            # audio tokens in their own keys and the rest, text and documents, in text. prompt_token_count and
+            # prompt_tokens_details include the cached tokens.
+            def media(details: list[types.ModalityTokenCount] | None) -> dict[str, int]:
+                def tokens(modality: types.MediaModality) -> int:
+                    return sum(detail.token_count or 0 for detail in details or [] if detail.modality == modality)
+
+                return {
+                    "image": tokens(types.MediaModality.IMAGE),
+                    "video": tokens(types.MediaModality.VIDEO),
+                    "audio": tokens(types.MediaModality.AUDIO),
+                }
+
+            cached_media = media(usage.cache_tokens_details)
+            prompt_media = media(usage.prompt_tokens_details)
+            response_media = media(usage.candidates_tokens_details)
             usage_metadata = {
-                "cached_tokens": usage.cached_content_token_count,
-                "prompt_tokens": (usage.prompt_token_count or 0) - (usage.cached_content_token_count or 0),
-                "thoughts_tokens": usage.thoughts_token_count,
-                "response_tokens": usage.candidates_token_count,
+                "cached_tokens": split_modality_counts(usage.cached_content_token_count, **cached_media)
+                if usage.cached_content_token_count is not None
+                else None,
+                "prompt_tokens": split_modality_counts(
+                    (usage.prompt_token_count or 0) - (usage.cached_content_token_count or 0),
+                    **{key: max(prompt_media[key] - cached_media[key], 0) for key in prompt_media},
+                ),
+                "thoughts_tokens": text_counts(usage.thoughts_token_count)
+                if usage.thoughts_token_count is not None
+                else None,
+                "response_tokens": split_modality_counts(usage.candidates_token_count or 0, **response_media)
+                if usage.candidates_token_count is not None or any(response_media.values())
+                else None,
             }
 
         return {
@@ -652,7 +616,7 @@ class GoogleGenaiClient(LLMClient):
             "content_items": [],
             "usage_metadata": {
                 "cached_tokens": None,
-                "prompt_tokens": prompt_tokens,
+                "prompt_tokens": text_counts(prompt_tokens) if prompt_tokens is not None else None,
                 "thoughts_tokens": None,
                 "response_tokens": None,
             },

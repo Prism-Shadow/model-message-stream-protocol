@@ -22,7 +22,7 @@ import {
   UnsupportedOperationError,
   UnsupportedParameterError,
 } from "../errors";
-import { UniConfig, UniEvent, UniMessage, WebData } from "../types";
+import { textCounts, UniConfig, UniEvent, UniMessage, WebData } from "../types";
 import { openaiClientOptions, resolveCredentials } from "../utils";
 
 /** One page of a Jina Search or Reader answer, as far as the client reads it. */
@@ -222,7 +222,7 @@ export class JinaWebtoolClient extends LLMClient {
       content_items: [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: promptTokens,
+        prompt_tokens: promptTokens === null ? null : textCounts(promptTokens),
         thoughts_tokens: null,
         response_tokens: null,
       },

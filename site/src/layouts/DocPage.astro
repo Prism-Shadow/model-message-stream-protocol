@@ -1,13 +1,18 @@
 ---
 import Base from "./Base.astro";
 import DocSearch from "../components/DocSearch.astro";
-import { designHtml, docDescription, docSummary, type DocFile } from "../shared/docs";
+import RfcMetaBar from "@artspec/ui-astro/RfcMeta.astro";
+import RfcChanges from "@artspec/ui-astro/RfcChanges.astro";
+import { prs as rfcPrRecords } from "virtual:mmsp-rfc-prs";
+import { designHtml, docDescription, docFile, docSummary, type DocFile } from "../shared/docs";
 import { STRINGS, localePath, type Locale } from "../shared/i18n";
+import { mmspRfcChanges, mmspRfcMeta, stripMmspRfcHeaderAndChanges } from "../shared/rfcs";
 import {
   ALL_DOCS,
   ALL_RFCS,
   DOC_SECTIONS,
   REPO_URL,
+  RFC_INDEX,
   RFC_SECTIONS,
   docHref,
   docMarkdownPath,
@@ -43,6 +48,29 @@ const entryTitle = (item: DocLink) =>
   item.number ? item.title[locale].replace(/^MMSP-RFC-\d+\s+/, "") : item.title[locale];
 // the page's own Markdown, served next to it (see src/pages/docs/[slug].md.ts, src/pages/rfcs/[slug].md.ts)
 const markdown = localePath(locale, docMarkdownPath(doc));
+const isRfcIndex = doc === RFC_INDEX;
+const isRfcDoc = doc.area === "rfc" && !isRfcIndex;
+const computedRfcMeta = isRfcDoc
+  ? mmspRfcMeta(
+      doc,
+      page.rawContent(),
+      locale === "zh" ? docFile("en", doc).rawContent() : undefined,
+      rfcPrRecords,
+    )
+  : undefined;
+// the RFC's own header list (RFC PR, Updated by, ...) stays as Markdown renders it, links included:
+// RfcMeta shows a field's value as plain text, so a linked value would read as raw Markdown. The bar
+// shows only what artspec adds to it, and only when there is any.
+const rfcMeta =
+  computedRfcMeta &&
+  (computedRfcMeta.version || computedRfcMeta.updatedAt || computedRfcMeta.latestPr || computedRfcMeta.prs.length > 0)
+    ? { ...computedRfcMeta, fields: [] }
+    : undefined;
+const rfcChanges = isRfcDoc ? mmspRfcChanges(doc, page.rawContent(), rfcPrRecords) : undefined;
+const rfcBodyHtml =
+  isRfcDoc && html !== undefined
+    ? stripMmspRfcHeaderAndChanges(html, false, Boolean(rfcChanges?.releases.length))
+    : html;
 
 const label = "text-[13px] font-semibold text-gray-900 dark:text-gray-100";
 const entry = "-ml-px block border-l py-1 pl-3 transition-colors";
@@ -152,11 +180,15 @@ const number = "mono shrink-0 text-xs text-gray-400 dark:text-gray-500";
             </button>
           </div>
           {description && <p class="mt-3 text-[15px] text-gray-600 dark:text-gray-400">{description}</p>}
+          {rfcMeta && <RfcMetaBar labels={s.rfcMeta} meta={rfcMeta} />}
         </header>
 
         <div class="md-body mt-6 text-[15px] text-gray-800 dark:text-gray-200">
-          {html === undefined ? <Content /> : <Fragment set:html={html} />}
+          {rfcBodyHtml === undefined ? <Content /> : <Fragment set:html={rfcBodyHtml} />}
         </div>
+        {rfcChanges && (
+          <RfcChanges heading={rfcChanges.heading} releases={rfcChanges.releases} />
+        )}
 
         <div class="mt-10 grid gap-3 border-t border-gray-200 pt-6 sm:grid-cols-2 dark:border-gray-800">
           {

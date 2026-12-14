@@ -23,6 +23,7 @@ from ..errors import IncompleteStreamError, UpstreamError
 from ..types import UniConfig, UniEvent, UniMessage
 from ..utils import resolve_credentials
 from ..wire import DEFAULT_BASE_URL, MODELS_ROUTE, STREAM_ROUTE, decode_wire, encode_wire
+from . import thinking as mmsp_thinking
 
 
 async def _sse_data(lines: AsyncIterator[str]) -> AsyncIterator[str]:
@@ -68,6 +69,8 @@ def _upstream_error(error: dict[str, Any], status: int | None) -> UpstreamError:
 
 class MmspClient(LLMClient):
     """A client of an MMSP server: what `curl -N` shows on /v1/stream is what it yields, bytes decoded."""
+
+    _thinking = mmsp_thinking
 
     def __init__(
         self,
