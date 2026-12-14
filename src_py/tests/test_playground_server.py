@@ -803,7 +803,9 @@ def _probe_client(
     """A client class that records how it was built and asked, then streams `events` or raises `error`."""
 
     class ProbeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             captured["options"] = {
                 "model": model,
                 "api_key": api_key,
@@ -930,7 +932,9 @@ def test_test_times_out(monkeypatch: pytest.MonkeyPatch):
     captured: dict[str, Any] = {}
 
     class SilentClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response(self, messages, config, signal=None):

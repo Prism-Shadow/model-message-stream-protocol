@@ -125,7 +125,7 @@
       },
       {
         "api_key_env": "VERTEX_API_KEY",
-        "name": "gemini-3.8-flash",
+        "name": "gemini-4-hydrogen",
         "provider": "vertex",
         "client_type": "google-genai"
       },
@@ -422,6 +422,13 @@
         "api_key_env": "OPENROUTER_API_KEY",
         "name": "qwen/qwen4-35b-a3b",
         "provider": "openrouter",
+        "client_type": "openai-responses",
+        "slow": true
+      },
+      {
+        "api_key_env": "TOKENDANCE_API_KEY",
+        "name": "hy4-flash",
+        "provider": "tokendance",
         "client_type": "openai-responses",
         "slow": true
       }

@@ -23,7 +23,6 @@ import { CLIENT_CREDENTIALS } from "../credentials";
 import {
   ApiKeyRequiredError,
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
@@ -39,11 +38,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import {
-  isDebugEnabled,
-  openaiClientOptions,
-  resolveCredentials,
-} from "../utils";
+import { openaiClientOptions, resolveCredentials } from "../utils";
 
 /**
  * The DeepSeek ids that read no image: the current V4 Flash and V4 Pro, bare or with a
@@ -271,8 +266,8 @@ export class DeepSeekOfficialClient extends LLMClient {
 
           contentItems.push({ type: "input_image", image_url: item.image_url });
         } else if (item.type === "thinking.done") {
-          // DeepSeek carries the chain of thought as plain reasoning_text and ignores the
-          // summary and encrypted_content channels, so the item is rebuilt from the text
+          // DeepSeek takes the chain of thought back as plain reasoning_text, whichever channel
+          // streamed it, and ignores encrypted_content, so the item is rebuilt from the text
           // eslint-disable-next-line @typescript-eslint/no-explicit-any
           const reasoning: any = { type: "reasoning", summary: [] };
           if (item.thinking) {
@@ -373,13 +368,23 @@ export class DeepSeekOfficialClient extends LLMClient {
     let finishReason: FinishReason | null = null;
 
     const deepseekEventType = modelOutput.type;
-    if (deepseekEventType === "response.output_text.delta") {
+    if (
+      deepseekEventType === "response.output_text.delta" ||
+      deepseekEventType === "response.refusal.delta"
+    ) {
+      // a refusal is the answer, streamed on its own content part of the message item
       contentItems.push({
         type: "text.delta",
         text: modelOutput.delta,
         fidelity: { item_id: modelOutput.item_id },
       });
-    } else if (deepseekEventType === "response.reasoning_text.delta") {
+    } else if (
+      deepseekEventType === "response.reasoning_text.delta" ||
+      deepseekEventType === "response.reasoning_summary_text.delta"
+    ) {
+      // api.deepseek.com streams the chain of thought as reasoning_text; a gateway serving
+      // DeepSeek on its own Responses path (TokenDance, live capture 2026-12-10) streams the same
+      // raw chain of thought on the summary channel
       contentItems.push({
         type: "thinking.delta",
         thinking: modelOutput.delta,
@@ -410,6 +415,9 @@ export class DeepSeekOfficialClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: item.id },
         });
+      } else {
+        // an item of another type (a built-in tool's call, say) would carry output no item maps
+        this._skipUnrecognized(modelOutput, modelOutput.item?.type);
       }
     } else if (deepseekEventType === "response.function_call_arguments.delta") {
       contentItems.push({
@@ -452,7 +460,11 @@ export class DeepSeekOfficialClient extends LLMClient {
         "response.in_progress",
         "response.output_item.done",
         "response.output_text.done",
+        "response.refusal.done",
         "response.reasoning_text.done",
+        "response.reasoning_summary_part.added",
+        "response.reasoning_summary_part.done",
+        "response.reasoning_summary_text.done",
         "response.function_call_arguments.done",
         "response.content_part.added",
         "response.content_part.done",
@@ -461,14 +473,10 @@ export class DeepSeekOfficialClient extends LLMClient {
       ].includes(deepseekEventType)
     ) {
       // lifecycle events, and repeats of what the deltas carry
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
     } else {
       // a gateway injects its own events (heartbeats, cost tickers) into the stream, and
       // killing a long generation over one costs more than dropping it
+      this._skipUnrecognized(modelOutput);
     }
 
     return {
