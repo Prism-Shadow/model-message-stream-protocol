@@ -25,7 +25,6 @@ import {
   InvalidMessageError,
   ProviderStreamError,
   RoutingError,
-  UnknownEventError,
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
@@ -41,7 +40,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import { isDebugEnabled, resolveCredentials, speakerTurns } from "../utils";
+import { resolveCredentials, speakerTurns } from "../utils";
 
 type GeminiThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh";
 
@@ -727,11 +726,8 @@ export class GoogleOfficialClient extends LLMClient {
         });
       } else if (step.type === "thought" || step.type === "model_output") {
         // their content arrives in the step's deltas
-      } else if (isDebugEnabled()) {
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+      } else {
+        this._skipUnrecognized(modelOutput, step.type);
       }
     } else if (modelOutput.event_type === "step.delta") {
       const itemId = String(modelOutput.index);
@@ -808,11 +804,8 @@ export class GoogleOfficialClient extends LLMClient {
           mime_type: `${delta.mime_type || "audio/l16"}; rate=${delta.sample_rate}; channels=${delta.channels}`,
           fidelity: { item_id: itemId },
         });
-      } else if (isDebugEnabled()) {
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+      } else {
+        this._skipUnrecognized(modelOutput, delta.type);
       }
     } else if (modelOutput.event_type === "interaction.completed") {
       eventType = "stop";
@@ -823,7 +816,9 @@ export class GoogleOfficialClient extends LLMClient {
       };
       finishReason = statusMapping[modelOutput.interaction.status] || "unknown";
       const usage = modelOutput.interaction.usage;
-      // total_input_tokens includes the cached tokens; total_output_tokens excludes the thoughts
+      // total_input_tokens includes the cached tokens; total_output_tokens excludes the thoughts.
+      // total_tool_use_tokens counts the prompts of built-in tools, which no request enables (0 in
+      // every capture)
       usageMetadata = {
         cached_tokens: usage?.total_cached_tokens ?? null,
         prompt_tokens:
@@ -851,11 +846,8 @@ export class GoogleOfficialClient extends LLMClient {
     ) {
       // the interaction's lifecycle carries nothing universal, and a step needs no stop: its
       // last item is done when the next step begins or the stream ends
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
+    } else {
+      this._skipUnrecognized(modelOutput);
     }
     // the API adds event, step and delta types over time, and killing a long generation
     // over one costs more than dropping it
