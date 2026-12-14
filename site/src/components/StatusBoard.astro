@@ -26,7 +26,7 @@ interface Props {
 }
 const { locale, class: className } = Astro.props;
 const s = STRINGS[locale];
-// the trigger's note lives in the markup only, as the button's title and its description; the
+// the trigger's note lives in the markup only, as the button's tooltip and its description; the
 // axis words under the bars are no longer drawn, and a strip is named by its window's dates
 const { triggerNote: _triggerNote, ...statusWords } = s.status;
 const words = { ...statusWords, state: s.models.status, locale: s.htmlLang };
@@ -100,7 +100,7 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
             target="_blank"
             rel="noreferrer"
             data-status-trigger
-            title={s.status.triggerNote}
+            data-tip={s.status.triggerNote}
             aria-describedby="status-trigger-note"
             class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-950 dark:border-gray-800 dark:text-gray-300 dark:hover:bg-gray-900 dark:hover:text-white"
           >
@@ -119,13 +119,13 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
   </div>
   <div class="mt-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
     <div class="flex items-center gap-1 text-[13px] text-gray-500 dark:text-gray-400" data-status-pager>
-      <button type="button" class="status-page-button" data-status-earlier aria-label={s.status.earlier} title={s.status.earlier}>
+      <button type="button" class="status-page-button" data-status-earlier aria-label={s.status.earlier} data-tip={s.status.earlier}>
         <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m15 18-6-6 6-6"></path>
         </svg>
       </button>
       <span class="min-w-[9ch] text-center tabular-nums" aria-live="polite" data-status-window></span>
-      <button type="button" class="status-page-button" data-status-later aria-label={s.status.later} title={s.status.later} disabled>
+      <button type="button" class="status-page-button" data-status-later aria-label={s.status.later} data-tip={s.status.later} disabled>
         <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <path d="m9 18 6-6-6-6"></path>
         </svg>
@@ -263,9 +263,9 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       }
       return slot;
     };
-    const metric = (label: string, value: string, title?: string) => {
+    const metric = (label: string, value: string, tip?: string) => {
       const node = element("span", "status-metric");
-      if (title) node.title = title;
+      if (tip) node.dataset.tip = tip;
       node.append(element("span", "status-metric-label", label), element("span", "mono", value));
       return node;
     };
@@ -310,13 +310,13 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
     const checkIcons = (checks: Checks, error?: string | null) => {
       const group = element("span", "status-checks");
       const failed = failureLines(checks, error);
-      if (failed.length) group.title = failed.join("\n");
+      if (failed.length) group.dataset.tip = failed.join("\n");
       for (const name of CHECK_NAMES) {
         const icon = element("span", "status-check");
         icon.dataset.status = checkStatus(checks[name]);
-        icon.title = checkText(name, checks, error);
+        icon.dataset.tip = checkText(name, checks, error);
         icon.setAttribute("role", "img");
-        icon.setAttribute("aria-label", icon.title);
+        icon.setAttribute("aria-label", icon.dataset.tip);
         const svg = document.createElementNS(SVG, "svg");
         svg.setAttribute("viewBox", "0 0 24 24");
         svg.setAttribute("class", "h-3.5 w-3.5");
@@ -374,7 +374,7 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       state.append(statusLabel(day.status, words.state));
       if (day.answered) {
         const count = element("span", "mono text-xs tabular-nums text-gray-500 dark:text-gray-400", `${day.answered.ok}/${day.answered.samples}`);
-        count.title = answeredText(day.answered);
+        count.dataset.tip = answeredText(day.answered);
         state.append(count);
       }
       if (day.checks) state.append(checkIcons(day.checks, day.error));
@@ -520,7 +520,7 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       installDayCard(strip);
       // "100% uptime" / "可用率 100%": the number, and the word on whichever side the language puts it
       const uptime = element("span", "status-metric");
-      uptime.title = words.uptime;
+      uptime.dataset.tip = words.uptime;
       const [before, after] = words.uptimeShare.split("{share}").map((part) => part.trim());
       if (before) uptime.append(element("span", "status-metric-label", before));
       uptime.append(element("span", "mono", probed ? `${Number(((up / probed) * 100).toFixed(1))}%` : "—"));
@@ -539,11 +539,11 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       // the icon and the names line up from block to block; a state other than up is said in words
       // after them
       const name = element("div", "flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1");
-      if (target.checked_at) name.title = ago(target.checked_at, words.locale);
+      if (target.checked_at) name.dataset.tip = ago(target.checked_at, words.locale);
       const label = statusLabel(target.status, words.state);
       // the state, then what failed, a short line each
       const failed = failureLines(target.checks, target.error);
-      label.title = [words.state[target.status], ...failed].join("\n");
+      label.dataset.tip = [words.state[target.status], ...failed].join("\n");
       label.querySelector(".status-word")!.classList.add("sr-only");
       const model = element("span", "flex min-w-0 items-center gap-2");
       model.append(label, mark(vendor), element("span", "mono text-[14px] font-medium break-all", target.model));
@@ -551,7 +551,7 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       served.append(element("span", "text-gray-300 dark:text-gray-600", "·"), mark(provider), element("span", "text-[14px] text-gray-600 dark:text-gray-400", provider.name));
       if (target.status !== "up") {
         const state = element("span", "status-state", words.state[target.status]);
-        if (failed.length) state.title = failed.join("\n");
+        if (failed.length) state.dataset.tip = failed.join("\n");
         served.append(state);
       }
       name.append(model, served);
@@ -736,12 +736,12 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
       if (!checkedAt) return;
       const checked = new Date(checkedAt);
       checkedRun.textContent = localTime.format(checked);
-      checkedRun.title = fullTime.format(checked);
+      checkedRun.dataset.tip = fullTime.format(checked);
       checkedAgo.textContent = ` · ${ago(checkedAt, words.locale)}`;
       if (!schedule) return;
       const next = nextRun(schedule);
       nextAt.textContent = localTime.format(next);
-      nextAt.title = fullTime.format(next);
+      nextAt.dataset.tip = fullTime.format(next);
       nextIn.textContent = ` · ${ago(next.toISOString(), words.locale)}`;
     };
     window.setInterval(tick, 60_000);
@@ -781,7 +781,7 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
         const month = monthly.months[current];
         const costLine = board.querySelector<HTMLElement>("[data-status-cost]")!;
         costLine.textContent = [`${words.cost} ${formatUsd(month?.total_usd ?? 0)}`, month ? runCount(month.runs) : ""].filter(Boolean).join(" · ");
-        costLine.title = Object.keys(monthly.months)
+        costLine.dataset.tip = Object.keys(monthly.months)
           .filter((name) => name < current)
           .sort()
           .reverse()

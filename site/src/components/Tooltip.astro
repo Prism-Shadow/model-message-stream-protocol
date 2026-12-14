@@ -1,0 +1,230 @@
+---
+// The site's one tooltip, in place of the browser's title: Base.astro renders it once per page,
+// and its script serves every element that asks for one, those the build writes and those a page
+// script draws later alike.
+//
+//   data-tip="text"   the tooltip's text; each line of it is a line of the tooltip, and a line
+//                     "name<TAB>value" a row of two columns, a figure right-aligned
+//   data-tip-overflow the element's own text, shown only while the element cuts it short
+//
+// It opens on hover after a short wait (at once while another has just closed), on keyboard focus,
+// and on a tap of an element that does nothing else; it closes on leaving, blur, Esc, a press, a
+// key typed, a scroll and a resize. It sits above its element, or below where the window has no room above,
+// and moves sideways to stay inside the window. While it is open, its element is described by it
+// (aria-describedby), unless the element already has a description or the tooltip only repeats
+// its label. Inside an open dialog it is moved into the dialog, which a modal one holds above the
+// page and keeps the rest of the page inert.
+---
+
+<div id="site-tip" class="site-tip" role="tooltip" hidden></div>
+
+<style is:global>
+  .site-tip {
+    position: fixed;
+    top: 0;
+    left: 0;
+    z-index: 70;
+    display: grid;
+    grid-template-columns: auto auto;
+    column-gap: 0.75rem;
+    row-gap: 0.125rem;
+    max-width: min(20rem, calc(100vw - 1rem));
+    padding: 0.375rem 0.5rem;
+    border: 1px solid var(--color-gray-200);
+    border-radius: 0.375rem;
+    background: var(--color-white);
+    color: var(--color-gray-700);
+    box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.22);
+    font-family:
+      ui-sans-serif,
+      system-ui,
+      -apple-system,
+      "Segoe UI",
+      Roboto,
+      "PingFang SC",
+      "Microsoft YaHei",
+      sans-serif;
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 1.45;
+    letter-spacing: normal;
+    text-align: left;
+    text-transform: none;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    pointer-events: none;
+    animation: site-tip-in 120ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+  .site-tip[hidden] {
+    display: none;
+  }
+  .dark .site-tip {
+    border-color: var(--color-gray-800);
+    background: var(--color-gray-900);
+    color: var(--color-gray-300);
+    box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.7);
+  }
+  .site-tip-line {
+    grid-column: 1 / -1;
+  }
+  .site-tip-key {
+    color: var(--color-gray-500);
+  }
+  .site-tip-value {
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    font-variant-numeric: tabular-nums;
+    color: var(--color-gray-900);
+  }
+  .site-tip-figure {
+    text-align: right;
+  }
+  .dark .site-tip-value {
+    color: var(--color-gray-100);
+  }
+  @keyframes site-tip-in {
+    from {
+      opacity: 0;
+    }
+  }
+  /* an element that is focusable only for its tooltip shows its focus as a button does */
+  [data-tip][tabindex]:focus-visible {
+    outline: 3px solid rgb(107 114 128 / 0.4);
+    outline-offset: 2px;
+    border-radius: 2px;
+  }
+</style>
+
+<script>
+  const tip = document.getElementById("site-tip")!;
+  const SELECTOR = "[data-tip], [data-tip-overflow]";
+  // the wait before a hover opens it, and how long after one closes the next opens at once
+  const DELAY = 350;
+  const WARM = 400;
+  // the space to its element and to the window's edges
+  const GAP = 6;
+  const EDGE = 8;
+
+  let trigger: HTMLElement | null = null;
+  let via: "hover" | "focus" | "touch" = "hover";
+  let timer: number | undefined;
+  let closedAt = 0;
+
+  const triggerOf = (node: EventTarget | null) => (node instanceof Element ? node.closest<HTMLElement>(SELECTOR) : null);
+  const textOf = (element: HTMLElement) => {
+    if (element.dataset.tip !== undefined) return element.dataset.tip.trim();
+    return element.scrollWidth > element.clientWidth ? (element.textContent ?? "").trim() : "";
+  };
+  // a tap opens the tooltip only of an element the tap does nothing else with
+  const interactive = (element: HTMLElement) => element.closest("a[href], button, input, select, textarea, summary, label") !== null;
+
+  const render = (text: string) => {
+    tip.replaceChildren(
+      ...text.split("\n").flatMap((line) => {
+        const [key, value] = line.split("\t");
+        const cell = (name: string, content: string) => {
+          const span = document.createElement("span");
+          span.className = name;
+          span.textContent = content;
+          return span;
+        };
+        if (value === undefined) return [cell("site-tip-line", line)];
+        return [cell("site-tip-key", key), cell(/^[\d.,]+$/.test(value) ? "site-tip-value site-tip-figure" : "site-tip-value", value)];
+      }),
+    );
+  };
+
+  const place = (element: HTMLElement) => {
+    const box = element.getBoundingClientRect();
+    tip.style.left = "0px";
+    tip.style.top = "0px";
+    const { width, height } = tip.getBoundingClientRect();
+    const above = box.top - GAP - height;
+    const top = above >= EDGE || box.bottom + GAP + height > innerHeight - EDGE ? Math.max(EDGE, above) : box.bottom + GAP;
+    const left = Math.min(Math.max(EDGE, box.left + box.width / 2 - width / 2), Math.max(EDGE, innerWidth - EDGE - width));
+    tip.style.left = `${Math.round(left)}px`;
+    tip.style.top = `${Math.round(top)}px`;
+  };
+
+  const hide = () => {
+    window.clearTimeout(timer);
+    if (!trigger) return;
+    if (trigger.hasAttribute("data-tip-described")) {
+      trigger.removeAttribute("aria-describedby");
+      trigger.removeAttribute("data-tip-described");
+    }
+    trigger = null;
+    tip.hidden = true;
+    closedAt = Date.now();
+  };
+
+  const show = (element: HTMLElement, how: typeof via) => {
+    window.clearTimeout(timer);
+    if (!element.isConnected) return;
+    const text = textOf(element);
+    if (!text) return hide();
+    if (trigger !== element) hide();
+    trigger = element;
+    via = how;
+    render(text);
+    const host = element.closest("dialog[open]") ?? document.body;
+    if (tip.parentElement !== host) host.append(tip);
+    tip.hidden = false;
+    place(element);
+    const label = element.getAttribute("aria-label")?.trim();
+    if (!element.hasAttribute("aria-describedby") && label !== text) {
+      element.setAttribute("aria-describedby", tip.id);
+      element.setAttribute("data-tip-described", "");
+    }
+  };
+
+  document.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "touch") return;
+    const element = triggerOf(event.target);
+    if (!element || element === trigger) return;
+    window.clearTimeout(timer);
+    if (trigger || Date.now() - closedAt < WARM) show(element, "hover");
+    else timer = window.setTimeout(() => show(element, "hover"), DELAY);
+  });
+  document.addEventListener("pointerout", (event) => {
+    if (event.pointerType === "touch") return;
+    const next = triggerOf(event.relatedTarget);
+    if (next && next === triggerOf(event.target)) return;
+    window.clearTimeout(timer);
+    if (trigger && via === "hover" && next !== trigger) hide();
+  });
+  document.addEventListener("focusin", (event) => {
+    const element = event.target instanceof HTMLElement && event.target.matches(SELECTOR) ? event.target : null;
+    if (element && element.matches(":focus-visible")) show(element, "focus");
+    else if (trigger && via === "focus") hide();
+  });
+  document.addEventListener("focusout", (event) => {
+    if (event.target === trigger && via === "focus") hide();
+  });
+  document.addEventListener("pointerdown", (event) => {
+    const element = triggerOf(event.target);
+    if (event.pointerType === "touch" && element && !interactive(element)) {
+      if (element === trigger) hide();
+      else show(element, "touch");
+      return;
+    }
+    hide();
+  });
+  // Esc closes the tooltip first, and a dialog under it closes on the next Esc; another key closes
+  // one the pointer opened, as typing does a native tooltip
+  window.addEventListener(
+    "keydown",
+    (event) => {
+      if (!trigger) return;
+      if (event.key !== "Escape") {
+        if (via !== "focus") hide();
+        return;
+      }
+      hide();
+      event.preventDefault();
+      event.stopPropagation();
+    },
+    true,
+  );
+  window.addEventListener("scroll", hide, { capture: true, passive: true });
+  window.addEventListener("resize", hide);
+</script>

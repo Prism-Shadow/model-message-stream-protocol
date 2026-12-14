@@ -12,7 +12,7 @@
 import VendorMark from "./VendorMark.astro";
 import { STRINGS, localePath, type Locale } from "../shared/i18n";
 import { catalogRows, formatContext, formatPrice, kitEntry, kitPricing, kitProvider } from "../shared/catalog";
-import { formatPriceList, modalityCode, pricedByModality, shownPrice, type KitPricing, type KitProvider } from "../shared/kit";
+import { formatPriceRows, modalityCode, pricedByModality, pricedMany, shownPrice, type KitPricing, type KitProvider } from "../shared/kit";
 import { LATENCY_UNIT, PRICE_UNITS, isProbed, metricCells } from "../shared/catalog-status";
 import { withCurrentKeys } from "../shared/status";
 import { statusAtBuild } from "../shared/status-build";
@@ -45,22 +45,37 @@ const MODALITY_ICONS: Record<Modality, string> = {
   Embed: '<path d="M13.5 10.5 15 9"></path><path d="M4 4v15a1 1 0 0 0 1 1h15"></path><path d="M4.293 19.707 6 18"></path><path d="m9 15 1.5-1.5"></path>',
   Web: '<circle cx="12" cy="12" r="10"></circle><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"></path><path d="M2 12h20"></path>',
 };
-// Lucide: arrow-right, code, external-link; once in the sprite, since every row repeats them
+// Lucide: arrow-right, code, external-link, power; once in the sprite, since every row repeats them
 const ROW_ICONS = {
   arrow: '<path d="M5 12h14"></path><path d="m12 5 7 7-7 7"></path>',
   code: '<path d="m16 18 6-6-6-6"></path><path d="m8 6-6 6 6 6"></path>',
   page: '<path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>',
+  off: '<path d="M12 2v10"></path><path d="M18.4 6.6a9 9 0 1 1-12.77.04"></path>',
 };
 
-// the six thinking levels, lowest first: a row's ladder has a rung for each, and a level the model tells
-// apart from the others is drawn, and none, listed only where it turns thinking off, is a ring
-// (MMSP-RFC-0014)
+// the thinking levels (MMSP-RFC-0014): a row draws a power mark where none is listed, since only
+// then does it turn thinking off, then a pip for each of the five levels above it, filled where the
+// model lists the level and a dot where it does not, then the default level's short name; the
+// default, pip or mark, takes the accent. The tooltip names the levels, the default and what each
+// level not listed runs as.
 const LEVELS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
+const STEPS = LEVELS.slice(1);
+type Thinking = { levels: string[]; default: string; applies_as: Partial<Record<string, string>> };
 const thinkingName = (level: string) => (level === "none" ? `none (${s.thinking.off})` : level);
-const thinkingSummary = (thinking: { levels: string[]; default: string }) =>
+const thinkingSummary = (thinking: Thinking) =>
   s.thinking.listed
     .replace("{levels}", thinking.levels.map(thinkingName).join(" · "))
     .replace("{default}", thinkingName(thinking.default));
+// the levels not listed, grouped by the level they run as, lowest first: "medium, xhigh → high"
+const thinkingTip = (thinking: Thinking) => {
+  const targets = LEVELS.filter((level) => Object.values(thinking.applies_as).includes(level));
+  const runs = targets.map((target) => `${LEVELS.filter((level) => thinking.applies_as[level] === target).join(listSeparator)} → ${target}`);
+  return [
+    `${s.thinking.levels}\t${thinking.levels.map(thinkingName).join(" · ")}`,
+    `${s.thinking.default}\t${thinkingName(thinking.default)}`,
+    ...runs.map((run, index) => `${index ? "" : s.thinking.runsAs}\t${run}`),
+  ].join("\n");
+};
 // the providers the rows name, once each, in the order they first appear; a row points at its
 // provider by index (data-p), and the dialog reads the name and key variable of its kit from here
 const kitProviders: KitProvider[] = [];
@@ -71,7 +86,7 @@ const providerOfRow = rows.map((row) => {
 });
 const columns = s.columns;
 // the units sit in the headers, small, so the cells hold bare numbers; the prices' follows the switch
-const units = { price: PRICE_UNITS[currency], latency: LATENCY_UNIT, throughput: s.status.tps, thinking: s.thinking.unit };
+const units = { price: PRICE_UNITS[currency], latency: LATENCY_UNIT, throughput: s.status.tps };
 const priceTitle = `${currency} ${s.perMillion}`;
 const head = "px-3 py-2.5 text-[11px] font-medium tracking-wider text-gray-500 uppercase dark:text-gray-400";
 const sortButton =
@@ -94,14 +109,15 @@ const cellWords = Object.entries({
   .map(([name, value]) => `--${name}:${JSON.stringify(value)}`)
   .join(";");
 // each price column shows its set's text price; a set priced by modality also carries every price,
-// in USD and CNY, for its tooltip, the dialog and the kit (data-m), and one without a text price tags
-// the figure it shows with its modality
+// in USD and CNY, for the dialog and the kit (data-m), and one without a text price tags the figure
+// it shows with its modality. A set with more than one price marks its figure with an asterisk, and
+// the figure and the asterisk open the tooltip that lists them all
 const PRICE_CELLS = [
   ["cached", "cached_tokens"],
   ["input", "prompt_tokens"],
   ["output", "response_tokens"],
 ] as const;
-const priceSeparator = locale === "zh" ? "、" : ", ";
+const listSeparator = locale === "zh" ? "、" : ", ";
 const icon = "h-3.5 w-3.5";
 const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "stroke-linecap": "round", "stroke-linejoin": "round" } as const;
 ---
@@ -145,7 +161,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       </div>
       <a
         href="/models.json"
-        title={s.json}
+        data-tip={s.json}
         class="inline-flex h-8 items-center gap-1.5 rounded-lg border border-gray-200 px-2.5 text-xs font-medium text-gray-700 transition-colors hover:bg-gray-50 hover:text-gray-950 dark:border-gray-800 dark:text-gray-300 dark:hover:bg-gray-900 dark:hover:text-white"
       >
         <svg viewBox="0 0 24 24" class={icon} {...stroke} aria-hidden="true">
@@ -167,9 +183,11 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     <colgroup>
       <col />
       <col class="w-40" />
-      <col class="w-28" />
-      {/* the level ladder and the default level's name, medium the longest */}
-      <col class="col-thinking w-32" />
+      {/* four input slots, the arrow and the outputs; from 1280 px, where the thinking column follows,
+          as wide as they are, so the outputs keep their distance from it */}
+      <col class="col-modalities w-28" />
+      {/* the power mark, five pips and the default level's short name, xhigh the longest */}
+      <col class="col-thinking w-30" />
       <col class="w-16" />
       {/* a price is up to seven characters, 0.00286; the output, where most sets without a text price
           are, has room for the tag before its figure */}
@@ -212,8 +230,8 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
                   <span>
                     {label}
                     {unit ? " " : ""}
-                    {unit && (
-                      <span class="catalog-unit" data-price-unit={unit === "price" ? "" : undefined} title={unit === "price" ? priceTitle : undefined}>
+                    {unit && unit !== "thinking" && (
+                      <span class="catalog-unit" data-price-unit={unit === "price" ? "" : undefined} data-tip={unit === "price" ? priceTitle : undefined}>
                         {units[unit]}
                       </span>
                     )}
@@ -227,7 +245,12 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
                 <span>
                   {label}
                   {unit ? " " : ""}
-                  {unit && <span class="catalog-unit">{units[unit]}</span>}
+                  {unit === "thinking" && (
+                    <span class="catalog-unit thinking-legend">
+                      <span class="pip pip-default" aria-hidden="true" />
+                      {s.thinking.unit}
+                    </span>
+                  )}
                 </span>
               )}
             </th>
@@ -246,9 +269,10 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
           const cells = metricCells(target, s.status, statusPage, row.key);
           const metric = "mono text-right text-[13px] tabular-nums whitespace-nowrap";
           const entry = kitEntry(row);
-          // the thinking levels as plain strings, to match against the ladder's six
-          const levels: string[] = row.thinking?.levels ?? [];
-          const defaultLevel: string | undefined = row.thinking?.default;
+          // the thinking levels as plain strings, to match against the six
+          const thinking = row.thinking as Thinking | undefined;
+          const levels: string[] = thinking?.levels ?? [];
+          const defaultLevel: string | undefined = thinking?.default;
           return (
             <tr
               data-row
@@ -269,73 +293,78 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
             >
               <td data-cell="model">
                 <span class="flex min-w-0 items-center gap-2">
-                  <span class="flex h-4 w-4 shrink-0 items-center justify-center" title={row.vendor?.name} data-row-mark>
+                  <span class="flex h-4 w-4 shrink-0 items-center justify-center" data-tip={row.vendor?.name} data-row-mark>
                     <VendorMark id={row.vendor?.mark} title={row.vendor?.name ?? row.model.split("/")[0]} />
                   </span>
-                  <span class="mono truncate text-[13px]" title={row.model}>{row.model}</span>
+                  <span class="mono truncate text-[13px]" data-tip-overflow>{row.model}</span>
                 </span>
               </td>
               <td data-cell="provider">
                 <span class="flex min-w-0 items-center gap-2 text-gray-600 dark:text-gray-400">
                   <span class="flex h-4 w-4 shrink-0 items-center justify-center"><VendorMark id={row.provider.mark} title={row.provider.name} /></span>
-                  <span class="truncate text-[13px]" title={row.base_url}>{row.provider.name}</span>
+                  <span class="truncate text-[13px]" data-tip={row.base_url}>{row.provider.name}</span>
                 </span>
               </td>
               <td data-cell="modalities">
                 <span class="flex items-center gap-1 text-gray-500 dark:text-gray-400">
                   {INPUTS.map((modality) => (
-                    <span class:list={["modality", !row.input_modalities.includes(modality) && "modality-empty"]} title={row.input_modalities.includes(modality) ? `${s.modality.in}: ${s.modality[modality]}` : undefined}>
+                    <span class:list={["modality", !row.input_modalities.includes(modality) && "modality-empty"]} data-tip={row.input_modalities.includes(modality) ? `${s.modality.in}: ${s.modality[modality]}` : undefined}>
                       {row.input_modalities.includes(modality) && <svg class={icon} aria-label={`${s.modality.in}: ${s.modality[modality]}`} role="img"><use href={`#modality-${modality}`} /></svg>}
                     </span>
                   ))}
                   <svg class="mx-0.5 h-3 w-3 shrink-0 text-gray-300 dark:text-gray-600" aria-hidden="true"><use href="#catalog-arrow" /></svg>
                   {OUTPUTS.filter((modality) => row.output_modalities.includes(modality)).map((modality) => (
-                    <span class="modality" title={`${s.modality.out}: ${s.modality[modality]}`}>
+                    <span class="modality" data-tip={`${s.modality.out}: ${s.modality[modality]}`}>
                       <svg class={icon} aria-label={`${s.modality.out}: ${s.modality[modality]}`} role="img"><use href={`#modality-${modality}`} /></svg>
                     </span>
                   ))}
                 </span>
               </td>
               <td data-cell="thinking" data-label={columns.thinking}>
-                {row.thinking ? (
-                  <span class="flex items-center gap-2" title={thinkingSummary(row.thinking)} data-thinking-summary={thinkingSummary(row.thinking)}>
-                    <span class="thinking-ladder" aria-hidden="true">
-                      {LEVELS.map((level, rung) => (
-                        <span
-                          class:list={[
-                            "rung",
-                            level === "none" && "rung-off",
-                            levels.includes(level) && "rung-listed",
-                            level === defaultLevel && "rung-default",
-                          ]}
-                          style={level === "none" ? undefined : `height: ${2 + rung * 2}px`}
-                        />
+                {thinking ? (
+                  <span class="thinking" tabindex="0" data-tip={thinkingTip(thinking)} data-thinking-summary={thinkingSummary(thinking)}>
+                    <span class="sr-only">{thinkingSummary(thinking)}</span>
+                    <span class:list={["thinking-off", defaultLevel === "none" && "thinking-on-default"]} aria-hidden="true">
+                      {levels.includes("none") && (
+                        <svg class="h-[11px] w-[11px]"><use href="#catalog-off" /></svg>
+                      )}
+                    </span>
+                    <span class="thinking-pips" aria-hidden="true">
+                      {STEPS.map((level) => (
+                        <span class:list={["pip", levels.includes(level) && "pip-on", level === defaultLevel && "pip-default"]} />
                       ))}
                     </span>
-                    <span class="mono text-[13px]">{defaultLevel}</span>
+                    <span class="thinking-default mono" aria-hidden="true">{s.thinking.short[defaultLevel as (typeof LEVELS)[number]]}</span>
                   </span>
                 ) : (
                   <span class="text-gray-300 dark:text-gray-600">—</span>
                 )}
               </td>
-              <td data-cell="context" class="mono text-right text-[13px] tabular-nums" title={row.context_window?.toLocaleString("en-US")} data-label={columns.context}>
-                {row.context_window ? formatContext(row.context_window) : <span class="text-gray-300 dark:text-gray-600">—</span>}
+              <td data-cell="context" class="mono text-right text-[13px] tabular-nums" data-label={columns.context}>
+                {row.context_window ? (
+                  <span data-tip={row.context_window.toLocaleString("en-US")}>{formatContext(row.context_window)}</span>
+                ) : (
+                  <span class="text-gray-300 dark:text-gray-600">—</span>
+                )}
               </td>
               {PRICE_CELLS.map(([cell, set]) => {
                 const [modality, inUsd] = shownPrice(usd[set]);
                 const inCny = cny[set][modality]!;
                 const full = pricedByModality(usd[set]);
+                const many = pricedMany(usd[set]);
                 const both = Object.fromEntries(Object.entries(usd[set]).map(([m, value]) => [m, [value, cny[set][m as keyof KitPricing[typeof set]]]]));
+                const figure = <span data-figure>{formatPrice(currency === "CNY" ? inCny : inUsd)}</span>;
                 return (
-                  <td
-                    data-cell={cell}
-                    data-price
-                    data-usd={String(inUsd)}
-                    data-cny={String(inCny)}
-                    data-m={full ? JSON.stringify(both) : undefined}
-                    title={full ? formatPriceList(currency === "CNY" ? cny[set] : usd[set], s.price, priceSeparator) : undefined}
-                  >
-                    {modality !== "text" && <span class="catalog-tag">{s.priceTag[modality]}</span>}{formatPrice(currency === "CNY" ? inCny : inUsd)}
+                  <td data-cell={cell} data-price data-usd={String(inUsd)} data-cny={String(inCny)} data-m={full ? JSON.stringify(both) : undefined}>
+                    {modality !== "text" && <span class="catalog-tag">{s.priceTag[modality]}</span>}
+                    {many ? (
+                      <span class="price-many" tabindex="0" data-tip={formatPriceRows(currency === "CNY" ? cny[set] : usd[set], s.price)}>
+                        {figure}
+                        <span class="price-star" aria-hidden="true">*</span>
+                      </span>
+                    ) : (
+                      figure
+                    )}
                   </td>
                 );
               })}
@@ -364,7 +393,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
           </h2>
           <p class="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px]">
             <a class="kit-provider flex min-w-0 items-center gap-2 text-gray-600 dark:text-gray-400" target="_blank" rel="noopener noreferrer" data-kit-provider></a>
-            <span class="mono truncate text-xs text-gray-400 dark:text-gray-500" data-kit-url></span>
+            <span class="mono truncate text-xs text-gray-400 dark:text-gray-500" data-kit-url data-tip-overflow></span>
           </p>
         </div>
         <button type="button" class="kit-close" aria-label={s.kit.close} data-kit-close>
@@ -393,7 +422,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
               <span>{s.kit.copyCode}</span>
             </button>
             {/* Lucide: bot */}
-            <button type="button" class="kit-copy" title={s.kit.agentHint} data-kit-copy="agent">
+            <button type="button" class="kit-copy" data-tip={s.kit.agentHint} data-kit-copy="agent">
               <svg viewBox="0 0 24 24" class={icon} {...stroke} aria-hidden="true">
                 <path d="M12 8V4H8"></path>
                 <rect width="16" height="12" x="4" y="8" rx="2"></rect>
@@ -498,9 +527,24 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     text-align: right;
     white-space: nowrap;
   }
-  /* a set priced by modality: its tooltip lists every price */
-  .catalog-table td[data-m] {
+  /* a set with more than one price: its figure and asterisk open the tooltip that lists them */
+  .price-many {
     cursor: help;
+  }
+  /* the asterisk hangs into the cell's right padding (the negative margin keeps it out of the width
+     the figure is right-aligned in), so the figure stays in line with the column's other figures */
+  .price-star {
+    display: inline-block;
+    width: 0.5rem;
+    margin-right: -0.5rem;
+    font-size: 12px;
+    line-height: 1;
+    text-align: center;
+    vertical-align: 0.25em;
+    color: var(--color-gray-400);
+  }
+  .dark .price-star {
+    color: var(--color-gray-500);
   }
   /* the modality of a figure that is not a text price, small and quiet before it; on a desktop it
      hangs into the cell's left padding (the negative margin keeps it out of the width the figure is
@@ -521,58 +565,86 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     height: 0.875rem;
     flex: none;
   }
-  /* the thinking ladder: a rung per level, rising from none to max, on one baseline; a level the model
-     tells apart is drawn, its default darkest, and none, which turns thinking off, is a ring */
-  .thinking-ladder {
+  /* the thinking cell: the power mark where none turns thinking off (an empty slot of its width
+     elsewhere, so the pips start at one place in every row), a pip per level from low to max, filled
+     where the model lists it and a dot where it does not, and the default's short name; the default
+     takes the accent, which the header's legend names */
+  .thinking {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    cursor: help;
+    white-space: nowrap;
+  }
+  .thinking-off {
+    display: inline-flex;
+    width: 11px;
+    height: 11px;
+    flex: none;
+    color: var(--color-gray-500);
+  }
+  .dark .thinking-off {
+    color: var(--color-gray-400);
+  }
+  .thinking-off.thinking-on-default {
+    color: var(--accent);
+  }
+  .thinking-pips {
     display: inline-flex;
     flex: none;
-    align-items: flex-end;
     gap: 2px;
-    /* as wide with a ring as with a bar, so the default's name starts at one place in every row */
-    width: 30px;
-    height: 12px;
   }
-  .rung {
-    width: 3px;
+  .pip {
+    display: inline-flex;
+    width: 6px;
+    height: 10px;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    border-radius: 1.5px;
+  }
+  .pip::after {
+    content: "";
+    width: 2px;
+    height: 2px;
     border-radius: 1px;
-    background: var(--color-gray-200);
+    background: var(--color-gray-300);
   }
-  .dark .rung {
-    background: var(--color-gray-800);
+  .dark .pip::after {
+    background: var(--color-gray-700);
   }
-  .rung-listed {
+  .pip-on {
     background: var(--color-gray-400);
   }
-  .dark .rung-listed {
-    background: var(--color-gray-500);
+  .dark .pip-on {
+    background: var(--color-gray-600);
   }
-  .rung-default {
-    background: var(--color-gray-900);
+  .pip.pip-default {
+    background: var(--accent);
   }
-  .dark .rung-default {
-    background: var(--color-gray-100);
+  .pip-on::after,
+  .pip-default::after {
+    content: none;
   }
-  .rung.rung-off {
+  .thinking-default {
+    margin-left: 0.125rem;
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--accent);
+  }
+  /* the header's legend: the accent pip, then the word it stands for, on the header's line */
+  .catalog-table th[data-head="thinking"] {
+    white-space: nowrap;
+  }
+  .thinking-legend {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.25rem;
+    vertical-align: -1px;
+  }
+  .thinking-legend .pip {
     width: 5px;
-    height: 5px;
-    border-radius: 999px;
-    background: none;
-    box-shadow: inset 0 0 0 1px var(--color-gray-200);
-  }
-  .dark .rung.rung-off {
-    box-shadow: inset 0 0 0 1px var(--color-gray-800);
-  }
-  .rung.rung-off.rung-listed {
-    box-shadow: inset 0 0 0 1px var(--color-gray-400);
-  }
-  .dark .rung.rung-off.rung-listed {
-    box-shadow: inset 0 0 0 1px var(--color-gray-500);
-  }
-  .rung.rung-off.rung-default {
-    box-shadow: inset 0 0 0 1.5px var(--color-gray-900);
-  }
-  .dark .rung.rung-off.rung-default {
-    box-shadow: inset 0 0 0 1.5px var(--color-gray-100);
+    height: 8px;
   }
   .catalog-table th[aria-sort] .sort-icon {
     opacity: 0;
@@ -625,6 +697,12 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     }
     .catalog-table th[data-head="kit"] {
       padding-inline: 0;
+    }
+  }
+
+  @media (min-width: 1280px) {
+    .catalog-table .col-modalities {
+      width: 8rem;
     }
   }
 
@@ -747,6 +825,10 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     .catalog-table td[data-cell="output"] {
       grid-area: output;
     }
+    /* a row with thinking puts the cached price after the output, so the output keeps a gap to it */
+    .catalog-table tr[data-row][data-thinking] td[data-cell="output"] {
+      padding-right: 0.5rem;
+    }
     .catalog-table td[data-cell="latency"] {
       grid-area: latency;
       padding-right: 0.5rem;
@@ -794,6 +876,9 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     }
     .catalog-tag {
       margin-left: 0;
+    }
+    .price-star {
+      margin-right: 0;
     }
     .catalog-table td[data-cell="input"] {
       --label: var(--l-input);
@@ -947,7 +1032,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
 <script>
   import { PRICE_UNITS, isProbed, metricCells, type MetricWords } from "../shared/catalog-status";
   import { loadLatest, statusQuery, withCurrentKeys, type Status } from "../shared/status";
-  import { catalogKit, formatPrice, formatPriceList, modalitiesOf, type CatalogKit, type Kind, type KitEntry, type KitPricing, type KitProvider } from "../shared/kit";
+  import { catalogKit, formatPrice, formatPriceList, formatPriceRows, modalitiesOf, type CatalogKit, type Kind, type KitEntry, type KitPricing, type KitProvider } from "../shared/kit";
   import { modelPage } from "../shared/pages";
   import type { Locale } from "../shared/i18n";
   import type { Modality, ModalityPrices } from "../../../src_ts/src/registry.ts";
@@ -1025,8 +1110,9 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       if (!href) continue;
       const link = pageTemplate.cloneNode(true) as HTMLAnchorElement;
       link.href = href;
-      link.title = words.page.replace("{model}", model).replace("{provider}", provider.name);
-      link.setAttribute("aria-label", link.title);
+      const label = words.page.replace("{model}", model).replace("{provider}", provider.name);
+      link.dataset.tip = label;
+      link.setAttribute("aria-label", label);
       row.querySelector(".catalog-kit")!.before(link);
     }
     // a price cell's set in one currency: every price where the set is priced by modality (data-m
@@ -1067,22 +1153,21 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       run.textContent = kit.run[tab];
     };
     const show = (row: HTMLTableRowElement) => {
-      const url = row.querySelector<HTMLElement>('[data-cell="provider"] [title]')!.title;
+      const url = row.querySelector<HTMLElement>('[data-cell="provider"] [data-tip]')!.dataset.tip!;
       const model = modelOf(row);
       open = row;
       row.dataset.open = "";
       kit = catalogKit(entryOf(row, model, url), providers[Number(row.dataset.p)], locale, site, words.modality);
       slot("model").textContent = model;
       slot("url").textContent = url;
-      slot("url").title = url;
       slot("mark").replaceChildren(...clones(row.querySelector("[data-row-mark]")));
       // the provider links to the row's page, if it has one, and its name drops the row's tooltip,
       // the base URL, which the dialog prints beside it
       const provider = slot("provider") as HTMLAnchorElement;
       const page = row.querySelector<HTMLAnchorElement>(".catalog-page");
       provider.replaceChildren(...clones(row.querySelector('[data-cell="provider"] > span')));
-      for (const titled of provider.querySelectorAll("[title]")) titled.removeAttribute("title");
-      for (const name of ["href", "title", "aria-label"]) {
+      for (const tipped of provider.querySelectorAll("[data-tip]")) tipped.removeAttribute("data-tip");
+      for (const name of ["href", "data-tip", "aria-label"]) {
         const value = page?.getAttribute(name);
         if (value) provider.setAttribute(name, value);
         else provider.removeAttribute(name);
@@ -1094,7 +1179,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       }
       slot("modalities").replaceChildren(...clones(row.querySelector('[data-cell="modalities"] > span')));
       slot("context").textContent = row.querySelector('[data-cell="context"]')!.textContent!.trim();
-      // the levels in words, since the dialog has room for what the row's ladder only draws
+      // the levels in words, since the dialog has room for what the row's pips only draw
       const thinking = row.querySelector<HTMLElement>("[data-thinking-summary]")?.dataset.thinkingSummary;
       slot("thinking").textContent = thinking ?? "";
       slot("thinking-line").hidden = !thinking;
@@ -1104,7 +1189,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       const prices = [...row.querySelectorAll<HTMLElement>("[data-price]")].map((cell) =>
         cell.dataset.m
           ? `${words.columns[cell.dataset.cell!]} ${formatPriceList(setOf(cell, currency), words.price, separator)}`
-          : `${words.columns[cell.dataset.cell!]} ${cell.textContent}`,
+          : `${words.columns[cell.dataset.cell!]} ${cell.querySelector("[data-figure]")!.textContent}`,
       );
       slot("prices").textContent = `${prices.join(" · ")} ${currency} ${words.perMillion}`;
       // a probed entry's latency and throughput, each after its column's name as the context is,
@@ -1260,12 +1345,14 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       }
       for (const unit of priceUnits) {
         unit.textContent = PRICE_UNITS[currency];
-        unit.title = `${currency} ${words.perMillion}`;
+        unit.dataset.tip = `${currency} ${words.perMillion}`;
       }
-      // the figure is the cell's last node, after a modality tag where it has one
+      // the figure, after a modality tag where it has one; a set with more than one price lists
+      // them all in its tooltip
       for (const cell of prices) {
-        cell.lastChild!.textContent = formatPrice(Number(currency === "CNY" ? cell.dataset.cny : cell.dataset.usd));
-        if (cell.dataset.m) cell.title = formatPriceList(setOf(cell, currency), words.price, locale === "zh" ? "、" : ", ");
+        cell.querySelector("[data-figure]")!.textContent = formatPrice(Number(currency === "CNY" ? cell.dataset.cny : cell.dataset.usd));
+        const many = cell.querySelector<HTMLElement>(".price-many");
+        if (many) many.dataset.tip = formatPriceRows(setOf(cell, currency), words.price);
       }
       table.style.setProperty("--u-price", JSON.stringify(PRICE_UNITS[currency]));
     };

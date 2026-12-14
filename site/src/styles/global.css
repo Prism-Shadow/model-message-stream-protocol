@@ -25,11 +25,15 @@
 }
 
 @layer base {
+  /* --accent: the one accent where colour marks a choice in data (a model's default thinking
+     level), at the shade the theme's text takes */
   :root {
     color-scheme: light;
+    --accent: var(--color-brand-600);
   }
   .dark {
     color-scheme: dark;
+    --accent: var(--color-brand-400);
     /* pure-black dark base with true-neutral grays, as on penguin.ooo */
     --color-gray-950: #000000;
     --color-gray-900: #0d0d0d;

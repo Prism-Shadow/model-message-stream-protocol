@@ -81,7 +81,17 @@ export const STRINGS = {
       price: { text: "text", image: "image", video: "video", audio: "audio", tool: "per call" },
       // the tag before a column's figure where the set has no text price
       priceTag: { image: "img", video: "video", audio: "audio", tool: "call" },
-      thinking: { unit: "default", off: "off", listed: "{levels}, default {default}" },
+      // the thinking cell: the default level in the accent, named by its short label, the header's
+      // legend for that colour, and the tooltip's rows
+      thinking: {
+        unit: "default",
+        off: "off",
+        listed: "{levels}, default {default}",
+        levels: "Levels",
+        default: "Default",
+        runsAs: "Runs as",
+        short: { none: "off", low: "low", medium: "med", high: "high", xhigh: "xhigh", max: "max" },
+      },
       kit: { show: "Code for {model}", copied: "Copied", copyFailed: "Copy failed", server: "Server", run: "Run it", close: "Close", code: "Code", page: "Open {model} on {provider}", copyCode: "Copy code", copyAgent: "Copy for agent", agentHint: "A prompt an AI agent can follow to wire this model into a project" },
       status: { up: "Up", degraded: "Degraded", down: "Down", nokey: "No key", none: "Not probed", tps: "tok/s" },
     },
@@ -219,7 +229,15 @@ export const STRINGS = {
       modality: { Text: "文本", Image: "图像", Video: "视频", Audio: "音频", Embed: "向量", Web: "网页", in: "输入", out: "输出" },
       price: { text: "文本", image: "图像", video: "视频", audio: "音频", tool: "每次调用" },
       priceTag: { image: "图", video: "视频", audio: "音频", tool: "次" },
-      thinking: { unit: "默认", off: "关闭", listed: "{levels}，默认 {default}" },
+      thinking: {
+        unit: "默认",
+        off: "关闭",
+        listed: "{levels}，默认 {default}",
+        levels: "级别",
+        default: "默认",
+        runsAs: "实际运行",
+        short: { none: "关闭", low: "low", medium: "med", high: "high", xhigh: "xhigh", max: "max" },
+      },
       kit: { show: "{model} 的调用代码", copied: "已复制", copyFailed: "复制失败", server: "服务端", run: "运行", close: "关闭", code: "代码", page: "在 {provider} 打开 {model}", copyCode: "复制代码", copyAgent: "复制给 Agent", agentHint: "可直接发给 AI Agent 的提示词，让它把这个模型接入项目" },
       status: { up: "正常", degraded: "降级", down: "故障", nokey: "无密钥", none: "未探测", tps: "tok/s" },
     },
