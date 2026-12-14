@@ -5,8 +5,9 @@ import { STATUS_DATA_URL } from "../shared/status";
 import { REPO_URL } from "../shared/site";
 
 // the catalog for agents: every registry entry with its provider, key variable, modalities, context
-// window and its list prices by modality in the registry's three sets, as stored, one row per line so
-// an agent can grep it, and one constructor call that fits every row; an absent value is left out, not written as null. The page's programs are not
+// window, its list prices by modality in the registry's three sets, as stored, and its thinking
+// levels (MMSP-RFC-0014), one row per line so an agent can grep it, and one constructor call that
+// fits every row; an absent value is left out, not written as null. The page's programs are not
 // repeated per row: `call` with a row's fields is the code, and status.key says how a row's
 // status is keyed.
 export const GET: APIRoute = ({ site }) => {
@@ -22,6 +23,7 @@ export const GET: APIRoute = ({ site }) => {
       output_modalities: entry.output_modalities,
       context_window: entry.context_window,
       pricing: { cached_tokens, prompt_tokens, response_tokens },
+      thinking: entry.thinking,
       api_key_env: provider.keyEnv,
       api_key_format: provider.keyHint?.en,
     };

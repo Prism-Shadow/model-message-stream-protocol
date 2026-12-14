@@ -36,6 +36,7 @@ import {
 import { enabledPlugins } from "../plugin";
 import { resolveCredentials } from "../utils";
 import { PLUGINS } from "./plugins";
+import * as messagesThinking from "./thinking";
 
 const REDACTED_THINKING = "_REDACTED_THINKING";
 
@@ -43,6 +44,7 @@ const REDACTED_THINKING = "_REDACTED_THINKING";
  * Anthropic Messages-compatible client implementation.
  */
 export class AntMessagesClient extends LLMClient {
+  protected static _thinking = messagesThinking;
   protected _model: string;
   private _client: Anthropic;
 
@@ -111,32 +113,10 @@ export class AntMessagesClient extends LLMClient {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     [key: string]: any;
   } {
-    // NONE is explicit rather than omitted because some servers (e.g. Z.AI) think by default
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const mapping: { [key: string]: any } = {
-      [ThinkingLevel.NONE]: { thinking: { type: "disabled" } },
-      [ThinkingLevel.LOW]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "low" },
-      },
-      [ThinkingLevel.MEDIUM]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "medium" },
-      },
-      [ThinkingLevel.HIGH]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "high" },
-      },
-      [ThinkingLevel.XHIGH]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "xhigh" },
-      },
-      [ThinkingLevel.MAX]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "max" },
-      },
-    };
-    return mapping[thinkingLevel];
+    return messagesThinking.convertThinkingLevelToThinkingConfig(
+      this._model,
+      thinkingLevel,
+    );
   }
 
   /**

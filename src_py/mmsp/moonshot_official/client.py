@@ -42,10 +42,13 @@ from ..utils import (
     prompt_cache_key,
     resolve_credentials,
 )
+from . import thinking as moonshot_thinking
 
 
 class MoonshotOfficialClient(LLMClient):
     """Kimi K3-series LLM client (K3, K3.1 Pro) using the OpenAI-compatible API; also serves the K2 generation."""
+
+    _thinking = moonshot_thinking
 
     def __init__(
         self,
@@ -90,28 +93,11 @@ class MoonshotOfficialClient(LLMClient):
 
     def _convert_thinking_level_to_thinking_config(self, thinking_level: ThinkingLevel) -> dict[str, str]:
         """Convert ThinkingLevel enum to the K2-generation thinking configuration."""
-        mapping = {
-            ThinkingLevel.NONE: {"type": "disabled"},
-            ThinkingLevel.LOW: {"type": "enabled", "keep": "all"},
-            ThinkingLevel.MEDIUM: {"type": "enabled", "keep": "all"},
-            ThinkingLevel.HIGH: {"type": "enabled", "keep": "all"},
-            ThinkingLevel.XHIGH: {"type": "enabled", "keep": "all"},
-            ThinkingLevel.MAX: {"type": "enabled", "keep": "all"},
-        }
-        return mapping.get(thinking_level)
+        return moonshot_thinking.convert_thinking_level_to_thinking_config(self._model, thinking_level)
 
     def _convert_thinking_level_to_reasoning_effort(self, thinking_level: ThinkingLevel) -> str:
         """Convert ThinkingLevel enum to Kimi K3's reasoning_effort."""
-        mapping = {
-            # "none" turns reasoning off on the K3 series (verified live 2026-10-23; the docs list only low/high/max)
-            ThinkingLevel.NONE: "none",
-            ThinkingLevel.LOW: "low",
-            ThinkingLevel.MEDIUM: "high",
-            ThinkingLevel.HIGH: "high",
-            ThinkingLevel.XHIGH: "max",
-            ThinkingLevel.MAX: "max",
-        }
-        return mapping.get(thinking_level)
+        return moonshot_thinking.convert_thinking_level_to_reasoning_effort(thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str:
         """Convert ToolChoice to OpenAI's tool_choice format."""

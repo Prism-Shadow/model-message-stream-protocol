@@ -19,7 +19,8 @@
  * `new AutoLLMClient({ model: model_id, apiKey: api_key, baseUrl: base_url, clientType:
  * client_type })` and named by its `server_model_id`; an empty or absent `base_url` or
  * `client_type` is left to AutoLLMClient. `POST /v1/stream` streams the model a request names,
- * `GET /v1/models` lists them in OpenAI's shape, and `GET /v1/metrics` reports what the server has
+ * `GET /v1/models` lists them in OpenAI's shape with their upstreams' `thinking`
+ * (MMSP-RFC-0014), and `GET /v1/metrics` reports what the server has
  * served since it started, and with `?window=N` the last N seconds, or `?from=F&to=T` that range,
  * in columns of a span the range and `?columns=` call for (ServerMetrics, which keeps 60 days and
  * with a history file survives restarts); the playground's server page draws it. Requests to
@@ -39,6 +40,8 @@ import { performance } from "perf_hooks";
 import { parseArgs } from "util";
 import { AutoLLMClient } from "../autoClient";
 import { LLMClient } from "../baseClient";
+import { statedThinkingInfo } from "../clientThinking";
+import type { ThinkingInfo } from "../thinkingLevels";
 import {
   sumModalityCounts,
   UniConfig,
@@ -1500,6 +1503,8 @@ export function createServerApp(options: {
     }
   }
 
+  // the thinking levels of each row's upstream, routed as its AutoLLMClient is (MMSP-RFC-0014 §3.7)
+  const thinking = new Map<string, ThinkingInfo | undefined>();
   const upstreams = new Map<string, LLMClient>();
   // a line in the server's log for each event an upstream skips (MMSP-RFC-0013 §3.3)
   const unknownEvents = new UnknownEventLog();
@@ -1514,6 +1519,12 @@ export function createServerApp(options: {
           clientType: row.client_type || undefined,
           onUnknownEvent: unknownEvents.reporter(row.model_id),
         }),
+      );
+      const clientType = row.client_type || process.env.CLIENT_TYPE || null;
+      // a server row states no levels, so an openai-chat upstream lists none (MMSP-RFC-0014 §3.6)
+      thinking.set(
+        row.server_model_id,
+        statedThinkingInfo(row.model_id, clientType, {}),
       );
     } catch (error) {
       const message =
@@ -1704,6 +1715,7 @@ export function createServerApp(options: {
         object: "model",
         created,
         owned_by: "mmsp",
+        ...(thinking.get(id) === undefined ? {} : { thinking: thinking.get(id) }),
       })),
     });
   });

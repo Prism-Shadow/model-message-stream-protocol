@@ -15,6 +15,7 @@
 import asyncio
 import copy
 import logging
+import sys
 import time
 from abc import ABC, abstractmethod
 from collections.abc import Callable
@@ -34,7 +35,8 @@ from .errors import (
 from .legacy import normalize_legacy_messages
 from .plugin import ClientPlugin
 from .stream_items import StreamItems
-from .types import ContentItem, FinishReason, UniConfig, UniEvent, UniMessage, UsageMetadata
+from .thinking_levels import ClientThinking, applied_thinking_level_of
+from .types import ContentItem, FinishReason, ThinkingLevel, UniConfig, UniEvent, UniMessage, UsageMetadata
 from .utils import is_debug_enabled
 
 
@@ -76,6 +78,9 @@ class LLMClient(ABC):
     _plugins: tuple[ClientPlugin, ...] = ()
     # the on_unknown_event callback AutoLLMClient was given, if any (MMSP-RFC-0013 §3.1)
     _on_unknown_event: Callable[[UnknownEventError], None] | None = None
+    # the client's level mapping, from its folder's thinking module; None where it sends no thinking
+    # parameter (MMSP-RFC-0014)
+    _thinking: ClientThinking | None = None
 
     @abstractmethod
     def transform_uni_config_to_model_config(self, config: UniConfig) -> Any:
@@ -214,6 +219,17 @@ class LLMClient(ABC):
                         item_type="tool_call.done",
                         message_index=index,
                     )
+
+        # an unlisted level runs as its listed one without an error; MMSP_DEBUG names the swap
+        # (MMSP-RFC-0014 §3.6)
+        if config.get("thinking_level") is not None and is_debug_enabled():
+            applied = applied_thinking_level_of(type(self)._thinking, self._model, config["thinking_level"])
+            if applied is not None and applied != config["thinking_level"]:
+                print(
+                    f"MMSP thinking level {ThinkingLevel(config['thinking_level']).value} runs as {applied.value} "
+                    f"on {self._model} ({client_name})",
+                    file=sys.stderr,
+                )
 
         tracer = None
         if config.get("trace_id"):

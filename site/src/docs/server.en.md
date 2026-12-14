@@ -100,7 +100,7 @@ MMSP skipped an unknown event: client OpenaiChatClient, event chat.completion.ch
 
 | Route | Request | Answer |
 | --- | --- | --- |
-| `GET /v1/models` | | `{"object": "list", "data": [{"id": "claude", "object": "model", "created": …, "owned_by": "mmsp"}, …]}`, one entry per row |
+| `GET /v1/models` | | `{"object": "list", "data": [{"id": "claude", "object": "model", "created": …, "owned_by": "mmsp", "thinking": {"levels": […], "default": "high", "applies_as": {…}}}, …]}`, one entry per row, with the [thinking levels](/docs/configuration/#thinking_level) of its upstream where it has them |
 | `POST /v1/stream` | `{"model", "messages", "config"}` | Server-sent events: one `data: <UniEvent>` per event, then `data: [DONE]` |
 | `GET /v1/metrics` | `?window=N` or `?from=F&to=T`, and `?columns=C`; optional | What the server has served since it started, and over a range; see [Metrics](#metrics) |
 

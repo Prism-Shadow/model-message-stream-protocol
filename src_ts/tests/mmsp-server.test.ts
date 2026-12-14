@@ -1596,6 +1596,11 @@ describe("MMSP server requests", () => {
 });
 
 describe("MMSP server models", () => {
+  // what an openai-responses upstream sends differs at every level, except that it runs none at
+  // low where the vendor cannot turn thinking off
+  const ALL_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"];
+  const ON_LEVELS = ["low", "medium", "high", "xhigh", "max"];
+
   test("lists every row in OpenAI format", async () => {
     useUpstream((model) => new ScriptedClient([], model));
     const app = serverApp({
@@ -1613,13 +1618,77 @@ describe("MMSP server models", () => {
     expect(response.body).toEqual({
       object: "list",
       data: [
-        { id: "claude", object: "model", created, owned_by: "mmsp" },
-        { id: "gpt-5.5", object: "model", created, owned_by: "mmsp" },
+        {
+          id: "claude",
+          object: "model",
+          created,
+          owned_by: "mmsp",
+          thinking: {
+            levels: ON_LEVELS,
+            default: "high",
+            applies_as: { none: "low" },
+          },
+        },
+        {
+          id: "gpt-5.5",
+          object: "model",
+          created,
+          owned_by: "mmsp",
+          thinking: { levels: ALL_LEVELS, default: "medium", applies_as: {} },
+        },
       ],
     });
     await expect(mmspClient(await serve(app)).listModels()).resolves.toEqual([
       "claude",
       "gpt-5.5",
+    ]);
+  });
+
+  test("lists each row's thinking levels as its upstream client derives them", async () => {
+    useUpstream((model) => new ScriptedClient([], model));
+    const app = serverApp({
+      models: [
+        row("deepseek-v4-flash", "deepseek", {
+          client_type: "deepseek-official",
+        }),
+        row("gpt-6-astra", "astra"),
+        row("qwen3.6-plus", "qwen", { client_type: "openai-chat" }),
+      ],
+    });
+
+    const response = await request(app).get("/v1/models");
+
+    expect(response.status).toBe(200);
+    expect(
+      response.body.data.map(
+        ({ created: _created, ...model }: { created: number }) => model,
+      ),
+    ).toEqual([
+      {
+        id: "deepseek",
+        object: "model",
+        owned_by: "mmsp",
+        // DeepSeek settles medium and xhigh on high, and thinks at high when asked nothing
+        thinking: {
+          levels: ["none", "low", "high", "max"],
+          default: "high",
+          applies_as: { medium: "high", xhigh: "high" },
+        },
+      },
+      {
+        id: "astra",
+        object: "model",
+        owned_by: "mmsp",
+        // GPT-6 Astra has no off switch, so none runs at low; its default is the median
+        thinking: {
+          levels: ON_LEVELS,
+          default: "high",
+          applies_as: { none: "low" },
+        },
+      },
+      // an openai-chat upstream is sent no reasoning_effort unless a request asks, and no level
+      // is listed for an endpoint that is not verified to take it
+      { id: "qwen", object: "model", owned_by: "mmsp" },
     ]);
   });
 });

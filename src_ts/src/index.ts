@@ -41,5 +41,7 @@ export {
   PriceSet,
   SupportedModel,
 } from "./registry";
+export { thinkingInfo } from "./clientThinking";
+export type { ThinkingInfo } from "./thinkingLevels";
 export { normalizeLegacyMessages } from "./legacy";
 export * from "./types";

@@ -44,6 +44,7 @@ from ..types import (
     text_counts,
 )
 from ..utils import resolve_credentials, speaker_turns, split_modality_counts
+from . import thinking as google_thinking
 
 
 class GoogleOfficialClient(LLMClient):
@@ -56,6 +57,8 @@ class GoogleOfficialClient(LLMClient):
     today, HTTP 400 in future generations), and this client applies that contract to the whole family:
     temperature is rejected everywhere.
     """
+
+    _thinking = google_thinking
 
     def __init__(
         self,
@@ -114,82 +117,9 @@ class GoogleOfficialClient(LLMClient):
 
         return {"data": image_bytes, "mime_type": mime_type}
 
-    # Gemini thinking levels from weakest to strongest, used to pick the
-    # closest supported level when a model rejects the requested one.
-    _GEMINI_LEVEL_ORDER = ("minimal", "low", "medium", "high", "xhigh")
-
-    # The models that still take "minimal". Gemini 2.5, every Pro model, 3.7 onward and Gemini 4
-    # refuse it with a 400, so a model matched by no row gets the low/medium/high that all of them
-    # take, and a new generation inherits the newest one's levels rather than the oldest's.
-    _MINIMAL_THINKING_MODELS = (
-        "gemini-3-flash",
-        "gemini-3.1-flash-lite",
-        "gemini-3.5-flash",
-        "gemini-3.6-flash",
-        "gemini-robotics",
-    )
-
-    def _supported_thinking_levels(self) -> tuple[str, ...]:
-        """Thinking levels the target model accepts (llmsdk_docs/gemini4/docs/thinking.md).
-
-        An empty tuple means the model rejects the thinking_level parameter
-        entirely, so it must be omitted from the request.
-        """
-        # family routing ignores case, so the generation markers do too
-        model = self._model.lower()
-        if "gemini-omni" in model:
-            # "minimal" and "medium" are refused: "Allowed values are: high, low." (verified live 2026-11-06)
-            return ("low", "high")
-        if "gemini-nano-banana" in model:
-            # "low" and "xhigh" are refused: "Allowed values are: high, medium, minimal." (verified live 2026-11-19)
-            # on Nano Banana 2.1, and Nano Banana 3 refuses them too (verified live 2026-12-09)
-            return ("minimal", "medium", "high")
-        if "-image" in model:
-            return ("minimal", "high")
-        if any(version in model for version in ("gemini-3-pro", "gemini-2.5")):
-            # "medium" is refused too: "Allowed values are: high, low." (2.5 Flash and Pro verified live 2026-11-19)
-            return ("low", "high")
-        if any(version in model for version in ("gemini-4-hydrogen", "gemini-4-neon")):
-            # the generations with "xhigh"; "minimal" and "max" are refused (verified live 2026-11-16 and 2026-11-19)
-            return ("low", "medium", "high", "xhigh")
-        if any(version in model for version in self._MINIMAL_THINKING_MODELS):
-            return ("minimal", "low", "medium", "high")
-        return ("low", "medium", "high")
-
     def _convert_thinking_level(self, thinking_level: ThinkingLevel | None) -> str | None:
         """Convert ThinkingLevel enum to the closest Gemini thinking level the model supports."""
-        mapping = {
-            ThinkingLevel.NONE: "minimal",
-            ThinkingLevel.LOW: "low",
-            ThinkingLevel.MEDIUM: "medium",
-            ThinkingLevel.HIGH: "high",
-            ThinkingLevel.XHIGH: "xhigh",
-            # Gemini stops at "xhigh", which only Hydrogen and Neon take; the clamping below runs both
-            # top levels at "high" on every other model
-            ThinkingLevel.MAX: "xhigh",
-        }
-        level = mapping.get(thinking_level)
-        if level is None:
-            return None
-        supported = self._supported_thinking_levels()
-        if not supported:
-            # A model that takes no thinking_level at all has nothing to clamp onto, so the
-            # parameter is omitted rather than turned into a failed request. thinking_summary
-            # is unaffected -- thinking_summaries still rides along.
-            return None
-        if level in supported:
-            return level
-        # Degrade silently to the nearest supported level; ties round up,
-        # e.g. MEDIUM becomes HIGH on gemini-3-pro and NONE maps to LOW on
-        # gemini-3.7-flash.
-        index = self._GEMINI_LEVEL_ORDER.index(level)
-        return min(
-            supported,
-            key=lambda candidate: (
-                abs(self._GEMINI_LEVEL_ORDER.index(candidate) - index),
-                -self._GEMINI_LEVEL_ORDER.index(candidate),
-            ),
-        )
+        return google_thinking.convert_thinking_level(self._model, thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str | dict[str, Any] | None:
         """Convert ToolChoice to the Interactions API tool_choice."""

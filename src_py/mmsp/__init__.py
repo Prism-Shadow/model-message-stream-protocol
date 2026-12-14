@@ -13,6 +13,7 @@
 # limitations under the License.
 
 from .auto_client import AutoLLMClient
+from .client_thinking import thinking_info
 from .errors import (
     ApiKeyRequiredError,
     ConcurrentCallError,
@@ -42,6 +43,7 @@ from .registry import (
     list_supported_models,
     price_of,
 )
+from .thinking_levels import ThinkingInfo
 from .types import (
     ModalityCounts,
     PromptCaching,
@@ -74,6 +76,7 @@ __all__ = [
     "RoutingError",
     "StreamProtocolError",
     "SupportedModel",
+    "ThinkingInfo",
     "ThinkingLevel",
     "ToolCallArgumentParseError",
     "UnknownEventError",
@@ -91,4 +94,5 @@ __all__ = [
     "price_of",
     "sum_modality_counts",
     "text_counts",
+    "thinking_info",
 ]

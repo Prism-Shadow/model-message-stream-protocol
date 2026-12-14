@@ -100,7 +100,7 @@ MMSP skipped an unknown event: client OpenaiChatClient, event chat.completion.ch
 
 | 接口 | 请求 | 响应 |
 | --- | --- | --- |
-| `GET /v1/models` | | `{"object": "list", "data": [{"id": "claude", "object": "model", "created": …, "owned_by": "mmsp"}, …]}`，每行一项 |
+| `GET /v1/models` | | `{"object": "list", "data": [{"id": "claude", "object": "model", "created": …, "owned_by": "mmsp", "thinking": {"levels": […], "default": "high", "applies_as": {…}}}, …]}`，每行一项；上游有[思考级别](/docs/configuration/#thinking_level)时一并给出 |
 | `POST /v1/stream` | `{"model", "messages", "config"}` | Server-sent events：每个事件一行 `data: <UniEvent>`，最后是 `data: [DONE]` |
 | `GET /v1/metrics` | `?window=N` 或 `?from=F&to=T`，以及 `?columns=C`；可选 | 服务端自启动以来以及某个时间范围内的处理情况，见[指标](#指标) |
 

@@ -21,7 +21,7 @@
  * plugin of the client's `plugins/` folder instead, enabled where it matches (MMSP-RFC-0009 §9).
  */
 
-import type { UniConfig, UniEvent } from "./types";
+import type { ThinkingLevel, UniConfig, UniEvent } from "./types";
 
 /**
  * The handling one endpoint, or one vendor's models, need of a client.
@@ -70,6 +70,20 @@ export class ClientPlugin {
   }
 
   /**
+   * Change, in place, the thinking parameters a request at this level sends to this model.
+   *
+   * The client's thinking module runs it for the plugins a model id alone enables, so that the
+   * model's thinking levels see what its requests send (MMSP-RFC-0014 §3.4); a plugin that changes
+   * them calls it from onRequest too.
+   */
+  static thinkingParams(
+    _model: string,
+    _level: ThinkingLevel,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    _params: Record<string, any>,
+  ): void {}
+
+  /**
    * Change the arguments of the SDK call, the wire messages among them, before it is sent.
    */
   async onRequest(
@@ -97,6 +111,12 @@ export class ClientPlugin {
 export type PluginClass = {
   new (model: string, baseUrl: string, sdk: unknown): ClientPlugin;
   matches(model: string, baseUrl: string): boolean;
+  thinkingParams(
+    model: string,
+    level: ThinkingLevel,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    params: Record<string, any>,
+  ): void;
 };
 
 /**

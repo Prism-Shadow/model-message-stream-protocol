@@ -896,6 +896,12 @@ def test_failing_stream_ends_with_an_error_event_then_the_done_marker(use_upstre
     assert events[-1] == "[DONE]"
 
 
+# what an openai-responses upstream sends differs at every level, except that it runs none at low where the
+# vendor cannot turn thinking off
+_ALL_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"]
+_ON_LEVELS = ["low", "medium", "high", "xhigh", "max"]
+
+
 @pytest.mark.asyncio
 async def test_models_lists_every_row_in_openai_format(use_upstream, serve):
     use_upstream(lambda model: ScriptedClient([], model))
@@ -906,18 +912,72 @@ async def test_models_lists_every_row_in_openai_format(use_upstream, serve):
 
     assert response.status_code == 200
     body = response.get_json()
-    assert [list(body), list(body["data"][0])] == [["object", "data"], ["id", "object", "created", "owned_by"]]
+    assert [list(body), list(body["data"][0])] == [
+        ["object", "data"],
+        ["id", "object", "created", "owned_by", "thinking"],
+    ]
     created = [entry.pop("created") for entry in body["data"]]
     assert body == {
         "object": "list",
         "data": [
-            {"id": "claude", "object": "model", "owned_by": "mmsp"},
-            {"id": "gpt-5.5", "object": "model", "owned_by": "mmsp"},
+            {
+                "id": "claude",
+                "object": "model",
+                "owned_by": "mmsp",
+                "thinking": {"levels": _ON_LEVELS, "default": "high", "applies_as": {"none": "low"}},
+            },
+            {
+                "id": "gpt-5.5",
+                "object": "model",
+                "owned_by": "mmsp",
+                "thinking": {"levels": _ALL_LEVELS, "default": "medium", "applies_as": {}},
+            },
         ],
     }
     assert isinstance(created[0], int)
     assert created[0] == created[1]
     assert await _mmsp_client(serve(app)).list_models() == ["claude", "gpt-5.5"]
+
+
+def test_models_lists_each_row_s_thinking_levels_as_its_upstream_client_derives_them(use_upstream):
+    use_upstream(lambda model: ScriptedClient([], model))
+    app = _server_app(
+        [
+            _row("deepseek-v4-flash", "deepseek", client_type="deepseek-official"),
+            _row("gpt-6-astra", "astra"),
+            _row("qwen3.6-plus", "qwen", client_type="openai-chat"),
+        ]
+    )
+
+    with app.test_client() as client:
+        response = client.get("/v1/models")
+
+    assert response.status_code == 200
+    assert [
+        {key: value for key, value in model.items() if key != "created"} for model in response.get_json()["data"]
+    ] == [
+        {
+            "id": "deepseek",
+            "object": "model",
+            "owned_by": "mmsp",
+            # DeepSeek settles medium and xhigh on high, and thinks at high when asked nothing
+            "thinking": {
+                "levels": ["none", "low", "high", "max"],
+                "default": "high",
+                "applies_as": {"medium": "high", "xhigh": "high"},
+            },
+        },
+        # GPT-6 Astra has no off switch, so none runs at low; its default is the median
+        {
+            "id": "astra",
+            "object": "model",
+            "owned_by": "mmsp",
+            "thinking": {"levels": _ON_LEVELS, "default": "high", "applies_as": {"none": "low"}},
+        },
+        # an openai-chat upstream is sent no reasoning_effort unless a request asks, and no level is listed
+        # for an endpoint that is not verified to take it
+        {"id": "qwen", "object": "model", "owned_by": "mmsp"},
+    ]
 
 
 @pytest.mark.asyncio

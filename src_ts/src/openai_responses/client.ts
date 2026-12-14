@@ -47,11 +47,13 @@ import {
   splitModalityCounts,
 } from "../utils";
 import { PLUGINS } from "./plugins";
+import * as responsesThinking from "./thinking";
 
 /**
  * OpenAI Responses-compatible client implementation.
  */
 export class OpenaiResponsesClient extends LLMClient {
+  protected static _thinking = responsesThinking;
   protected _model: string;
   private _client: OpenAI;
 
@@ -92,15 +94,10 @@ export class OpenaiResponsesClient extends LLMClient {
    * Convert ThinkingLevel enum to the Responses API reasoning effort.
    */
   private _convertThinkingLevelToEffort(thinkingLevel: ThinkingLevel): string {
-    const mapping: { [key: string]: string } = {
-      [ThinkingLevel.NONE]: "none",
-      [ThinkingLevel.LOW]: "low",
-      [ThinkingLevel.MEDIUM]: "medium",
-      [ThinkingLevel.HIGH]: "high",
-      [ThinkingLevel.XHIGH]: "xhigh",
-      [ThinkingLevel.MAX]: "max",
-    };
-    return mapping[thinkingLevel];
+    return responsesThinking.convertThinkingLevelToEffort(
+      this._model,
+      thinkingLevel,
+    );
   }
 
   /**

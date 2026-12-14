@@ -47,21 +47,8 @@ import {
   resolveCredentials,
   splitModalityCounts,
 } from "../utils";
+import * as openaiThinking from "./thinking";
 
-/**
- * The models that take the "none" reasoning effort: GPT-5.1 to GPT-5.6, GPT-6
- * Luna and GPT-6.1 Terra (verified live 2026-10-14 and 2026-11-02). GPT-6
- * Astra, GPT-6.1 Sol, GPT-6.2 Astra and GPT-6.2 Sol reject both "none" and
- * "minimal" with a 400 (verified live 2026-09-09 and 2026-11-18: "Unsupported
- * value: 'none' is not supported with the 'gpt-6-astra' model. Supported values
- * are: 'low', 'medium', 'high', 'xhigh', and 'max'."), so every other model
- * runs NONE at "low", which a new generation inherits. GPT-6.3 Astra documents
- * the same five efforts, "low" to "max" (its model page and OpenRouter's
- * supported_efforts, read 2026-12-11; not probed live). GPT-5 itself refuses
- * "none" too ("Supported values are: 'minimal', 'low', 'medium', and 'high'.",
- * gpt-5-mini verified live 2026-11-19), hence the dot in "gpt-5.".
- */
-const NONE_EFFORT_MODELS = ["gpt-5.", "gpt-6-luna", "gpt-6.1-terra"];
 /**
  * The generations that take prompt_cache_options; GPT-5.5 answers 400
  * "prompt_cache_options is not supported on this model" (verified live
@@ -80,6 +67,7 @@ const AUDIO_INPUT_MODELS = ["gpt-6.3-astra"];
  * GPT-6-specific LLM client implementation (also serves GPT-5.6, GPT-5.5 and GPT-5.4).
  */
 export class OpenAIOfficialClient extends LLMClient {
+  protected static _thinking = openaiThinking;
   protected _model: string;
   private _client: OpenAI;
 
@@ -114,24 +102,10 @@ export class OpenAIOfficialClient extends LLMClient {
    * Convert ThinkingLevel enum to OpenAI's reasoning effort.
    */
   private _convertThinkingLevelToEffort(thinkingLevel: ThinkingLevel): string {
-    // family routing ignores case, so the generation markers do too
-    const model = this._model.toLowerCase();
-    if (
-      thinkingLevel === ThinkingLevel.NONE &&
-      NONE_EFFORT_MODELS.some((version) => model.includes(version))
-    ) {
-      return "none";
-    }
-
-    const mapping: { [key: string]: string } = {
-      [ThinkingLevel.NONE]: "low",
-      [ThinkingLevel.LOW]: "low",
-      [ThinkingLevel.MEDIUM]: "medium",
-      [ThinkingLevel.HIGH]: "high",
-      [ThinkingLevel.XHIGH]: "xhigh",
-      [ThinkingLevel.MAX]: "max",
-    };
-    return mapping[thinkingLevel];
+    return openaiThinking.convertThinkingLevelToEffort(
+      this._model,
+      thinkingLevel,
+    );
   }
 
   /**

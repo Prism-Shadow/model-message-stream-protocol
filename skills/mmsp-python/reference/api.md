@@ -63,7 +63,19 @@ def list_supported_models(currency: Literal["USD", "CNY"] = "USD") -> list[Suppo
     (list prices, converted at 7 CNY/USD): a ModelPricing of three ModalityPrices sets,
     prompt_tokens, response_tokens (it prices thoughts_tokens too) and optional cached_tokens,
     each {text?, image?, video?, audio?} per million tokens and {tool?} per billed call.
-    Every modality an entry inputs or outputs is priced, directly or through text."""
+    Every modality an entry inputs or outputs is priced, directly or through text. An entry carries
+    ``thinking`` (a ThinkingInfo) where the model tells levels apart."""
+
+class ThinkingInfo(TypedDict):
+    levels: list[ThinkingLevel]  # lowest to highest; "none" only if it turns thinking off
+    default: ThinkingLevel  # the vendor's documented one, else the higher-middle median; always in levels
+    applies_as: dict[ThinkingLevel, ThinkingLevel]  # each unlisted level, with the listed level it runs as
+
+def thinking_info(model: str, client_type: str | None = None) -> ThinkingInfo | None:
+    """The thinking levels of any model id through a client type:
+    {"levels": ["none", "low", "high", "max"], "default": "high", "applies_as": {"medium": "high", "xhigh": "high"}}
+    for deepseek-v4-flash; None where no level is listed, so nothing is sent. Without a client type the
+    model id's family picks the client."""
 
 def price_of(pricing: ModelPricing, price_set: PriceSet, modality: UsageModality) -> float | None:
     """One modality's price in one set: set[m], else the set's text price; a cache hit
@@ -86,7 +98,9 @@ All MMSP errors subclass `MMSPError` (a `ValueError`; `ProviderStreamError` is a
 `RuntimeError`). Unsupported `UniConfig`
 values (e.g. `temperature` or `tool_choice` on models that reject them) raise
 `UnsupportedParameterError`, which carries `client` and `parameter` attributes. Thinking
-levels never raise: every client maps each `ThinkingLevel` to the closest supported level.
+levels never raise: every client maps each `ThinkingLevel` to the closest supported level,
+and `thinking_info` lists the levels a model tells apart; `MMSP_DEBUG` logs one line when a
+level runs as another.
 Errors raised while streaming (`ToolCallArgumentParseError`, `EmptyResponseError`,
 `IncompleteStreamError`, `StreamProtocolError`) are listed in [Data models](data-models.md#errors).
 The others, with their attributes:

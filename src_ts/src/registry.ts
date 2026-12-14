@@ -12,6 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { statedThinkingInfo } from "./clientThinking";
+import type { ThinkingInfo } from "./thinkingLevels";
+import { ThinkingLevel } from "./types";
 import type { ModalityCounts, UsageMetadata, UsageModality } from "./types";
 
 // "Embed" is an embedding vector, and "Web" the pages a web tool answers with (`webtool.done`)
@@ -125,6 +128,10 @@ export function computeCost(
  * draws from the plan's allowance, and a self-hosted server zero. A price tiered by prompt length
  * stores its first tier, and a price by time of day its off-peak rate. A running promotion is not
  * recorded: applying one is the consumer's job.
+ *
+ * `thinking` is what `thinkingInfo` gives for the row's model and client (MMSP-RFC-0014), omitted
+ * where no level is listed: the levels, `none` only where it turns thinking off, the default level
+ * (the one the vendor documents, else the median), and the level each other level runs as.
  */
 export interface SupportedModel {
   model: string;
@@ -134,7 +141,20 @@ export interface SupportedModel {
   output_modalities: Modality[];
   context_window?: number;
   pricing: ModelPricing;
+  thinking?: ThinkingInfo;
 }
+
+/**
+ * A registry row as written: an entry sets `thinking_levels` itself only for a model that never
+ * reasons, a gateway that treats the levels otherwise, or an openai-chat endpoint, with a comment
+ * saying why, and only to a subset of what its client derives. An openai-chat entry lists levels
+ * only where its endpoint is verified to take `reasoning_effort`, and sets
+ * `default_thinking_level` to the one the endpoint documents, else leaves it to the median.
+ */
+type RegistryEntry = Omit<SupportedModel, "thinking"> & {
+  thinking_levels?: ThinkingLevel[];
+  default_thinking_level?: ThinkingLevel;
+};
 
 const GOOGLE = "https://generativelanguage.googleapis.com";
 const ANTHROPIC = "https://api.anthropic.com";
@@ -266,7 +286,7 @@ function toUsd(value: number, digits: number = PRICE_DIGITS): number {
 // `--- <platform> (<rows>; <key>; <sources>, read <date>)`, then its notes.
 // Gateway rows list only the input modalities their client can send: the
 // OpenAI-protocol clients carry text and images, not video, and audio only to a transcription.
-const SUPPORTED_MODELS: SupportedModel[] = [
+const SUPPORTED_MODELS: RegistryEntry[] = [
   // --- Official vendor endpoints (71 rows; each vendor's own key variable; list prices from each
   // vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
   {
@@ -1269,6 +1289,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 256000,
     pricing: usd(2.5, 10.0),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // the quoted OpenInference endpoint (fp4), no discount; DeepSeek serves none for this id
@@ -1601,6 +1623,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 524288,
     pricing: usd(0.1875, 0.6525, { cached: 0.05 }),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     model: "meta-llama/llama-4-scout",
@@ -1610,6 +1634,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1310720,
     pricing: usd(0.1, 0.3),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // MiniMax's endpoint, the only one, with no discount (read 2026-12-09)
@@ -1702,6 +1728,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 256000,
     pricing: usd(0.3, 0.9, { cached: 0.03 }),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     model: "mistralai/ministral-14b-2512",
@@ -1711,6 +1739,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 262144,
     pricing: usd(0.2, 0.2, { cached: 0.02 }),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // the slug's `moonshotai/highspeed` endpoint (4/20/0.2) is a provider route, not a model id
@@ -2071,6 +2101,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 200000,
     pricing: usd(3.0, 15.0, { tool: 0.005 }),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // web search is billed on top, at $5 per 1,000 requests
@@ -2091,6 +2123,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 127072,
     pricing: usd(1.0, 1.0, { tool: 0.005 }),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // Alibaba's endpoint, the only one, with no discount (read 2026-11-16); the prompt bucket
@@ -2219,6 +2253,8 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 262144,
     pricing: usd(0.12, 0.8, { cached: 0.07 }),
+    // never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
+    thinking_levels: [],
   },
   {
     // absent from the chat-only models API; window and price from its /endpoints list (DeepInfra)
@@ -2540,6 +2576,11 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: cny(1.5, 4.5, { cached: 0.15 }),
+    // SiliconFlow documents reasoning_effort high and max for this model, low and medium running as
+    // high and xhigh as max, high the default (docs.siliconflow.cn chat completions, read
+    // 2026-12-13); it turns thinking off only through enable_thinking
+    thinking_levels: [ThinkingLevel.HIGH, ThinkingLevel.MAX],
+    default_thinking_level: ThinkingLevel.HIGH,
   },
   {
     model: "deepseek-ai/DeepSeek-V4-Pro",
@@ -3970,6 +4011,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(0.3, 1.2, { cached: 0.006 }),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). DeepSeek V4.1: none turns thinking off, medium and xhigh run as high; high is
+    // the default
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.HIGH,
   },
   {
     // on-demand only; the harness catalog's price
@@ -3980,6 +4031,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(0.14, 0.28, { cached: 0.028 }),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). DeepSeek V4: none turns thinking off, medium runs as high and xhigh as max; low
+    // is the default tier
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.LOW,
   },
   {
     // on-demand only; the harness catalog's price
@@ -3990,6 +4051,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(0.14, 0.28, { cached: 0.03 }),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). DeepSeek V4: none turns thinking off, medium runs as high and xhigh as max; low
+    // is the default tier
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.LOW,
   },
   {
     // on-demand only; the harness catalog's price
@@ -4000,6 +4071,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(1.32, 3.96, { cached: 0.044 }),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). DeepSeek V4: none turns thinking off, medium runs as high and xhigh as max; low
+    // is the default tier
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.LOW,
   },
   {
     // on-demand only; the harness catalog's price
@@ -4010,6 +4091,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(1.74, 3.48, { cached: 0.15 }),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). DeepSeek V4: none turns thinking off, medium runs as high and xhigh as max; low
+    // is the default tier
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.LOW,
   },
   {
     model: "accounts/fireworks/models/glm-5p3",
@@ -4038,6 +4129,15 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(1.4, 4.4, { cached: 0.14 }),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). GLM 5.2: none turns thinking off, low and medium run as high, xhigh as max; max
+    // is the default
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.MAX,
   },
   {
     // the page also lists audio input, which openai-chat does not send
@@ -4057,6 +4157,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(3.0, 15.0, { cached: 0.3 }),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). Kimi K3: none turns thinking off, medium runs as high and xhigh as max; max is
+    // the default
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.MAX,
   },
   {
     // on-demand only; the harness catalog's price, and its 262,144-token window for the
@@ -4197,6 +4307,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     pricing: cny(5.0, 20.0, { cached: 0.3 }),
+    // DashScope documents reasoning_effort low to max for this model, max the default
+    // (help.aliyun.com model-studio deep-thinking, read 2026-12-13); it cannot turn thinking off
+    thinking_levels: [
+      ThinkingLevel.LOW,
+      ThinkingLevel.MEDIUM,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.XHIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.MAX,
   },
   {
     model: "stepfun/step-5",
@@ -4621,8 +4741,17 @@ function convertPricing(
 }
 
 /**
- * List supported models with base URL, client, modalities, context window, and
- * pricing.
+ * The `thinking` field of a row, left out where no level is listed.
+ */
+function withThinking(thinking: ThinkingInfo | undefined): {
+  thinking?: ThinkingInfo;
+} {
+  return thinking === undefined ? {} : { thinking };
+}
+
+/**
+ * List supported models with base URL, client, modalities, context window,
+ * pricing, and thinking levels.
  *
  * Covers the official vendor endpoints plus OpenRouter, SiliconFlow, Google
  * Vertex AI, Amazon Bedrock, TokenDance, OpenCode Go, Fireworks AI, DashScope,
@@ -4632,14 +4761,49 @@ function convertPricing(
  * response_tokens and the optional cached_tokens; see `ModelPricing`), stored
  * in USD and converted to `currency` at 7 CNY/USD on request; `SupportedModel`
  * says which price each platform's rows store, and `computeCost` prices a turn.
+ * Each row's `thinking` comes from its client, or from the levels the row states
+ * (MMSP-RFC-0014).
  */
 export function listSupportedModels(
   currency: Currency = "USD",
 ): SupportedModel[] {
-  return SUPPORTED_MODELS.map((entry) => ({
-    ...entry,
-    input_modalities: [...entry.input_modalities],
-    output_modalities: [...entry.output_modalities],
-    pricing: convertPricing(entry.pricing, currency),
-  }));
+  return SUPPORTED_MODELS.map(
+    ({
+      thinking_levels: statedLevels,
+      default_thinking_level: statedDefault,
+      ...entry
+    }): SupportedModel => ({
+      ...entry,
+      input_modalities: [...entry.input_modalities],
+      output_modalities: [...entry.output_modalities],
+      pricing: convertPricing(entry.pricing, currency),
+      ...withThinking(
+        statedThinkingInfo(entry.model, entry.client, {
+          levels: statedLevels,
+          default: statedDefault,
+        }),
+      ),
+    }),
+  );
+}
+
+/**
+ * The thinking levels the registry row of this model, endpoint and client states: [] for a row
+ * that states none, undefined where no row matches. The openai-chat client sends a level only
+ * where a row lists it, so a catalog endpoint never gets a `reasoning_effort` it was not verified
+ * to take (MMSP-RFC-0014 §3.6).
+ */
+export function statedThinkingLevels(
+  model: string,
+  baseUrl: string,
+  client: string,
+): ThinkingLevel[] | undefined {
+  const endpoint = baseUrl.replace(/\/+$/, "");
+  const row = SUPPORTED_MODELS.find(
+    (entry) =>
+      entry.model === model &&
+      entry.client === client &&
+      entry.base_url.replace(/\/+$/, "") === endpoint,
+  );
+  return row === undefined ? undefined : [...(row.thinking_levels ?? [])];
 }

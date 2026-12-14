@@ -80,7 +80,10 @@ export class MistralPlugin extends ClientPlugin {
       } catch (error) {
         // without the list nothing says the model takes the parameter, and one it does not take
         // fails the whole request
-        if (error instanceof OpenAI.APIError && !(error instanceof OpenAI.APIUserAbortError)) {
+        if (
+          error instanceof OpenAI.APIError &&
+          !(error instanceof OpenAI.APIUserAbortError)
+        ) {
           return false;
         }
         throw error;
@@ -119,6 +122,8 @@ export class MistralPlugin extends ClientPlugin {
       }
     }
 
+    // Mistral validates the effort per model, so its own mapping replaces the generic one
+    delete request.reasoning_effort;
     const level = config.thinking_level;
     const effort = level ? REASONING_EFFORT[level] : undefined;
     if (effort !== undefined && (await this._modelReasons(signal))) {
@@ -147,7 +152,8 @@ export class MistralPlugin extends ClientPlugin {
       }
 
       delta.content = text || null;
-      if (thinking) delta.reasoning_content = (delta.reasoning_content ?? "") + thinking;
+      if (thinking)
+        delta.reasoning_content = (delta.reasoning_content ?? "") + thinking;
     }
   }
 }

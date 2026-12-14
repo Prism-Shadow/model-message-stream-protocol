@@ -47,18 +47,29 @@ const AUDIO_INPUT_MODELS = ["gpt-6.3-astra"];
 export class GptPlugin extends ClientPlugin {
   static readonly models = "gpt-5\\.6|gpt-6";
 
+  static thinkingParams(
+    model: string,
+    level: ThinkingLevel,
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    params: Record<string, any>,
+  ): void {
+    // `models` matches regardless of case, so this does too
+    const lowered = model.toLowerCase();
+    if (
+      level === ThinkingLevel.NONE &&
+      !NONE_EFFORT_MODELS.some((version) => lowered.includes(version))
+    ) {
+      params.reasoning.effort = "low";
+    }
+  }
+
   async onRequest(
     config: UniConfig,
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     request: Record<string, any>,
   ): Promise<void> {
-    // `models` matches regardless of case, so this does too
-    const model = this.model.toLowerCase();
-    if (
-      config.thinking_level === ThinkingLevel.NONE &&
-      !NONE_EFFORT_MODELS.some((version) => model.includes(version))
-    ) {
-      request.reasoning.effort = "low";
+    if (config.thinking_level !== undefined) {
+      GptPlugin.thinkingParams(this.model, config.thinking_level, request);
     }
 
     for (const entry of request.input) {
@@ -68,7 +79,9 @@ export class GptPlugin extends ClientPlugin {
       for (const part of parts) {
         if (
           part?.type === "input_audio" &&
-          !AUDIO_INPUT_MODELS.some((version) => model.includes(version))
+          !AUDIO_INPUT_MODELS.some((version) =>
+            this.model.toLowerCase().includes(version),
+          )
         ) {
           throw new UnsupportedContentError({
             client: "OpenaiResponsesClient",

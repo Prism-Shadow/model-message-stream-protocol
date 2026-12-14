@@ -65,9 +65,27 @@ clearHistory(): void;
  * prices thoughts_tokens too) and optional cached_tokens, each
  * {text?, image?, video?, audio?} per million tokens and {tool?} per billed
  * call. Every modality an entry inputs or outputs is priced, directly or
- * through text.
+ * through text. An entry carries `thinking` (a ThinkingInfo) where
+ * the model tells levels apart.
  */
 function listSupportedModels(currency?: "USD" | "CNY"): SupportedModel[];
+
+interface ThinkingInfo {
+  /** The levels that send something different, lowest to highest; "none" only if it turns thinking off. */
+  levels: ThinkingLevel[];
+  /** The level to preselect: the vendor's documented one, else the higher-middle median; always in levels. */
+  default: ThinkingLevel;
+  /** Each unlisted level, with the listed level it runs as. */
+  applies_as: Partial<Record<ThinkingLevel, ThinkingLevel>>;
+}
+
+/**
+ * The thinking levels of any model id through a client type:
+ * {levels: ["none", "low", "high", "max"], default: "high", applies_as: {medium: "high", xhigh: "high"}}
+ * for deepseek-v4-flash; undefined where no level is listed, so nothing is sent.
+ * Without a client type the model id's family picks the client.
+ */
+function thinkingInfo(model: string, clientType?: string | null): ThinkingInfo | undefined;
 
 /**
  * One modality's price in one set: set[m], else the set's text price; a cache
@@ -96,7 +114,9 @@ function normalizeLegacyMessages(messages: UniMessage[]): UniMessage[];
 All MMSP errors subclass `MMSPError`, an `Error`. Unsupported `UniConfig` values (e.g.
 `temperature` or `tool_choice` on models that reject them) throw
 `UnsupportedParameterError`, which carries `client` and `parameter` fields. Thinking
-levels never throw: every client maps each `ThinkingLevel` to the closest supported level.
+levels never throw: every client maps each `ThinkingLevel` to the closest supported level,
+and `thinkingInfo` lists the levels a model tells apart; `MMSP_DEBUG` logs one line when a
+level runs as another.
 Errors thrown while streaming (`ToolCallArgumentParseError`, `EmptyResponseError`,
 `IncompleteStreamError`, `StreamProtocolError`) are listed in [Data models](data-models.md#errors).
 The others, with their fields:

@@ -52,6 +52,15 @@ const ROW_ICONS = {
   page: '<path d="M15 3h6v6"></path><path d="M10 14 21 3"></path><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path>',
 };
 
+// the six thinking levels, lowest first: a row's ladder has a rung for each, and a level the model tells
+// apart from the others is drawn, and none, listed only where it turns thinking off, is a ring
+// (MMSP-RFC-0014)
+const LEVELS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
+const thinkingName = (level: string) => (level === "none" ? `none (${s.thinking.off})` : level);
+const thinkingSummary = (thinking: { levels: string[]; default: string }) =>
+  s.thinking.listed
+    .replace("{levels}", thinking.levels.map(thinkingName).join(" · "))
+    .replace("{default}", thinkingName(thinking.default));
 // the providers the rows name, once each, in the order they first appear; a row points at its
 // provider by index (data-p), and the dialog reads the name and key variable of its kit from here
 const kitProviders: KitProvider[] = [];
@@ -62,7 +71,7 @@ const providerOfRow = rows.map((row) => {
 });
 const columns = s.columns;
 // the units sit in the headers, small, so the cells hold bare numbers; the prices' follows the switch
-const units = { price: PRICE_UNITS[currency], latency: LATENCY_UNIT, throughput: s.status.tps };
+const units = { price: PRICE_UNITS[currency], latency: LATENCY_UNIT, throughput: s.status.tps, thinking: s.thinking.unit };
 const priceTitle = `${currency} ${s.perMillion}`;
 const head = "px-3 py-2.5 text-[11px] font-medium tracking-wider text-gray-500 uppercase dark:text-gray-400";
 const sortButton =
@@ -159,6 +168,8 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       <col />
       <col class="w-40" />
       <col class="w-28" />
+      {/* the level ladder and the default level's name, medium the longest */}
+      <col class="col-thinking w-32" />
       <col class="w-16" />
       {/* a price is up to seven characters, 0.00286; the output, where most sets without a text price
           are, has room for the tag before its figure */}
@@ -179,6 +190,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
               ["model", columns.model, "left", null],
               ["provider", columns.provider, "left", null],
               [null, columns.modalities, "left", null],
+              [null, columns.thinking, "left", "thinking"],
               ["context", columns.context, "right", null],
               ["cached", columns.cached, "right", "price"],
               ["input", columns.input, "right", "price"],
@@ -190,6 +202,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
             <th
               scope="col"
               class:list={[head, align === "right" && "text-right"]}
+              data-head={unit === "thinking" ? "thinking" : undefined}
               data-sort-key={key ?? undefined}
               data-sort-first={key ? SORT_FIRST[key] : undefined}
               aria-sort={key ? "none" : undefined}
@@ -211,7 +224,11 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
                   </svg>
                 </button>
               ) : (
-                label
+                <span>
+                  {label}
+                  {unit ? " " : ""}
+                  {unit && <span class="catalog-unit">{units[unit]}</span>}
+                </span>
               )}
             </th>
           ))
@@ -229,6 +246,9 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
           const cells = metricCells(target, s.status, statusPage, row.key);
           const metric = "mono text-right text-[13px] tabular-nums whitespace-nowrap";
           const entry = kitEntry(row);
+          // the thinking levels as plain strings, to match against the ladder's six
+          const levels: string[] = row.thinking?.levels ?? [];
+          const defaultLevel: string | undefined = row.thinking?.default;
           return (
             <tr
               data-row
@@ -245,6 +265,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
               data-status={probe?.status}
               data-ttft={probe?.ttft_ms ?? undefined}
               data-tps={probe?.tps ?? undefined}
+              data-thinking={row.thinking ? "" : undefined}
             >
               <td data-cell="model">
                 <span class="flex min-w-0 items-center gap-2">
@@ -275,7 +296,29 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
                   ))}
                 </span>
               </td>
-              <td data-cell="context" class="mono text-right text-[13px] tabular-nums" title={row.context_window?.toLocaleString("en-US")}>
+              <td data-cell="thinking" data-label={columns.thinking}>
+                {row.thinking ? (
+                  <span class="flex items-center gap-2" title={thinkingSummary(row.thinking)} data-thinking-summary={thinkingSummary(row.thinking)}>
+                    <span class="thinking-ladder" aria-hidden="true">
+                      {LEVELS.map((level, rung) => (
+                        <span
+                          class:list={[
+                            "rung",
+                            level === "none" && "rung-off",
+                            levels.includes(level) && "rung-listed",
+                            level === defaultLevel && "rung-default",
+                          ]}
+                          style={level === "none" ? undefined : `height: ${2 + rung * 2}px`}
+                        />
+                      ))}
+                    </span>
+                    <span class="mono text-[13px]">{defaultLevel}</span>
+                  </span>
+                ) : (
+                  <span class="text-gray-300 dark:text-gray-600">—</span>
+                )}
+              </td>
+              <td data-cell="context" class="mono text-right text-[13px] tabular-nums" title={row.context_window?.toLocaleString("en-US")} data-label={columns.context}>
                 {row.context_window ? formatContext(row.context_window) : <span class="text-gray-300 dark:text-gray-600">—</span>}
               </td>
               {PRICE_CELLS.map(([cell, set]) => {
@@ -332,6 +375,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
         <span class="flex items-center gap-1" data-kit-modalities></span>
         <span><span class="text-gray-400 dark:text-gray-500">{columns.context}</span> <span class="mono tabular-nums" data-kit-context></span></span>
         <span class="mono tabular-nums" data-kit-prices></span>
+        <span data-kit-thinking-line><span class="text-gray-400 dark:text-gray-500">{columns.thinking}</span> <span class="mono" data-kit-thinking></span></span>
         <span class="contents" data-kit-status></span>
       </p>
       <div class="code-group" data-ready>
@@ -477,6 +521,59 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     height: 0.875rem;
     flex: none;
   }
+  /* the thinking ladder: a rung per level, rising from none to max, on one baseline; a level the model
+     tells apart is drawn, its default darkest, and none, which turns thinking off, is a ring */
+  .thinking-ladder {
+    display: inline-flex;
+    flex: none;
+    align-items: flex-end;
+    gap: 2px;
+    /* as wide with a ring as with a bar, so the default's name starts at one place in every row */
+    width: 30px;
+    height: 12px;
+  }
+  .rung {
+    width: 3px;
+    border-radius: 1px;
+    background: var(--color-gray-200);
+  }
+  .dark .rung {
+    background: var(--color-gray-800);
+  }
+  .rung-listed {
+    background: var(--color-gray-400);
+  }
+  .dark .rung-listed {
+    background: var(--color-gray-500);
+  }
+  .rung-default {
+    background: var(--color-gray-900);
+  }
+  .dark .rung-default {
+    background: var(--color-gray-100);
+  }
+  .rung.rung-off {
+    width: 5px;
+    height: 5px;
+    border-radius: 999px;
+    background: none;
+    box-shadow: inset 0 0 0 1px var(--color-gray-200);
+  }
+  .dark .rung.rung-off {
+    box-shadow: inset 0 0 0 1px var(--color-gray-800);
+  }
+  .rung.rung-off.rung-listed {
+    box-shadow: inset 0 0 0 1px var(--color-gray-400);
+  }
+  .dark .rung.rung-off.rung-listed {
+    box-shadow: inset 0 0 0 1px var(--color-gray-500);
+  }
+  .rung.rung-off.rung-default {
+    box-shadow: inset 0 0 0 1.5px var(--color-gray-900);
+  }
+  .dark .rung.rung-off.rung-default {
+    box-shadow: inset 0 0 0 1.5px var(--color-gray-100);
+  }
   .catalog-table th[aria-sort] .sort-icon {
     opacity: 0;
   }
@@ -531,6 +628,14 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     }
   }
 
+  @media (min-width: 1024px) and (max-width: 1279.98px) {
+    .catalog-table .col-thinking,
+    .catalog-table th[data-head="thinking"],
+    .catalog-table td[data-cell="thinking"] {
+      display: none;
+    }
+  }
+
   @media (max-width: 1023.98px) {
     .catalog-table,
     .catalog-table tbody {
@@ -561,6 +666,35 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
         ". provider context modalities modalities"
         ". cached input output output"
         ". latency throughput throughput throughput";
+    }
+    .catalog-table tr[data-row][data-thinking] {
+      grid-template-areas:
+        "model model model model kit"
+        ". provider context modalities modalities"
+        ". input output cached cached"
+        ". thinking thinking thinking thinking";
+    }
+    .catalog-table tr[data-row][data-thinking][data-status] {
+      grid-template-areas:
+        "model model model model kit"
+        ". provider context modalities modalities"
+        ". input output cached cached"
+        ". thinking thinking thinking thinking"
+        ". latency throughput throughput throughput";
+    }
+    .catalog-table tr[data-row]:not([data-thinking]) td[data-cell="thinking"] {
+      display: none;
+    }
+    .catalog-table td[data-cell="thinking"] {
+      grid-area: thinking;
+      display: flex;
+      align-items: baseline;
+    }
+    .catalog-table td[data-cell="thinking"]::before {
+      content: attr(data-label);
+      margin-right: 0.375rem;
+      font-size: 11px;
+      color: var(--color-gray-400);
     }
     .catalog-table tr[data-row]:not([data-status]) td[data-cell="latency"],
     .catalog-table tr[data-row]:not([data-status]) td[data-cell="throughput"] {
@@ -960,6 +1094,10 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       }
       slot("modalities").replaceChildren(...clones(row.querySelector('[data-cell="modalities"] > span')));
       slot("context").textContent = row.querySelector('[data-cell="context"]')!.textContent!.trim();
+      // the levels in words, since the dialog has room for what the row's ladder only draws
+      const thinking = row.querySelector<HTMLElement>("[data-thinking-summary]")?.dataset.thinkingSummary;
+      slot("thinking").textContent = thinking ?? "";
+      slot("thinking-line").hidden = !thinking;
       // each set's figure, or every price of a set priced by modality
       const currency = segmented.dataset.value as "USD" | "CNY";
       const separator = locale === "zh" ? "、" : ", ";

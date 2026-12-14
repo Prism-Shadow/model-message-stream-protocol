@@ -52,6 +52,7 @@ from ..credentials import (
 from ..registry import list_supported_models
 from ..types import sum_modality_counts
 from ..wire import DEFAULT_HOST, DEFAULT_PORT, decode_wire, server_base_url
+from .playground_thinking import thinking_choices
 from .server import (
     _COLUMNS,
     SERVER_TEMPLATE,
@@ -1091,6 +1092,10 @@ def create_chat_app() -> Flask:
 
             .combo-button[aria-expanded="true"] {
                 box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft);
+            }
+
+            .combo-button:disabled {
+                color: var(--subtle);
             }
 
             .combo-button [data-combobox-label] {
@@ -2268,18 +2273,11 @@ def create_chat_app() -> Flask:
                             </div>
                             <div id="thinkingLevelCombobox" data-combobox>
                                 <input id="thinkingLevelSelect" type="hidden" value="" data-combobox-value>
-                                <button id="thinkingLevelComboboxButton" type="button" role="combobox" aria-controls="thinkingLevelComboboxMenu" aria-expanded="false" class="control combo-button" onclick="toggleCombobox('thinkingLevelCombobox')" onkeydown="handleComboboxKeydown(event, 'thinkingLevelCombobox')" data-combobox-button>
-                                    <span data-combobox-label>Default</span>
+                                <button id="thinkingLevelComboboxButton" type="button" role="combobox" aria-controls="thinkingLevelComboboxMenu" aria-expanded="false" class="control combo-button" disabled onclick="toggleCombobox('thinkingLevelCombobox')" onkeydown="handleComboboxKeydown(event, 'thinkingLevelCombobox')" data-combobox-button>
+                                    <span data-combobox-label>Not sent</span>
                                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
                                 </button>
                                 <div id="thinkingLevelComboboxMenu" class="hidden" role="listbox" aria-labelledby="thinkingLevelComboboxButton" data-combobox-menu onkeydown="handleMenuKeydown(event, 'thinkingLevelCombobox')">
-                                    <button type="button" role="option" aria-selected="true" class="combo-option" data-combobox-option data-value="" data-label="Default" data-description="The provider's default" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Default</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="none" data-label="None" data-description="No thinking" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>None</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="low" data-label="Low" data-description="low" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Low</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="medium" data-label="Medium" data-description="medium" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Medium</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="high" data-label="High" data-description="high" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>High</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="xhigh" data-label="XHigh" data-description="xhigh" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>XHigh</span></button>
-                                    <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="max" data-label="Max" data-description="max" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Max</span></button>
                                 </div>
                             </div>
                         </div>
@@ -3337,11 +3335,110 @@ def create_chat_app() -> Flask:
                 hint.textContent = switchPending() ? `Enter starts a new conversation with ${model}` : 'Enter to send, Shift+Enter for a new line';
                 // the key an empty key field sends follows the model, the client type and the base URL
                 scheduleKeySource();
+                // so do the thinking levels the model tells apart
+                scheduleThinkingLevels();
             }
 
             function scheduleKeySource() {
                 clearTimeout(keySourceTimer);
                 keySourceTimer = setTimeout(updateKeySource, 150);
+            }
+
+            // The level menu lists only the levels the chosen model tells apart, with its default
+            // preselected, so a message always carries an explicit level. A model that lists none gets
+            // a disabled "Not sent" control, and its messages carry no level.
+            // none is listed only where it turns thinking off
+            const THINKING_LABELS = { none: 'None (off)', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max' };
+            let thinkingTimer = null;
+            let thinkingTicket = 0;
+            let thinkingKey = null;
+            let restoredThinkingLevel = '';
+
+            function scheduleThinkingLevels() {
+                clearTimeout(thinkingTimer);
+                thinkingTimer = setTimeout(updateThinkingLevels, 150);
+            }
+
+            async function updateThinkingLevels() {
+                const ticket = ++thinkingTicket;
+                const config = {
+                    model: getSelectedModel(),
+                    client_type: effectiveClientType(),
+                    base_url: document.getElementById('baseUrlInput').value.trim()
+                };
+                let choices = {};
+                try {
+                    const response = await fetch('/api/thinking', {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({ config })
+                    });
+                    if (response.ok) {
+                        choices = await response.json();
+                    }
+                } catch (error) {
+                    choices = {};
+                }
+                if (ticket !== thinkingTicket) {
+                    return;
+                }
+                renderThinkingLevels(choices, JSON.stringify([config.model, config.client_type]));
+            }
+
+            function renderThinkingLevels(choices, key) {
+                const root = document.getElementById('thinkingLevelCombobox');
+                const menu = document.getElementById('thinkingLevelComboboxMenu');
+                const value = document.getElementById('thinkingLevelSelect');
+                const thinking = choices.thinking || { levels: [] };
+                const levels = thinking.levels;
+                // the same model keeps the level chosen for it, a page load the level it was left at, and
+                // another model starts from its default
+                const kept = restoredThinkingLevel || (key === thinkingKey ? value.value : '');
+                restoredThinkingLevel = '';
+                thinkingKey = key;
+
+                menu.replaceChildren();
+                let chosen = null;
+                let preselected = null;
+                levels.forEach((level) => {
+                    const option = document.createElement('button');
+                    option.type = 'button';
+                    option.setAttribute('role', 'option');
+                    option.setAttribute('aria-selected', 'false');
+                    option.className = 'combo-option';
+                    option.setAttribute('data-combobox-option', '');
+                    option.dataset.value = level;
+                    option.dataset.label = THINKING_LABELS[level] || level;
+                    option.dataset.description = level === thinking.default ? level + ' · default' : level;
+                    option.onclick = () => selectComboboxOption('thinkingLevelCombobox', option);
+                    const label = document.createElement('span');
+                    label.textContent = option.dataset.label;
+                    option.appendChild(label);
+                    menu.appendChild(option);
+                    if (level === kept) {
+                        chosen = option;
+                    }
+                    if (level === thinking.default) {
+                        preselected = option;
+                    }
+                });
+
+                document.getElementById('thinkingLevelComboboxButton').disabled = levels.length === 0;
+                const option = chosen || preselected || menu.querySelector('[data-combobox-option]');
+                if (!option) {
+                    closeCombobox('thinkingLevelCombobox');
+                    value.value = '';
+                    root.querySelector('[data-combobox-label]').textContent = 'Not sent';
+                    saveConfig();
+                    return;
+                }
+                // chosen without closing or focusing anything: the page did this, not the reader
+                value.value = option.dataset.value;
+                root.querySelector('[data-combobox-label]').textContent = option.dataset.label;
+                menu.querySelectorAll('[data-combobox-option]').forEach((item) => {
+                    item.setAttribute('aria-selected', item === option ? 'true' : 'false');
+                });
+                saveConfig();
             }
 
             // An empty key field sends no key, and the client takes the environment's where the credential
@@ -3709,6 +3806,7 @@ def create_chat_app() -> Flask:
 
                 restoringConfig = true;
                 try {
+                    restoredThinkingLevel = saved.thinkingLevelSelect || '';
                     CONFIG_COMBOBOXES.forEach(([comboboxId, valueId]) => {
                         const option = comboboxOption(comboboxId, saved[valueId] || '');
                         if (option) {
@@ -4478,6 +4576,18 @@ def create_chat_app() -> Flask:
         """Say where the key comes from when the page's key field is empty."""
         data = request.json or {}
         return jsonify(_key_source(data.get("config") or {}))
+
+    @app.route("/api/thinking", methods=["POST"])
+    def thinking() -> Response:
+        """List the thinking levels of the chosen model, client type and base URL, for the level menu."""
+        config = (request.json or {}).get("config") or {}
+        return jsonify(
+            thinking_choices(
+                _normalize_optional_string(config.get("model")),
+                _normalize_optional_string(config.get("client_type")),
+                _normalize_optional_string(config.get("base_url")),
+            )
+        )
 
     @app.route("/api/registry")
     def registry() -> Response:

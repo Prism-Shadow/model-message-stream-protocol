@@ -50,7 +50,7 @@ Without a `client_type`, the family the model id begins with names the client:
 
 The match ignores case, so `MiniMax-M3` routes. A gateway's id such as `moonshotai/kimi-k3`, or Amazon Bedrock's `global.anthropic.claude-fable-5`, begins with no family and needs its `client_type`. The environment variable `CLIENT_TYPE` names one for every client the code does not.
 
-The list in code is always current, with the base URL, the client, the modalities, the context window and the price of every entry:
+The list in code is always current, with the base URL, the client, the modalities, the context window, the price and the [thinking levels](/docs/configuration/#thinking_level) of every entry:
 
 <div class="code-group">
 
@@ -67,6 +67,8 @@ models = list_supported_models(currency="CNY")  # "USD" by default
 ```
 
 </div>
+
+An entry's `thinking` is what [`thinkingInfo`](/docs/configuration/#thinking_level) gives for its model and client: `levels`, the levels that send something different to its model, from lowest to highest, with `none` among them only where it turns thinking off; `default`, the one its vendor documents for a request without `thinking_level`, else the median of `levels`, a gateway entry taking the default its model's vendor documents where the entry lists it, as the same model has on the vendor's endpoint; and `applies_as`, the listed level each other level runs as. Every entry with levels has a default, so a host always stores and shows an explicit level. An `openai-chat` entry lists levels only where its endpoint is documented to take `reasoning_effort`, with the default the endpoint documents, and runs no other level as one of them. `thinking` is left out where no level applies, as on a model that never reasons.
 
 ## Compatible clients
 

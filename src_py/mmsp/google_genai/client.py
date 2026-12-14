@@ -41,6 +41,7 @@ from ..types import (
     text_counts,
 )
 from ..utils import resolve_credentials, speaker_turns, split_modality_counts
+from . import thinking as genai_thinking
 
 
 # generate_content_stream reads its HTTP response under nested async generators, the innermost in a
@@ -84,6 +85,8 @@ class GoogleGenaiClient(LLMClient):
     (silently ignored today, HTTP 400 in future generations), and this client applies that contract to
     the whole family: temperature is rejected everywhere.
     """
+
+    _thinking = genai_thinking
 
     def __init__(
         self,
@@ -149,88 +152,11 @@ class GoogleGenaiClient(LLMClient):
 
         return {"data": image_bytes, "mime_type": mime_type}
 
-    # Gemini thinking levels from weakest to strongest, used to pick the
-    # closest supported level when a model rejects the requested one.
-    _GEMINI_LEVEL_ORDER = (
-        types.ThinkingLevel.MINIMAL,
-        types.ThinkingLevel.LOW,
-        types.ThinkingLevel.MEDIUM,
-        types.ThinkingLevel.HIGH,
-    )
-
-    # The models that still take "minimal". Gemini 2.5, every Pro model, 3.7 onward and Gemini 4
-    # refuse it with a 400, so a model matched by no row gets the LOW/MEDIUM/HIGH that all of them
-    # take, and a new generation inherits the newest one's levels rather than the oldest's.
-    _MINIMAL_THINKING_MODELS = (
-        "gemini-3-flash",
-        "gemini-3.1-flash-lite",
-        "gemini-3.5-flash",
-        "gemini-3.6-flash",
-        "gemini-robotics",
-    )
-
-    def _supported_thinking_levels(self) -> tuple[types.ThinkingLevel, ...]:
-        """Thinking levels the target model accepts (llmsdk_docs/gemini4/docs/thinking.md).
-
-        An empty tuple means the model rejects the thinking_level parameter
-        entirely, so it must be omitted from the request. The levels stop at HIGH
-        even on Hydrogen and Neon: @google/genai 2.x, which the TypeScript package
-        accepts, has no XHIGH, and both packages send the same levels.
-        """
-        # family routing ignores case, so the generation markers do too
-        model = self._model.lower()
-        if "gemini-omni" in model:
-            # "minimal" and "medium" are refused: "Allowed values are: high, low." (verified live 2026-11-06)
-            return (types.ThinkingLevel.LOW, types.ThinkingLevel.HIGH)
-        if "gemini-nano-banana" in model:
-            # "low" and "xhigh" are refused: "Allowed values are: high, medium, minimal." (verified live 2026-11-19)
-            return (types.ThinkingLevel.MINIMAL, types.ThinkingLevel.MEDIUM, types.ThinkingLevel.HIGH)
-        if "-image" in model:
-            return (types.ThinkingLevel.MINIMAL, types.ThinkingLevel.HIGH)
-        if "gemini-2.5" in model:
-            # generateContent refuses any level on 2.5, which takes a thinking budget instead: "Thinking level is
-            # not supported for this model." (verified live 2026-11-19)
-            return ()
-        if "gemini-3-pro" in model:
-            # The only pro generation without "medium".
-            return (types.ThinkingLevel.LOW, types.ThinkingLevel.HIGH)
-        if any(version in model for version in self._MINIMAL_THINKING_MODELS):
-            return self._GEMINI_LEVEL_ORDER
-        return (types.ThinkingLevel.LOW, types.ThinkingLevel.MEDIUM, types.ThinkingLevel.HIGH)
-
     def _convert_thinking_level(self, thinking_level: ThinkingLevel | None) -> types.ThinkingLevel | None:
         """Convert ThinkingLevel enum to the closest Gemini ThinkingLevel the model supports."""
-        mapping = {
-            ThinkingLevel.NONE: types.ThinkingLevel.MINIMAL,
-            ThinkingLevel.LOW: types.ThinkingLevel.LOW,
-            ThinkingLevel.MEDIUM: types.ThinkingLevel.MEDIUM,
-            ThinkingLevel.HIGH: types.ThinkingLevel.HIGH,
-            ThinkingLevel.XHIGH: types.ThinkingLevel.HIGH,
-            # Gemini stops at "high", so both top levels land there before per-model clamping
-            ThinkingLevel.MAX: types.ThinkingLevel.HIGH,
-        }
-        level = mapping.get(thinking_level)
-        if level is None:
-            return None
-        supported = self._supported_thinking_levels()
-        if not supported:
-            # A model that takes no thinking_level at all has nothing to clamp onto, so the
-            # parameter is omitted rather than turned into a failed request. thinking_summary
-            # is unaffected -- include_thoughts still rides along.
-            return None
-        if level in supported:
-            return level
-        # Degrade silently to the nearest supported level; ties round up,
-        # e.g. MEDIUM becomes HIGH on gemini-3-pro and NONE maps to LOW on
-        # gemini-3.7-flash.
-        index = self._GEMINI_LEVEL_ORDER.index(level)
-        return min(
-            supported,
-            key=lambda candidate: (
-                abs(self._GEMINI_LEVEL_ORDER.index(candidate) - index),
-                -self._GEMINI_LEVEL_ORDER.index(candidate),
-            ),
-        )
+        # the module spells the levels as the values of google-genai's ThinkingLevel
+        level = genai_thinking.convert_thinking_level(self._model, thinking_level)
+        return None if level is None else types.ThinkingLevel(level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> types.FunctionCallingConfig:
         """Convert ToolChoice to Gemini's tool config."""

@@ -34,10 +34,13 @@ from ..types import (
     text_counts,
 )
 from ..utils import openai_client_options, prompt_cache_key, resolve_credentials
+from . import thinking as minimax_thinking
 
 
 class MiniMaxOfficialClient(LLMClient):
     """MiniMax M-series (M4, M3.1-Flash, M3) client using MiniMax's Responses API."""
+
+    _thinking = minimax_thinking
 
     def __init__(
         self,
@@ -62,32 +65,7 @@ class MiniMaxOfficialClient(LLMClient):
 
     def _convert_thinking_level_to_effort(self, thinking_level: ThinkingLevel) -> str:
         """Map MMSP thinking levels to the MiniMax reasoning effort vocabulary."""
-        model = self._model.lower()
-        if "minimax-m3" in model and "minimax-m3." not in model:
-            # Older MiniMax-M3 (3.0) accepts "none" and stops at "high".
-            mapping = {
-                ThinkingLevel.NONE: "none",
-                ThinkingLevel.LOW: "low",
-                ThinkingLevel.MEDIUM: "medium",
-                ThinkingLevel.HIGH: "high",
-                ThinkingLevel.XHIGH: "high",
-                ThinkingLevel.MAX: "high",
-            }
-        else:
-            # M3.1-Flash and M4 always reason and tune their depth from low to max; "none" is a 400
-            # (verified live 2026-10-19 and 2026-12-09: "requires adaptive thinking; ...
-            # reasoning.effort=none is not allowed (2013)"), so NONE degrades to the lowest effort. A
-            # new generation inherits this, and M2.x take it too: they always reason and accept low,
-            # xhigh and max (MiniMax-M2.7 verified live 2026-11-19).
-            mapping = {
-                ThinkingLevel.NONE: "low",
-                ThinkingLevel.LOW: "low",
-                ThinkingLevel.MEDIUM: "medium",
-                ThinkingLevel.HIGH: "high",
-                ThinkingLevel.XHIGH: "xhigh",
-                ThinkingLevel.MAX: "max",
-            }
-        return mapping[thinking_level]
+        return minimax_thinking.convert_thinking_level_to_effort(self._model, thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str:
         """Validate MiniMax's supported automatic tool-selection modes."""

@@ -45,12 +45,15 @@ class GptPlugin(ClientPlugin):
 
     models = r"gpt-5\.6|gpt-6"
 
-    async def on_request(self, config: UniConfig, request: dict[str, Any]) -> None:
+    @classmethod
+    def thinking_params(cls, model: str, level: ThinkingLevel, params: dict[str, Any]) -> None:
         # `models` matches regardless of case, so this does too
-        if config.get("thinking_level") == ThinkingLevel.NONE and not any(
-            model in self.model.lower() for model in _NONE_EFFORT_MODELS
-        ):
-            request["reasoning"]["effort"] = "low"
+        if level == ThinkingLevel.NONE and not any(version in model.lower() for version in _NONE_EFFORT_MODELS):
+            params["reasoning"]["effort"] = "low"
+
+    async def on_request(self, config: UniConfig, request: dict[str, Any]) -> None:
+        if config.get("thinking_level") is not None:
+            self.thinking_params(self.model, config["thinking_level"], request)
 
         for entry in request["input"]:
             parts = entry.get("content") if entry.get("type") == "message" else entry.get("output")

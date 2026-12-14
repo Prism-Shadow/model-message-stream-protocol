@@ -18,7 +18,8 @@ import { AutoLLMClient, ThinkingLevel, UniConfig } from "../src";
 // Not every Gemini model accepts every thinking level (verified live 2026-07-24;
 // see llmsdk_docs/gemini4/docs/thinking.md): pro models reject "minimal"
 // (gemini-3-pro also "medium") and image models accept only "minimal" and
-// "high". Unsupported levels must clamp to the closest supported one, never error.
+// "high". Unsupported levels must clamp to the closest supported one, never error. "minimal" is
+// never sent: it still thinks, so `none` runs as the lowest level above it (MMSP-RFC-0014 §3.1).
 const GEMINI3_THINKING_LEVEL_CASES: Array<
   [string, ThinkingLevel, string | undefined]
 > = [
@@ -30,21 +31,21 @@ const GEMINI3_THINKING_LEVEL_CASES: Array<
   ["gemini-3.1-pro-preview", ThinkingLevel.MAX, "high"],
   ["gemini-3-pro-preview", ThinkingLevel.NONE, "low"],
   ["gemini-3-pro-preview", ThinkingLevel.MEDIUM, "high"],
-  ["gemini-3.1-flash-image", ThinkingLevel.NONE, "minimal"],
-  ["gemini-3.1-flash-image", ThinkingLevel.LOW, "minimal"],
+  ["gemini-3.1-flash-image", ThinkingLevel.NONE, "high"],
+  ["gemini-3.1-flash-image", ThinkingLevel.LOW, "high"],
   ["gemini-3.1-flash-image", ThinkingLevel.MEDIUM, "high"],
-  ["gemini-nano-banana-2.1", ThinkingLevel.NONE, "minimal"],
+  ["gemini-nano-banana-2.1", ThinkingLevel.NONE, "medium"],
   ["gemini-nano-banana-2.1", ThinkingLevel.LOW, "medium"],
   ["gemini-nano-banana-2.1", ThinkingLevel.MEDIUM, "medium"],
   ["gemini-nano-banana-2.1", ThinkingLevel.HIGH, "high"],
   ["gemini-nano-banana-2.1", ThinkingLevel.XHIGH, "high"],
   ["gemini-nano-banana-2.1", ThinkingLevel.MAX, "high"],
   // "-image" wins over "gemini-3-pro" (LOW would stay LOW under the pro set).
-  ["gemini-3-pro-image", ThinkingLevel.LOW, "minimal"],
-  ["gemini-3-flash-preview", ThinkingLevel.NONE, "minimal"],
+  ["gemini-3-pro-image", ThinkingLevel.LOW, "high"],
+  ["gemini-3-flash-preview", ThinkingLevel.NONE, "low"],
   ["gemini-3.5-flash", ThinkingLevel.MEDIUM, "medium"],
   // generation markers ignore case, as family routing does
-  ["Gemini-3.6-Flash", ThinkingLevel.NONE, "minimal"],
+  ["Gemini-3.6-Flash", ThinkingLevel.NONE, "low"],
   // A model no row matches, a future pro or flash generation, gets the low/medium/high every
   // model since 2.5 Pro takes.
   ["gemini-4-pro", ThinkingLevel.NONE, "low"],
@@ -104,7 +105,7 @@ describe("gemini3 thinking level clamping", () => {
 // llmsdk_docs/gemini3_8/docs/thinking.md; 3.8 documented at
 // ai.google.dev/gemini-api/docs/latest-model), and so do gemini-4-argon and gemini-4-carbon
 // (Carbon's "minimal" answered 400 live on 2026-11-11); the 3.6-generation models routed to
-// the same client keep the full four-level set.
+// the same client still take it, though none is sent.
 const GEMINI3_7_THINKING_LEVEL_CASES: Array<[string, ThinkingLevel, string]> = [
   ["gemini-4-argon", ThinkingLevel.NONE, "low"],
   ["gemini-4-argon", ThinkingLevel.MEDIUM, "medium"],
@@ -121,9 +122,9 @@ const GEMINI3_7_THINKING_LEVEL_CASES: Array<[string, ThinkingLevel, string]> = [
   ["gemini-3.7-flash", ThinkingLevel.XHIGH, "high"],
   // Gemini has no level above "high", so MAX clamps there too.
   ["gemini-3.7-flash", ThinkingLevel.MAX, "high"],
-  ["gemini-3.6-flash", ThinkingLevel.NONE, "minimal"],
-  ["gemini-3.5-flash-lite", ThinkingLevel.NONE, "minimal"],
-  ["gemini-3.1-flash-lite", ThinkingLevel.NONE, "minimal"],
+  ["gemini-3.6-flash", ThinkingLevel.NONE, "low"],
+  ["gemini-3.5-flash-lite", ThinkingLevel.NONE, "low"],
+  ["gemini-3.1-flash-lite", ThinkingLevel.NONE, "low"],
   ["gemini-4-neon", ThinkingLevel.NONE, "low"],
   ["gemini-4-neon", ThinkingLevel.MEDIUM, "medium"],
   ["gemini-4-hydrogen", ThinkingLevel.NONE, "low"],
@@ -262,8 +263,9 @@ describe("google_genai thinking level clamping", () => {
 
 // GLM-5.3 cannot disable thinking and accepts only low/high/max reasoning_effort
 // (llmsdk_docs/glm5_3/docs/thinking.md), and a generation no row matches is sent the same;
-// GLM-5.2 and every generation before it turn thinking off for NONE and keep the full
-// pass-through vocabulary.
+// GLM-5.2 and every generation before it turn thinking off for NONE; GLM-5.2 is sent the effort it
+// settles on (low and medium on high, xhigh on max), and the generations before it, which ignore
+// the effort, are sent none (MMSP-RFC-0014 §3.2).
 const GLM_THINKING_LEVEL_CASES: Array<
   [string, ThinkingLevel, string, string | undefined]
 > = [
@@ -278,26 +280,26 @@ const GLM_THINKING_LEVEL_CASES: Array<
   ["glm-6", ThinkingLevel.MEDIUM, "enabled", "high"],
   ["glm-6", ThinkingLevel.XHIGH, "enabled", "max"],
   ["glm-5.2", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-5.2", ThinkingLevel.MEDIUM, "enabled", "medium"],
-  ["glm-5.2", ThinkingLevel.XHIGH, "enabled", "xhigh"],
+  ["glm-5.2", ThinkingLevel.MEDIUM, "enabled", "high"],
+  ["glm-5.2", ThinkingLevel.XHIGH, "enabled", "max"],
   ["glm-5.2", ThinkingLevel.MAX, "enabled", "max"],
   ["glm-5.1", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-5.1", ThinkingLevel.HIGH, "enabled", "high"],
+  ["glm-5.1", ThinkingLevel.HIGH, "enabled", undefined],
   ["glm-5", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-5", ThinkingLevel.HIGH, "enabled", "high"],
+  ["glm-5", ThinkingLevel.HIGH, "enabled", undefined],
   ["glm-5-turbo", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-5v-turbo", ThinkingLevel.XHIGH, "enabled", "xhigh"],
+  ["glm-5v-turbo", ThinkingLevel.XHIGH, "enabled", undefined],
   // a gateway's variant suffix keeps the generation
   ["z-ai/glm-5:exacto", ThinkingLevel.NONE, "disabled", undefined],
   ["glm-4.7", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-4.5v", ThinkingLevel.MEDIUM, "enabled", "medium"],
+  ["glm-4.5v", ThinkingLevel.MEDIUM, "enabled", undefined],
   // GLM-4 ids without a dot are GLM-4 too
   ["glm-4-32b-0414-128k", ThinkingLevel.NONE, "disabled", undefined],
-  ["glm-4-32b-0414-128k", ThinkingLevel.MEDIUM, "enabled", "medium"],
+  ["glm-4-32b-0414-128k", ThinkingLevel.MEDIUM, "enabled", undefined],
   // Provider-hosted ids keep their own casing (SiliconFlow), so generation
   // detection must be case-insensitive.
-  ["zai-org/GLM-5.2", ThinkingLevel.XHIGH, "enabled", "xhigh"],
-  ["Pro/zai-org/GLM-5.1", ThinkingLevel.HIGH, "enabled", "high"],
+  ["zai-org/GLM-5.2", ThinkingLevel.XHIGH, "enabled", "max"],
+  ["Pro/zai-org/GLM-5.1", ThinkingLevel.HIGH, "enabled", undefined],
   ["Pro/zai-org/GLM-5", ThinkingLevel.NONE, "disabled", undefined],
   ["zai-org/GLM-5.3", ThinkingLevel.NONE, "enabled", "low"],
 ];
@@ -332,8 +334,8 @@ describe("glm thinking level mapping", () => {
 // openai-node posts the body as given, so the switch sits at the top level of the config; the
 // Python client carries it in extra_body, which its SDK merges into the same top-level key.
 // Claude's thinking block is the same switch, a keyword of the Anthropic SDK, so it sits at the
-// top level in both packages: NONE disables it on the generations from 4.5 to 5 that take
-// "disabled", Sonnet 5.5 runs it between tools, and Opus 5.5, Haiku 5.5, the Fable models and
+// top level in both packages: NONE disables it on the generations from 4.5 to 5 and Haiku 5.5,
+// which take "disabled", Sonnet 5.5 runs it between tools, and Opus 5.5, the Fable models and
 // any generation no row matches keep adaptive thinking at the lowest effort.
 const THINKING_SWITCH_CASES: Array<[string, string, ThinkingLevel, string]> = [
   ["kimi-k2.6", "moonshot-official", ThinkingLevel.NONE, "disabled"],
@@ -341,6 +343,7 @@ const THINKING_SWITCH_CASES: Array<[string, string, ThinkingLevel, string]> = [
   ["glm-5.2", "zai-official", ThinkingLevel.NONE, "disabled"],
   ["glm-6", "zai-official", ThinkingLevel.NONE, "enabled"],
   ["claude-haiku-4-5", "anthropic-official", ThinkingLevel.NONE, "disabled"],
+  ["claude-haiku-5-5", "anthropic-official", ThinkingLevel.NONE, "disabled"],
   [
     "claude-opus-4-5-20251101",
     "anthropic-official",
@@ -353,12 +356,8 @@ const THINKING_SWITCH_CASES: Array<[string, string, ThinkingLevel, string]> = [
   ["claude-opus-5", "anthropic-official", ThinkingLevel.NONE, "disabled"],
   ["claude-sonnet-5", "anthropic-official", ThinkingLevel.LOW, "adaptive"],
   ["claude-fable-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
-  [
-    "claude-sonnet-5-5",
-    "anthropic-official",
-    ThinkingLevel.NONE,
-    "between_tools",
-  ],
+  // Sonnet 5.5 cannot turn thinking off: "between_tools" keeps the thinking between tool calls
+  ["claude-sonnet-5-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
   ["claude-opus-5-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
   ["claude-sonnet-6", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
   ["claude-sonnet-5", "ant-messages", ThinkingLevel.NONE, "disabled"],
@@ -427,25 +426,46 @@ const THINKING_EFFORT_CASES: Array<
   ["gpt-5.6", undefined, ThinkingLevel.XHIGH, "xhigh"],
   ["gpt-5.6", undefined, ThinkingLevel.MAX, "max"],
   ["gpt-5.6", "openai-responses", ThinkingLevel.MAX, "max"],
-  // the Chat Completions client keeps the request in its original form and sends no effort
-  ["gpt-5.6", "openai-chat", ThinkingLevel.NONE, undefined],
-  ["gpt-5.6", "openai-chat", ThinkingLevel.MAX, undefined],
+  // the Chat Completions client sends the level's own name as reasoning_effort to an endpoint
+  // with no registry row
+  ["gpt-5.6", "openai-chat", ThinkingLevel.NONE, "none"],
+  ["gpt-5.6", "openai-chat", ThinkingLevel.MAX, "max"],
+  // GPT-5.4 and GPT-5.5 stop at xhigh, and their Pro models take medium to xhigh only
+  ["gpt-5.4", undefined, ThinkingLevel.MAX, "xhigh"],
+  ["gpt-5.4-mini", undefined, ThinkingLevel.MAX, "xhigh"],
+  ["gpt-5.5", undefined, ThinkingLevel.MAX, "xhigh"],
+  ["gpt-5.5", undefined, ThinkingLevel.NONE, "none"],
+  ["gpt-5.4-pro", undefined, ThinkingLevel.NONE, "medium"],
+  ["gpt-5.4-pro", undefined, ThinkingLevel.LOW, "medium"],
+  ["gpt-5.5-pro", undefined, ThinkingLevel.HIGH, "high"],
+  ["gpt-5.5-pro", undefined, ThinkingLevel.MAX, "xhigh"],
+  // a gateway sends none only where the vendor can turn thinking off
+  ["openai/gpt-5.4-pro", "openai-responses", ThinkingLevel.NONE, "medium"],
+  ["anthropic/claude-opus-5.5", "openai-responses", ThinkingLevel.NONE, "low"],
+  [
+    "anthropic/claude-sonnet-5.5",
+    "openai-responses",
+    ThinkingLevel.NONE,
+    "low",
+  ],
+  ["anthropic/claude-opus-4.8", "openai-responses", ThinkingLevel.NONE, "none"],
+  ["google/gemini-3.6-flash", "openai-responses", ThinkingLevel.NONE, "low"],
+  ["x-ai/grok-4.7", "openai-responses", ThinkingLevel.NONE, "none"],
   ["claude-sonnet-5", undefined, ThinkingLevel.LOW, "low"],
   ["claude-sonnet-5", undefined, ThinkingLevel.MEDIUM, "medium"],
   ["claude-sonnet-5", undefined, ThinkingLevel.HIGH, "high"],
   ["claude-sonnet-5", undefined, ThinkingLevel.XHIGH, "xhigh"],
   ["claude-sonnet-5", undefined, ThinkingLevel.MAX, "max"],
-  // Opus 5.5, Fable 5 and Fable 5.1 cannot turn thinking off, so NONE is the lowest effort, and
-  // Haiku 5.5 runs NONE the same way; Sonnet 5.5 turns off up-front thinking with between_tools,
-  // which carries no effort.
+  // Opus 5.5, Sonnet 5.5, Fable 5 and Fable 5.1 cannot turn thinking off, so NONE is the lowest
+  // effort; Haiku 5.5 disables thinking, which carries no effort.
   ["claude-opus-5-5", undefined, ThinkingLevel.NONE, "low"],
   ["claude-opus-5-5", undefined, ThinkingLevel.MAX, "max"],
   ["claude-fable-5", undefined, ThinkingLevel.NONE, "low"],
   ["claude-fable-5-1", undefined, ThinkingLevel.NONE, "low"],
   ["claude-fable-5-1", undefined, ThinkingLevel.XHIGH, "xhigh"],
-  ["claude-haiku-5-5", undefined, ThinkingLevel.NONE, "low"],
+  ["claude-haiku-5-5", undefined, ThinkingLevel.NONE, undefined],
   ["claude-haiku-5-5", undefined, ThinkingLevel.MAX, "max"],
-  ["claude-sonnet-5-5", undefined, ThinkingLevel.NONE, undefined],
+  ["claude-sonnet-5-5", undefined, ThinkingLevel.NONE, "low"],
   ["claude-sonnet-5-5", undefined, ThinkingLevel.XHIGH, "xhigh"],
   ["claude-sonnet-6", undefined, ThinkingLevel.NONE, "low"],
   ["claude-sonnet-6", undefined, ThinkingLevel.XHIGH, "xhigh"],
@@ -540,22 +560,15 @@ const THINKING_SUMMARY_CASES: Array<
   [string, string | undefined, UniConfig, string | boolean | undefined]
 > = [
   ["claude-sonnet-5", undefined, { thinking_summary: true }, "summarized"],
-  // between_tools rejects display, and its updates between tool calls always carry their text
   [
     "claude-sonnet-5-5",
     undefined,
     { thinking_summary: true, thinking_level: ThinkingLevel.NONE },
-    undefined,
+    "summarized",
   ],
   ["claude-sonnet-5-5", undefined, { thinking_summary: true }, "summarized"],
   [
     "claude-opus-5-5",
-    undefined,
-    { thinking_summary: true, thinking_level: ThinkingLevel.NONE },
-    "summarized",
-  ],
-  [
-    "claude-haiku-5-5",
     undefined,
     { thinking_summary: true, thinking_level: ThinkingLevel.NONE },
     "summarized",
@@ -578,6 +591,12 @@ const THINKING_SUMMARY_CASES: Array<
   // below.
   [
     "claude-sonnet-5",
+    undefined,
+    { thinking_summary: true, thinking_level: ThinkingLevel.NONE },
+    undefined,
+  ],
+  [
+    "claude-haiku-5-5",
     undefined,
     { thinking_summary: true, thinking_level: ThinkingLevel.NONE },
     undefined,
@@ -836,14 +855,14 @@ describe("openai-chat on Mistral's endpoint", () => {
     },
   );
 
-  test("another endpoint gets no reasoning_effort", async () => {
+  test("another endpoint gets the level's own reasoning_effort, with no model list read", async () => {
     const { client, reads } = mistralClient(
       true,
       "https://api.test.invalid/v1",
     );
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((client as any)._client._plugins).toEqual([]);
-    expect(await mistralEffort(client, ThinkingLevel.HIGH)).toBeUndefined();
+    expect(await mistralEffort(client, ThinkingLevel.MEDIUM)).toBe("medium");
     expect(reads()).toBe(0);
   });
 });

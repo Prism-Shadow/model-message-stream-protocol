@@ -25,6 +25,7 @@ import type { Tracer } from "./integration/tracer";
 import { normalizeLegacyMessages } from "./legacy";
 import type { ClientPlugin } from "./plugin";
 import { StreamItems } from "./streamItems";
+import { ClientThinking, appliedThinkingLevelOf } from "./thinkingLevels";
 import {
   ContentItem,
   DeltaContentItem,
@@ -98,6 +99,10 @@ export abstract class LLMClient {
   protected _plugins: readonly ClientPlugin[] = [];
   // the onUnknownEvent callback AutoLLMClient was given, if any (MMSP-RFC-0013 §3.1)
   _onUnknownEvent?: (report: UnknownEventError) => void;
+
+  // the client's level mapping, from its folder's thinking module; null where it sends no
+  // thinking parameter (MMSP-RFC-0014)
+  protected static _thinking: ClientThinking | null = null;
 
   constructor() {
     this._model = "";
@@ -248,6 +253,21 @@ export abstract class LLMClient {
             messageIndex: index,
           });
         }
+      }
+    }
+
+    // an unlisted level runs as its listed one without an error; MMSP_DEBUG names the swap
+    // (MMSP-RFC-0014 §3.6)
+    if (config.thinking_level !== undefined && isDebugEnabled()) {
+      const applied = appliedThinkingLevelOf(
+        (this.constructor as typeof LLMClient)._thinking,
+        this._model,
+        config.thinking_level,
+      );
+      if (applied !== undefined && applied !== config.thinking_level) {
+        console.warn(
+          `MMSP thinking level ${config.thinking_level} runs as ${applied} on ${this._model} (${clientName})`,
+        );
       }
     }
 
