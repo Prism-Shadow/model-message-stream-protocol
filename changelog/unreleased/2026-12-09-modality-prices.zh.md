@@ -14,7 +14,7 @@
 - `price_of(pricing, set, modality)` / `priceOf` 解析单个价格：prompt 或 response 组未列出的 token 模态按该组的 `text` 价格计；缓存命中取缓存组中该模态的价格，没有则取缓存组的 `text` 价格，再没有则取 prompt 组的价格；`tool` 从不回退。`compute_cost(usage, pricing)` / `computeCost` 计算单轮成本：对 `text`、`image`、`video`、`audio` 求和 `cached × P(cached) + prompt × P(prompt) + (thoughts + response) × P(response)` 后除以 1,000,000，再加上 `response_tokens.tool × P(response, tool)`；为 null 的计数桶与缺失的价格按 0 计。二者均从两个包的根导出。
 - 注册表的 `_usd` / `_cny`（`usd` / `cny`）辅助函数按位置接收文本输入价与文本输出价（平台未列出时为 `None` / `null`），并以附加参数接收缓存文本价、各组的 `image`、`video`、`audio` 价格，以及按次计价的 `tool`。`_cny` 换算按次价格时保留 9 位小数，每百万价格保留 6 位。
 - 每一行都改用新结构表达：原有的输入、输出与缓存命中价格成为各组的 `text` 价格，厂商按模态列价的行写入各模态价格（见下表）。新增测试检查每一行都能通过 prompt 组为其 `input_modalities` 中的每个模态定价，通过 response 组为其 `output_modalities` 中的每个模态定价，其中 `Embed` 按文本计，`Web` 按 `tool` 计。
-- 原先没有价格的 14 行补全了价格；另有 16 行取自 PenguinHarness 目录：TokenDance 的 `hy4-flash` 与 `deepseek-tts`、OpenCode Go 的 6 行以及 Penguin Go 的 8 行（见下表）。注册表由 397 行增至 413 行。
+- 原先没有价格的 14 行补全了价格；另有 15 行取自 PenguinHarness 目录：TokenDance 的 `deepseek-tts`、OpenCode Go 的 6 行以及 Penguin Go 的 8 行（见下表）。注册表由 399 行增至 414 行。
 - 状态探测按计数桶与模态记录用量，并用 `compute_cost` 计算成本。
 - `/models.json` 为每一行按存储结构写出三组价格，其 `pricing` 说明给出了价格查找规则与成本公式。
 - 模型索引恢复为三个可排序的价格列：缓存 / 输入 / 输出（Cached / Input / Output），各列显示该组的文本价格，可切换 USD 或 CNY。没有文本价格的组在数字前加模态标签，显示其图像、视频、音频或按次价格（「图 30.00」/ "img 30.00"）；按模态定价的组在提示框、接入代码对话框与 Agent 提示词中列出全部价格。行标记去掉了每行的价格属性以及每个单元格的列名与单位：`/models/` 由 1,348,721 字节降至 1,240,853 字节（`gzip -9` 后由 61,258 降至 57,672），`/zh/models/` 由 1,362,943 降至 1,255,422（62,197 降至 58,563），`/models.json` 由 130,774 增至 147,608（7,665 增至 8,549）。
@@ -60,7 +60,6 @@
 
 | 模型 | 平台 | 客户端 | 输入 | 上下文 | Prompt | Response | 缓存 |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `hy4-flash` | TokenDance | `openai-responses` | Text, Image | 1,000,000 | ¥0.25 | ¥1 | ¥0.01 |
 | `deepseek-tts` | TokenDance（`/gateway/deepseek`） | `deepseek-speech` | Text | – | ¥150 | 音频 0 | – |
 | `longcat-2.5` | OpenCode Go | `openai-chat` | Text, Image | 1,000,000 | $0.30 | $1.20 | $0.006 |
 | `qwen4-max` | OpenCode Go（`/anthropic`） | `ant-messages` | Text, Image | 1,000,000 | $1.50 | $4.50 | $0.075 |

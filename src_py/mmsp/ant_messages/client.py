@@ -20,7 +20,7 @@ from anthropic import AsyncAnthropic
 from anthropic.types.beta import BetaMessageParam, BetaRawMessageStreamEvent
 
 from ..base_client import LLMClient
-from ..errors import InvalidMessageError, UnknownEventError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnsupportedParameterError
 from ..plugin import enabled_plugins
 from ..types import (
     EventContentItem,
@@ -35,7 +35,7 @@ from ..types import (
     UsageMetadata,
     text_counts,
 )
-from ..utils import is_debug_enabled, resolve_credentials
+from ..utils import resolve_credentials
 from .plugins import PLUGINS
 
 
@@ -285,6 +285,10 @@ class AntMessagesClient(LLMClient):
                         "fidelity": {"item_id": item_id, "signature": block.data},
                     }
                 )
+            elif block.type not in ("text", "thinking"):
+                # a text or thinking block opens empty and streams its content as deltas; a block of
+                # another type (a server tool's call or result, say) carries content no item maps
+                self._skip_unrecognized(model_output, block.type)
 
         elif ant_event_type == "content_block_delta":
             item_id = str(model_output.index)
@@ -314,6 +318,9 @@ class AntMessagesClient(LLMClient):
                         "fidelity": {"item_id": item_id, "signature": delta.signature},
                     }
                 )
+            else:
+                # a delta of another type (citations_delta, say) carries content no item maps
+                self._skip_unrecognized(model_output, delta.type)
 
         elif ant_event_type == "message_start":
             event_type = "stop"
@@ -380,13 +387,10 @@ class AntMessagesClient(LLMClient):
             # relabel it onto another event
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
-
         else:
             # a gateway injects its own events (heartbeats, cost tickers) into the stream, and
             # killing a long generation over one costs more than dropping it
-            pass
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",

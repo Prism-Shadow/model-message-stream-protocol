@@ -31,6 +31,8 @@ client = AutoLLMClient(
 
 A key goes only where it was given for. A key passed in is used, with the `base_url` passed in, else the client's `<P>_BASE_URL`, else its default endpoint. Without a key, a client reads its `<P>_API_KEY` only when it is given no `base_url` or its own default endpoint (`deepseek-official` with `https://api.deepseek.com` uses `DEEPSEEK_API_KEY`); any other `base_url` raises `ApiKeyRequiredError` at construction, so pass `api_key` with it, or drop it and set `<P>_API_KEY` (plus `<P>_BASE_URL` for another endpoint). The `mmsp` and `openai-chat-vllm-adapter` clients call a `base_url` given without a key keyless, as an open server, and their default endpoint too when `<P>_API_KEY` is unset. `mmsp.credentials.environment_credential(client_type, base_url)` says what a client will do.
 
+`on_unknown_event` is called, without `MMSP_DEBUG`, with an unraised `UnknownEventError` for each event the client skips because it does not recognize it; Python also logs each one at `DEBUG` on the `mmsp` logger.
+
 ## Method signatures
 
 ```python
@@ -96,5 +98,5 @@ The others, with their attributes:
 - `UnsupportedOperationError` (`client`, `operation`): a call the client cannot make at all, such as listing models on Amazon Bedrock or a web tool.
 - `ConcurrentCallError` (`client`): `streaming_response_stateful` called while another stateful call on the same client is in flight.
 - `ProviderStreamError` (`client`, `code`): the provider reported an error inside an open stream.
-- `UnknownEventError` (`client`, `event`): a wire event the client does not recognize, raised only with `MMSP_DEBUG` set.
+- `UnknownEventError` (`client`, `event`, `event_type`): a wire event the client does not recognize, raised only with `MMSP_DEBUG` set.
 - `UpstreamError` (`client`, `status`, `error_type`, `error`): anything the `mmsp` client's server reported; `error_type` names the server-side class and `error` carries its fields.

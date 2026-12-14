@@ -2586,7 +2586,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "context_window": 32768,
         "pricing": _cny(0.28, 0.0),
     },
-    # --- Google Vertex AI (6 rows; key VERTEX_API_KEY, the service-account JSON; list prices of the
+    # --- Google Vertex AI (7 rows; key VERTEX_API_KEY, the service-account JSON; list prices of the
     # global endpoint from https://cloud.google.com/vertex-ai/generative-ai/pricing, read
     # 2026-10-19). The rows use google-genai, which a service-account key pins to location
     # "global".
@@ -2599,6 +2599,18 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 1048576,
         "pricing": _usd(4.0, 20.0, cached=0.2),
+    },
+    {
+        # the model card https://docs.cloud.google.com/gemini/platform/models/gemini/4-hydrogen and
+        # https://cloud.google.com/model-garden/pricing (read 2026-12-10); thinking takes low, medium,
+        # high (default) and xhigh, and google-genai sends up to high
+        "model": "gemini-4-hydrogen",
+        "base_url": _VERTEX,
+        "client": "google-genai",
+        "input_modalities": ["Text", "Image", "Video", "Audio"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(1.5, 7.5, cached=0.075),
     },
     {
         # the intro price runs through 2026-12-31 on this row and the next: $0.75 input,
@@ -2748,7 +2760,7 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double on this row and the
         # next. This one takes the gateway's Messages path, the catalog pricing Responses for it
-        # not at all; the next takes Responses through deepseek-official
+        # not at all; the next takes Responses through openai-responses
         "model": "deepseek-v4.1-flash-1017",
         "base_url": _TOKENDANCE_ANTHROPIC,
         "client": "ant-messages",
@@ -2758,9 +2770,11 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(0.8, 3.2, cached=0.016, tool=0.07),
     },
     {
+        # the gateway's Responses path streams DeepSeek's chain of thought on the summary channel,
+        # with an encrypted_content, as the OpenAI-shaped server openai-responses speaks to
         "model": "deepseek-v4.1-flash",
         "base_url": _TOKENDANCE,
-        "client": "deepseek-official",
+        "client": "openai-responses",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
@@ -2788,10 +2802,11 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(4.5, 13.5, cached=0.15),
     },
     {
-        # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are 2.4/7.2/0.08 CNY
+        # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are 2.4/7.2/0.08 CNY; Responses
+        # through openai-responses, as deepseek-v4.1-flash
         "model": "deepseek-v4-flash-0731",
         "base_url": _TOKENDANCE,
-        "client": "deepseek-official",
+        "client": "openai-responses",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
@@ -3194,16 +3209,6 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "pricing": _cny(0.7, 2.1, cached=0.14),
     },
     {
-        # the catalog's items rate, half the reference ¥0.5/¥2/¥0.02 (read 2026-11-28)
-        "model": "hy4-flash",
-        "base_url": _TOKENDANCE,
-        "client": "openai-responses",
-        "input_modalities": ["Text", "Image"],
-        "output_modalities": ["Text"],
-        "context_window": 1000000,
-        "pricing": _cny(0.25, 1.0, cached=0.01),
-    },
-    {
         "model": "hy4",
         "base_url": _TOKENDANCE,
         "client": "openai-responses",
@@ -3211,6 +3216,17 @@ _SUPPORTED_MODELS: list[SupportedModel] = [
         "output_modalities": ["Text"],
         "context_window": 1024000,
         "pricing": _cny(3.0, 9.0, cached=0.15),
+    },
+    {
+        # the catalog's items rate (read 2026-12-10), one rate on the Messages, Chat Completions and
+        # Responses paths it lists
+        "model": "hy4-flash",
+        "base_url": _TOKENDANCE,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _cny(0.25, 1.0, cached=0.01),
     },
     {
         "model": "hy4-preview",

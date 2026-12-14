@@ -66,6 +66,7 @@ from ..wire import (
     server_base_url,
     to_wire_error,
 )
+from .unknown_event_log import UnknownEventLog
 
 
 # Global event loop and lock for thread-safe async operations
@@ -1099,6 +1100,8 @@ def create_server_app(
 
     # after the whole table is checked, so every structural fault is reported before a client's own refusal
     upstreams: dict[str, LLMClient] = {}
+    # a line in the server's log for each event an upstream skips (MMSP-RFC-0013 §3.3)
+    unknown_events = UnknownEventLog()
     for i, row in enumerate(models):
         try:
             # without a client type AutoLLMClient routes by the model id's family and honours CLIENT_TYPE,
@@ -1108,6 +1111,7 @@ def create_server_app(
                 api_key=row["api_key"],
                 base_url=row.get("base_url") or None,
                 client_type=row.get("client_type") or None,
+                on_unknown_event=unknown_events.reporter(row["model_id"]),
             )
         except Exception as exc:
             raise ValueError(f"models[{i}] '{row['server_model_id']}': {str(exc) or type(exc).__name__}") from exc
