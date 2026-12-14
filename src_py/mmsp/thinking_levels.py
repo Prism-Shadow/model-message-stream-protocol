@@ -58,11 +58,23 @@ class ClientThinking(Protocol):
     # lists levels only where it states the ones its endpoint takes, with their default.
 
 
-class ThinkingFields(TypedDict, total=False):
-    """The thinking fields of a model row (MMSP-RFC-0014 §3.5), each omitted where it does not apply."""
+class ThinkingInfo(TypedDict):
+    """
+    The thinking levels of a model through a client (MMSP-RFC-0014 §3.4).
 
-    thinking_levels: list[ThinkingLevel]
-    default_thinking_level: ThinkingLevel
+    Attributes:
+        levels: The levels that send distinct thinking parameters, from lowest to highest; ``none`` is among
+            them only where it turns thinking off.
+        default: The level a host preselects: the one the vendor documents for a request without a level,
+            else the median of ``levels`` (the higher middle one for an even count). Always one of ``levels``.
+        appliesAs: Each level not in ``levels`` that runs as one of them, with the level it runs as. A level in
+            neither is not sent (an ``openai-chat`` catalog row sends only the levels it lists). The key is
+            spelled as in TypeScript, so that both servers list the same JSON.
+    """
+
+    levels: list[ThinkingLevel]
+    default: ThinkingLevel
+    appliesAs: dict[ThinkingLevel, ThinkingLevel]
 
 
 def _stated_per_row(thinking: ClientThinking | None) -> bool:
@@ -146,18 +158,6 @@ def median_thinking_level(levels: Sequence[ThinkingLevel]) -> ThinkingLevel | No
     return levels[len(levels) // 2] if levels else None
 
 
-def default_thinking_level_of(thinking: ClientThinking | None, model: str) -> ThinkingLevel | None:
-    """
-    The default level of a model (MMSP-RFC-0014 §3.3): the listed level of the one its vendor documents,
-    else the median of its listed levels. None where the model has no listed levels.
-    """
-    if thinking is None:
-        return None
-
-    documented = _documented_thinking_level_of(thinking, model)
-    return documented if documented is not None else median_thinking_level(thinking_levels_of(thinking, model))
-
-
 def _documented_thinking_level_of(thinking: ClientThinking | None, model: str) -> ThinkingLevel | None:
     """The listed level of the default the vendor documents, a gateway's included; None where none is
     documented or the model has no listed levels."""
@@ -165,38 +165,41 @@ def _documented_thinking_level_of(thinking: ClientThinking | None, model: str) -
     return None if documented is None else applied_thinking_level_of(thinking, model, documented)
 
 
-def thinking_fields_of(
+def thinking_info_of(
     thinking: ClientThinking | None, model: str, stated: Mapping[str, Any] | None = None
-) -> ThinkingFields:
+) -> ThinkingInfo | None:
     """
-    The thinking fields of a model through a client: its listed levels, or the ones a registry row states,
-    with the default level.
+    The thinking levels of a model through a client, or the ones a registry row states; None where no level
+    is listed, so that nothing is sent. Given a row's fields, a client that sends a level only where a row
+    lists it (openai-chat) lists nothing for a row that states no levels.
 
     Args:
         thinking: The client's level mapping, or None for a client that sends no thinking parameter
         model: The model id
-        stated: The levels and default a registry row states (``thinking_levels``,
-            ``default_thinking_level``), where it states them
+        stated: The levels and default a registry row states (``levels``, ``default``), for a registry or server
+            row
     """
-    stated = stated or {}
-    stated_levels = stated.get("thinking_levels")
+    stated_levels = None if stated is None else stated.get("levels")
     if stated_levels is not None:
         levels = list(stated_levels)
-    elif _stated_per_row(thinking):
+    elif stated is not None and _stated_per_row(thinking):
         levels = []
     else:
         levels = thinking_levels_of(thinking, model)
     if len(levels) == 0:
-        return {}
+        return None
 
     # the stated default, else the documented one where the row lists it, else the median of the row's own
     # levels
-    documented = stated.get("default_thinking_level")
+    documented = None if stated is None else stated.get("default")
     if documented is None:
         documented = _documented_thinking_level_of(thinking, model)
     default_level = documented if documented is not None and documented in levels else median_thinking_level(levels)
-    fields: ThinkingFields = {"thinking_levels": levels}
-    if default_level is not None:
-        fields["default_thinking_level"] = default_level
-
-    return fields
+    applies_as: dict[ThinkingLevel, ThinkingLevel] = {}
+    for level in THINKING_LEVELS:
+        if level in levels:
+            continue
+        applied = applied_thinking_level_of(thinking, model, level)
+        if applied is not None and applied in levels:
+            applies_as[level] = applied
+    return {"levels": levels, "default": default_level or levels[0], "appliesAs": applies_as}

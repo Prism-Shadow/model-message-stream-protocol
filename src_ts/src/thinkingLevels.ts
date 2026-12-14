@@ -173,22 +173,6 @@ export function medianThinkingLevel(
 }
 
 /**
- * The default level of a model (MMSP-RFC-0014 §3.3): the listed level of the one its vendor
- * documents, else the median of its listed levels. Undefined where the model has no listed levels.
- */
-export function defaultThinkingLevelOf(
-  thinking: ClientThinking | null,
-  model: string,
-): ThinkingLevel | undefined {
-  if (thinking === null) return undefined;
-
-  return (
-    documentedThinkingLevelOf(thinking, model) ??
-    medianThinkingLevel(thinkingLevelsOf(thinking, model))
-  );
-}
-
-/**
  * The listed level of the default the vendor documents, a gateway's included; undefined where none
  * is documented or the model has no listed levels.
  */
@@ -203,48 +187,67 @@ function documentedThinkingLevelOf(
 }
 
 /**
- * The thinking fields of a model row (MMSP-RFC-0014 §3.5), each omitted where it does not apply.
+ * The thinking levels of a model through a client (MMSP-RFC-0014 §3.4).
  */
-export interface ThinkingFields {
-  thinking_levels?: ThinkingLevel[];
-  default_thinking_level?: ThinkingLevel;
+export interface ThinkingInfo {
+  /**
+   * The levels that send distinct thinking parameters, from lowest to highest; `none` is among
+   * them only where it turns thinking off.
+   */
+  levels: ThinkingLevel[];
+  /**
+   * The level a host preselects: the one the vendor documents for a request without a level, else
+   * the median of `levels` (the higher middle one for an even count). Always one of `levels`.
+   */
+  default: ThinkingLevel;
+  /**
+   * Each level not in `levels` that runs as one of them, with the level it runs as. A level in
+   * neither is not sent (an `openai-chat` catalog row sends only the levels it lists).
+   */
+  appliesAs: Partial<Record<ThinkingLevel, ThinkingLevel>>;
 }
 
 /**
- * The thinking fields of a model through a client: its listed levels, or the ones a registry row
- * states, with the default level.
+ * The thinking levels of a model through a client, or the ones a registry row states; undefined
+ * where no level is listed, so that nothing is sent. Given a row's fields, a client that sends a
+ * level only where a row lists it (openai-chat) lists nothing for a row that states no levels.
  *
  * @param thinking - The client's level mapping, or null for a client that sends no thinking
  *   parameter
  * @param model - The model id
- * @param stated - The levels and default a registry row states, where it states them
+ * @param stated - The levels and default a registry row states, for a registry or server row
  */
-export function thinkingFieldsOf(
+export function thinkingInfoOf(
   thinking: ClientThinking | null,
   model: string,
-  stated: {
-    thinking_levels?: readonly ThinkingLevel[];
-    default_thinking_level?: ThinkingLevel;
-  } = {},
-): ThinkingFields {
+  stated?: {
+    levels?: readonly ThinkingLevel[];
+    default?: ThinkingLevel;
+  },
+): ThinkingInfo | undefined {
   const levels = [
-    ...(stated.thinking_levels ??
-      (thinking?.statedPerRow ? [] : thinkingLevelsOf(thinking, model))),
+    ...(stated?.levels ??
+      (stated !== undefined && thinking?.statedPerRow
+        ? []
+        : thinkingLevelsOf(thinking, model))),
   ];
-  if (levels.length === 0) return {};
+  if (levels.length === 0) return undefined;
 
   // the stated default, else the documented one where the row lists it, else the median of the
   // row's own levels
   const documented =
-    stated.default_thinking_level ?? documentedThinkingLevelOf(thinking, model);
+    stated?.default ?? documentedThinkingLevelOf(thinking, model);
   const defaultLevel =
     documented !== undefined && levels.includes(documented)
       ? documented
-      : medianThinkingLevel(levels);
-  return {
-    thinking_levels: levels,
-    ...(defaultLevel !== undefined
-      ? { default_thinking_level: defaultLevel }
-      : {}),
-  };
+      : (medianThinkingLevel(levels) ?? levels[0]);
+  const appliesAs: Partial<Record<ThinkingLevel, ThinkingLevel>> = {};
+  for (const level of THINKING_LEVELS) {
+    if (levels.includes(level)) continue;
+    const applied = appliedThinkingLevelOf(thinking, model, level);
+    if (applied !== undefined && levels.includes(applied)) {
+      appliesAs[level] = applied;
+    }
+  }
+  return { levels, default: defaultLevel, appliesAs };
 }

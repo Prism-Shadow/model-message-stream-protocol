@@ -13,11 +13,7 @@
 # limitations under the License.
 
 from .auto_client import AutoLLMClient
-from .client_thinking import (
-    applied_thinking_level_for,
-    default_thinking_level_for,
-    thinking_levels_for,
-)
+from .client_thinking import thinking_info
 from .errors import (
     ApiKeyRequiredError,
     ConcurrentCallError,
@@ -37,6 +33,7 @@ from .errors import (
 )
 from .legacy import normalize_legacy_messages
 from .registry import Currency, Modality, ModelPricing, SupportedModel, list_supported_models
+from .thinking_levels import ThinkingInfo
 from .types import PromptCaching, ThinkingLevel
 
 
@@ -56,6 +53,7 @@ __all__ = [
     "RoutingError",
     "StreamProtocolError",
     "SupportedModel",
+    "ThinkingInfo",
     "ThinkingLevel",
     "ToolCallArgumentParseError",
     "UnknownEventError",
@@ -63,9 +61,7 @@ __all__ = [
     "UnsupportedOperationError",
     "UnsupportedParameterError",
     "UpstreamError",
-    "applied_thinking_level_for",
-    "default_thinking_level_for",
     "list_supported_models",
     "normalize_legacy_messages",
-    "thinking_levels_for",
+    "thinking_info",
 ]

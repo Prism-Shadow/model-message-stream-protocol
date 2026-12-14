@@ -14,7 +14,8 @@
 
 from typing import Literal, NotRequired, TypedDict
 
-from .client_thinking import thinking_fields_for
+from .client_thinking import stated_thinking_info
+from .thinking_levels import ThinkingInfo
 from .types import ThinkingLevel
 
 
@@ -55,19 +56,28 @@ class SupportedModel(TypedDict):
     tiered by prompt length stores its first tier, and a price by time of day its off-peak rate.
     A running promotion is not recorded: applying one is the consumer's job.
 
-    The thinking fields come from the row's client (``thinking_levels_for``, MMSP-RFC-0014) and are all
-    omitted where it sends no thinking parameter, or the same parameters naming no level for every level.
-    ``thinking_levels`` are the levels that send distinct thinking parameters to the model, from lowest to
-    highest; ``none`` is among them exactly where it turns thinking off. ``default_thinking_level`` is the
-    level its vendor documents for a request without ``thinking_level``, else the median of the listed
-    levels (§3.3). Every row that lists levels has a default, so a consumer always stores and shows
-    an explicit level.
+    ``thinking`` is what ``thinking_info`` gives for the row's model and client (MMSP-RFC-0014), omitted where
+    no level is listed: the levels, ``none`` only where it turns thinking off, the default level (the one the
+    vendor documents, else the median), and the level each other level runs as.
+    """
 
-    A row sets ``thinking_levels`` itself only for a model that never reasons, a gateway that treats the
-    levels otherwise, or an openai-chat endpoint, with a comment saying why, and only to a subset of what
-    its client derives. An openai-chat row lists levels only where its endpoint is verified to take
-    ``reasoning_effort``, and sets ``default_thinking_level`` to the one the endpoint documents, else leaves
-    it to the median.
+    model: str
+    base_url: str
+    client: str
+    input_modalities: list[Modality]
+    output_modalities: list[Modality]
+    context_window: NotRequired[int]
+    pricing: NotRequired[ModelPricing]
+    thinking: NotRequired[ThinkingInfo]
+
+
+class _RegistryEntry(TypedDict):
+    """
+    A registry row as written: an entry sets ``thinking_levels`` itself only for a model that never reasons, a
+    gateway that treats the levels otherwise, or an openai-chat endpoint, with a comment saying why, and only
+    to a subset of what its client derives. An openai-chat entry lists levels only where its endpoint is
+    verified to take ``reasoning_effort``, and sets ``default_thinking_level`` to the one the endpoint
+    documents, else leaves it to the median.
     """
 
     model: str
@@ -137,7 +147,7 @@ def _cny(prompt: float, output: float, cached: float | None = None) -> ModelPric
 # section opens with one header, `--- <platform> (<rows>; <key>; <sources>, read <date>)`, then
 # its notes. Gateway rows list only the input modalities their client can send: the
 # OpenAI-protocol clients carry text and images, not video, and audio only to a transcription.
-_SUPPORTED_MODELS: list[SupportedModel] = [
+_SUPPORTED_MODELS: list[_RegistryEntry] = [
     # --- Official vendor endpoints (70 rows; each vendor's own key variable; list prices from each
     # vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
     {
@@ -4212,7 +4222,7 @@ def list_supported_models(currency: Currency = "USD") -> list[SupportedModel]:
     routes the model to its protocol client. Prices are per million tokens for MMSP's usage
     buckets (cached_tokens, prompt_tokens, response_tokens; thoughts_tokens are billed at the
     response_tokens price), stored in USD and converted to ``currency`` at 7 CNY/USD on request;
-    ``SupportedModel`` says which price each platform's rows store. Each row's thinking fields come from its
+    ``SupportedModel`` says which price each platform's rows store. Each row's ``thinking`` comes from its
     client, or from the levels the row states (MMSP-RFC-0014).
     """
     entries: list[SupportedModel] = []
@@ -4224,16 +4234,13 @@ def list_supported_models(currency: Currency = "USD") -> list[SupportedModel]:
             copied["pricing"] = _convert_pricing(entry["pricing"], currency)
         copied.pop("thinking_levels", None)
         copied.pop("default_thinking_level", None)
-        copied.update(
-            thinking_fields_for(
-                entry["model"],
-                entry["client"],
-                {
-                    "thinking_levels": entry.get("thinking_levels"),
-                    "default_thinking_level": entry.get("default_thinking_level"),
-                },
-            )
+        thinking = stated_thinking_info(
+            entry["model"],
+            entry["client"],
+            {"levels": entry.get("thinking_levels"), "default": entry.get("default_thinking_level")},
         )
+        if thinking is not None:
+            copied["thinking"] = thinking
         entries.append(copied)
     return entries
 

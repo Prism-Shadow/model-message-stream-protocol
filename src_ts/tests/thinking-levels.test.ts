@@ -22,11 +22,10 @@ import {
   RoutingError,
   ThinkingLevel,
   UniConfig,
+  ThinkingInfo,
   UniMessage,
-  appliedThinkingLevelFor,
-  defaultThinkingLevelFor,
   listSupportedModels,
-  thinkingLevelsFor,
+  thinkingInfo,
 } from "../src";
 import { CLIENT_CREDENTIALS, routedClientType } from "../src/credentials";
 
@@ -42,9 +41,8 @@ const ALL = ["none", "low", "medium", "high", "xhigh", "max"];
 
 const ON = ["low", "medium", "high", "xhigh", "max"];
 
-// One model of each family and client type: its listed levels, its default level (documented, or
-// else the median of the listed levels), and whether thinking can be turned off. Mirrored in
-// test_thinking_levels.py.
+// One model of each family and client type: its listed levels and its default level (documented,
+// or else the median of the listed levels). Mirrored in test_thinking_levels.py.
 const FAMILY_CASES: Array<[string, string, string[], string | undefined]> = [
   ["gpt-6.1-terra", "openai-official", ALL, "medium"],
   // GPT-6 Astra has no off switch, so none runs at low; its default is the median
@@ -148,6 +146,15 @@ const FAMILY_CASES: Array<[string, string, string[], string | undefined]> = [
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type InnerClient = any;
 
+/** The listed level a request at this level runs as; undefined where nothing is sent for it. */
+function appliedOf(
+  info: ThinkingInfo | undefined,
+  level: ThinkingLevel,
+): ThinkingLevel | undefined {
+  if (info === undefined) return undefined;
+  return info.levels.includes(level) ? level : info.appliesAs[level];
+}
+
 function client(
   model: string,
   clientType: string,
@@ -220,9 +227,8 @@ async function disagreements(
   const requests = await Promise.all(
     LEVELS.map((level) => requestAt(inner, level)),
   );
-  const applied = LEVELS.map((level) =>
-    appliedThinkingLevelFor(model, clientType, level),
-  );
+  const info = thinkingInfo(model, clientType);
+  const applied = LEVELS.map((level) => appliedOf(info, level));
   const found: string[] = [];
   for (let i = 0; i < LEVELS.length; i++) {
     for (let j = i + 1; j < LEVELS.length; j++) {
@@ -250,12 +256,17 @@ describe("thinking levels per model", () => {
   test.each(FAMILY_CASES)(
     "%s through %s lists %j with default %s",
     (model, clientType, levels, defaultLevel) => {
-      expect(thinkingLevelsFor(model, clientType)).toEqual(levels);
-      expect(defaultThinkingLevelFor(model, clientType)).toBe(defaultLevel);
-      // the client class answers the same as the module function
-      const ClientClass = client(model, clientType).constructor;
-      expect(ClientClass.thinkingLevels(model)).toEqual(levels);
-      expect(ClientClass.defaultThinkingLevel(model)).toBe(defaultLevel);
+      const info = thinkingInfo(model, clientType);
+      expect(info?.levels ?? []).toEqual(levels);
+      expect(info?.default).toBe(defaultLevel);
+      if (info !== undefined) {
+        // every level a model does not list runs as one it lists
+        expect(Object.keys(info.appliesAs).sort()).toEqual(
+          ALL.filter((level) => !levels.includes(level)).sort(),
+        );
+      } else {
+        expect(defaultLevel).toBeUndefined();
+      }
     },
   );
 
@@ -267,44 +278,35 @@ describe("thinking levels per model", () => {
   );
 
   test("an unlisted level runs as the listed level its group names", () => {
-    expect(
-      appliedThinkingLevelFor(
-        "deepseek-v4-flash",
-        "deepseek-official",
-        ThinkingLevel.XHIGH,
-      ),
-    ).toBe(ThinkingLevel.HIGH);
-    expect(
-      appliedThinkingLevelFor(
-        "gpt-6-astra",
-        "openai-official",
-        ThinkingLevel.NONE,
-      ),
-    ).toBe(ThinkingLevel.LOW);
-    expect(
-      appliedThinkingLevelFor("glm-5.1", "zai-official", ThinkingLevel.MAX),
-    ).toBe(ThinkingLevel.LOW);
-    // a model without listed levels applies none
-    expect(
-      appliedThinkingLevelFor(
-        "kimi-k2.7-code",
-        "moonshot-official",
-        ThinkingLevel.HIGH,
-      ),
-    ).toBeUndefined();
+    expect(thinkingInfo("deepseek-v4-flash", "deepseek-official")).toEqual({
+      levels: ["none", "low", "high", "max"],
+      default: "high",
+      appliesAs: { medium: "high", xhigh: "high" },
+    });
+    expect(thinkingInfo("gpt-6-astra", "openai-official")?.appliesAs).toEqual({
+      none: "low",
+    });
+    expect(thinkingInfo("glm-5.1", "zai-official")?.appliesAs).toEqual({
+      medium: "low",
+      high: "low",
+      xhigh: "low",
+      max: "low",
+    });
+    // a model without listed levels has no thinking info: nothing is sent
+    expect(thinkingInfo("kimi-k2.7-code", "moonshot-official")).toBeUndefined();
   });
 
   test("routes a model id without a client type by its family, reading no CLIENT_TYPE", () => {
     const clientType = process.env.CLIENT_TYPE;
     process.env.CLIENT_TYPE = "openai-chat";
     try {
-      expect(thinkingLevelsFor("deepseek-v4-flash")).toEqual([
+      expect(thinkingInfo("deepseek-v4-flash")?.levels).toEqual([
         "none",
         "low",
         "high",
         "max",
       ]);
-      expect(defaultThinkingLevelFor("deepseek-v4-flash")).toBe("high");
+      expect(thinkingInfo("deepseek-v4-flash")?.default).toBe("high");
     } finally {
       if (clientType === undefined) delete process.env.CLIENT_TYPE;
       else process.env.CLIENT_TYPE = clientType;
@@ -312,11 +314,8 @@ describe("thinking levels per model", () => {
   });
 
   test("refuses what AutoLLMClient refuses", () => {
-    expect(() => thinkingLevelsFor("no-such-family-1")).toThrow(RoutingError);
-    expect(() => thinkingLevelsFor("gpt-6.1-terra", "no-such-client")).toThrow(
-      RoutingError,
-    );
-    expect(() => defaultThinkingLevelFor("no-such-family-1")).toThrow(
+    expect(() => thinkingInfo("no-such-family-1")).toThrow(RoutingError);
+    expect(() => thinkingInfo("gpt-6.1-terra", "no-such-client")).toThrow(
       RoutingError,
     );
   });
@@ -332,36 +331,36 @@ describe("thinking levels of the catalog", () => {
     const wrong: string[] = [];
     for (const row of rows) {
       const where = `${row.model} (${row.base_url})`;
-      const derived = thinkingLevelsFor(row.model, row.client);
-      const listed = row.thinking_levels ?? [];
-      const ordered = derived.filter((level) => listed.includes(level));
+      const derived = thinkingInfo(row.model, row.client);
+      const listed = row.thinking?.levels ?? [];
+      const ordered = (derived?.levels ?? []).filter((level) =>
+        listed.includes(level),
+      );
       if (canonical(ordered) !== canonical(listed)) {
-        wrong.push(`${where}: ${listed} not within ${derived}`);
+        wrong.push(`${where}: ${listed} not within ${derived?.levels}`);
       }
-      if (
-        row.thinking_levels !== undefined &&
-        row.thinking_levels.length === 0
-      ) {
-        wrong.push(`${where}: an empty list is omitted`);
-      }
+      if (row.thinking === undefined) continue;
       if (listed.length === 0) {
-        if (row.default_thinking_level !== undefined) {
-          wrong.push(`${where}: a default without levels`);
-        }
+        wrong.push(`${where}: thinking without levels`);
         continue;
       }
-      const defaultLevel = row.default_thinking_level;
-      if (defaultLevel !== undefined && !listed.includes(defaultLevel)) {
+      const defaultLevel = row.thinking.default;
+      if (!listed.includes(defaultLevel)) {
         wrong.push(`${where}: default ${defaultLevel} is not listed`);
       }
-      if (
-        !isStated(row) &&
-        defaultLevel !== defaultThinkingLevelFor(row.model, row.client)
-      ) {
+      if (!isStated(row) && defaultLevel !== derived?.default) {
         wrong.push(`${where}: default ${defaultLevel} is not derived`);
       }
-      if (defaultLevel === undefined) {
-        wrong.push(`${where}: no default`);
+      // every level runs as a listed one, except on an openai-chat row, which sends nothing for a
+      // level it does not list
+      const covered = LEVELS.filter(
+        (level) => appliedOf(row.thinking, level) !== undefined,
+      );
+      if (!isStated(row) && covered.length !== LEVELS.length) {
+        wrong.push(`${where}: only ${covered} run as a listed level`);
+      }
+      if (isStated(row) && Object.keys(row.thinking.appliesAs).length > 0) {
+        wrong.push(`${where}: an openai-chat row runs no level as another`);
       }
     }
     expect(wrong).toEqual([]);
@@ -386,7 +385,7 @@ describe("thinking levels of the catalog", () => {
       });
       for (const level of LEVELS) {
         const request = await requestAt(inner, level);
-        const listed = (row.thinking_levels ?? []).includes(level);
+        const listed = (row.thinking?.levels ?? []).includes(level);
         const sent = request.includes(`"reasoning_effort":"${level}"`);
         if (listed !== sent || (!listed && request !== unset)) {
           found.push(`${row.model} (${row.base_url}): ${level}`);
@@ -408,7 +407,7 @@ describe("thinking levels of the catalog", () => {
         `${row.model}|${routedClientType(row.model, null)}`,
       );
       const fields = (entry: typeof row | undefined) =>
-        canonical([entry?.thinking_levels, entry?.default_thinking_level]);
+        canonical(entry?.thinking ?? null);
       if (vendor === undefined || fields(vendor) !== fields(row)) {
         wrong.push(row.model);
       }

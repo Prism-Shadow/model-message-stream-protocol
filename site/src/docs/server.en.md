@@ -94,7 +94,7 @@ Serving models: claude, gpt-5.5, qwen3.8
 
 | Route | Request | Answer |
 | --- | --- | --- |
-| `GET /v1/models` | | `{"object": "list", "data": [{"id": "claude", "object": "model", "created": …, "owned_by": "mmsp", "thinking_levels": […], "default_thinking_level": "high"}, …]}`, one entry per row, with the [thinking levels](/docs/configuration/#thinking_level) of its upstream where it has them |
+| `GET /v1/models` | | `{"object": "list", "data": [{"id": "claude", "object": "model", "created": …, "owned_by": "mmsp", "thinking": {"levels": […], "default": "high", "appliesAs": {…}}}, …]}`, one entry per row, with the [thinking levels](/docs/configuration/#thinking_level) of its upstream where it has them |
 | `POST /v1/stream` | `{"model", "messages", "config"}` | Server-sent events: one `data: <UniEvent>` per event, then `data: [DONE]` |
 | `GET /v1/metrics` | `?window=N` or `?from=F&to=T`, and `?columns=C`; optional | What the server has served since it started, and over a range; see [Metrics](#metrics) |
 

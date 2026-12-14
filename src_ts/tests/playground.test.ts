@@ -410,29 +410,41 @@ describe("Playground", () => {
     });
   });
 
-  // the level menu follows the chosen model, client type and base URL: a registry row's own levels
+  // the level menu follows the chosen model, client type and base URL: a registry row's `thinking`
   // where one matches, else the client's, and nothing where the client sends no level
   test.each([
     [
       "a model that tells all six apart",
       { model: "gpt-6.1-terra", client_type: "openai-official" },
       {
-        levels: ["none", "low", "medium", "high", "xhigh", "max"],
-        default: "medium",
+        thinking: {
+          levels: ["none", "low", "medium", "high", "xhigh", "max"],
+          default: "medium",
+          appliesAs: {},
+        },
       },
     ],
     [
       "a model that runs some levels as others",
       { model: "deepseek-flash", client_type: "deepseek-official" },
       {
-        levels: ["none", "low", "high", "max"],
-        default: "high",
+        thinking: {
+          levels: ["none", "low", "high", "max"],
+          default: "high",
+          appliesAs: { medium: "high", xhigh: "high" },
+        },
       },
     ],
     [
       "a model that cannot turn thinking off",
       { model: "gemini-3.1-flash-lite", client_type: "google-official" },
-      { levels: ["low", "medium", "high"], default: "medium" },
+      {
+        thinking: {
+          levels: ["low", "medium", "high"],
+          default: "medium",
+          appliesAs: { none: "low", xhigh: "high", max: "high" },
+        },
+      },
     ],
     [
       "a catalog endpoint not verified to take reasoning_effort",
@@ -441,7 +453,7 @@ describe("Playground", () => {
         client_type: "openai-chat",
         base_url: "https://api.fireworks.ai/inference/v1",
       },
-      { levels: [] },
+      {},
     ],
     [
       "a catalog endpoint that states its levels",
@@ -451,8 +463,11 @@ describe("Playground", () => {
         base_url: "https://api.fireworks.ai/inference/v1/",
       },
       {
-        levels: ["none", "low", "high", "max"],
-        default: "max",
+        thinking: {
+          levels: ["none", "low", "high", "max"],
+          default: "max",
+          appliesAs: {},
+        },
       },
     ],
     [
@@ -463,14 +478,17 @@ describe("Playground", () => {
         base_url: "https://llm.example.test/v1",
       },
       {
-        levels: ["none", "low", "medium", "high", "xhigh", "max"],
-        default: "high",
+        thinking: {
+          levels: ["none", "low", "medium", "high", "xhigh", "max"],
+          default: "high",
+          appliesAs: {},
+        },
       },
     ],
     [
       "a model id with no client type to route it",
       { model: "my-model" },
-      { levels: [] },
+      {},
     ],
   ])(
     "should list the thinking levels of %s",

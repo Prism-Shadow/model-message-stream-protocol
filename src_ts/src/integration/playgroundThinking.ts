@@ -14,22 +14,21 @@
 
 /**
  * The thinking levels the playground offers for the model, client type and base URL its page has
- * chosen (MMSP-RFC-0014): a registry row's own fields where one matches, else the ones the client
- * derives, so a model id typed in gets them too.
+ * chosen (MMSP-RFC-0014): a registry row's `thinking` where one matches, else what the client
+ * derives, so a model id typed in gets it too.
  */
 
-import { defaultThinkingLevelFor, thinkingLevelsFor } from "../clientThinking";
+import { thinkingInfo } from "../clientThinking";
 import { CLIENT_CREDENTIALS, routedClientType } from "../credentials";
 import { listSupportedModels } from "../registry";
-import { ThinkingLevel } from "../types";
+import type { ThinkingInfo } from "../thinkingLevels";
 
 /**
- * What the level menu shows: the levels in order, `none` among them only where it turns thinking
- * off, and the one to preselect. No levels means the client sends nothing for any level.
+ * What the level menu shows: the row's `thinking`, left out where no level is listed, so that the
+ * client sends nothing for any level.
  */
 export interface ThinkingChoices {
-  levels: ThinkingLevel[];
-  default?: ThinkingLevel;
+  thinking?: ThinkingInfo;
 }
 
 function trimmedUrl(url: string): string {
@@ -48,9 +47,9 @@ export function thinkingChoices(
   clientType: string | undefined,
   baseUrl: string | undefined,
 ): ThinkingChoices {
-  if (!model || !clientType) return { levels: [] };
+  if (!model || !clientType) return {};
   const routed = routedClientType(model, clientType);
-  if (routed === null) return { levels: [] };
+  if (routed === null) return {};
 
   const credentials = CLIENT_CREDENTIALS[routed];
   const endpoint = trimmedUrl(
@@ -64,15 +63,7 @@ export function thinkingChoices(
       entry.client === clientType &&
       trimmedUrl(entry.base_url) === endpoint,
   );
-  if (row !== undefined) {
-    return {
-      levels: row.thinking_levels ?? [],
-      default: row.default_thinking_level,
-    };
-  }
-
-  return {
-    levels: thinkingLevelsFor(model, clientType),
-    default: defaultThinkingLevelFor(model, clientType),
-  };
+  const thinking =
+    row !== undefined ? row.thinking : thinkingInfo(model, clientType);
+  return thinking === undefined ? {} : { thinking };
 }

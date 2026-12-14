@@ -32,12 +32,7 @@ from .errors import (
 from .legacy import normalize_legacy_messages
 from .plugin import ClientPlugin
 from .stream_items import StreamItems
-from .thinking_levels import (
-    ClientThinking,
-    applied_thinking_level_of,
-    default_thinking_level_of,
-    thinking_levels_of,
-)
+from .thinking_levels import ClientThinking, applied_thinking_level_of
 from .types import ContentItem, FinishReason, ThinkingLevel, UniConfig, UniEvent, UniMessage, UsageMetadata
 from .utils import is_debug_enabled
 
@@ -66,28 +61,6 @@ class LLMClient(ABC):
     # the client's level mapping, from its folder's thinking module; None where it sends no thinking
     # parameter (MMSP-RFC-0014)
     _thinking: ClientThinking | None = None
-
-    @classmethod
-    def thinking_levels(cls, model: str) -> list[ThinkingLevel]:
-        """
-        The thinking levels that send distinct thinking parameters to this model, from lowest to highest;
-        ``none`` among them exactly where it turns thinking off; empty where the client sends no thinking
-        parameter, or the same parameters naming no level for every level (MMSP-RFC-0014 §3.1).
-        """
-        return thinking_levels_of(cls._thinking, model)
-
-    @classmethod
-    def applied_thinking_level(cls, model: str, level: ThinkingLevel) -> ThinkingLevel | None:
-        """The listed level a request at this level runs as; None where the model has no listed levels."""
-        return applied_thinking_level_of(cls._thinking, model, level)
-
-    @classmethod
-    def default_thinking_level(cls, model: str) -> ThinkingLevel | None:
-        """
-        The default level of this model: the one its vendor documents, else the median of its listed levels;
-        None where it has no listed levels (MMSP-RFC-0014 §3.3).
-        """
-        return default_thinking_level_of(cls._thinking, model)
 
     @abstractmethod
     def transform_uni_config_to_model_config(self, config: UniConfig) -> Any:
@@ -208,7 +181,7 @@ class LLMClient(ABC):
         # an unlisted level runs as its listed one without an error; MMSP_DEBUG names the swap
         # (MMSP-RFC-0014 §3.6)
         if config.get("thinking_level") is not None and is_debug_enabled():
-            applied = self.applied_thinking_level(self._model, config["thinking_level"])
+            applied = applied_thinking_level_of(type(self)._thinking, self._model, config["thinking_level"])
             if applied is not None and applied != config["thinking_level"]:
                 print(
                     f"MMSP thinking level {ThinkingLevel(config['thinking_level']).value} runs as {applied.value} "

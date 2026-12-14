@@ -21,7 +21,7 @@ The server serves the rows of its models table. Each row is an upstream model, b
 named by its `server_model_id`; a row without a client type or a base URL gets the official client
 its model id names and that client's default endpoint. `POST /v1/stream` streams one stateless
 response of the model a request names, `GET /v1/models` lists the models in OpenAI's list shape with
-their upstreams' thinking fields (MMSP-RFC-0014), and `GET /v1/metrics`
+their upstreams' `thinking` (MMSP-RFC-0014), and `GET /v1/metrics`
 reports what the server has served since it started, and with `?window=N` or `?from=F&to=T` any range of
 the last 60 days in columns of 10 s to 12 h, which the playground's server page draws; `metrics_path` keeps
 that history in a file across restarts.
@@ -54,8 +54,8 @@ from werkzeug.exceptions import MethodNotAllowed, NotFound, RequestEntityTooLarg
 from .. import AutoLLMClient
 from ..abort_signal import AbortSignal
 from ..base_client import LLMClient
-from ..client_thinking import thinking_fields_for
-from ..thinking_levels import ThinkingFields
+from ..client_thinking import stated_thinking_info
+from ..thinking_levels import ThinkingInfo
 from ..wire import (
     DEFAULT_HOST,
     DEFAULT_PORT,
@@ -1099,7 +1099,7 @@ def create_server_app(
             raise ValueError(f"api_keys[{i}] must be a non-empty string.")
 
     # the thinking levels of each row's upstream, routed as its AutoLLMClient is (MMSP-RFC-0014 §3.7)
-    thinking: dict[str, ThinkingFields] = {}
+    thinking: dict[str, ThinkingInfo | None] = {}
     # after the whole table is checked, so every structural fault is reported before a client's own refusal
     upstreams: dict[str, LLMClient] = {}
     for i, row in enumerate(models):
@@ -1113,7 +1113,8 @@ def create_server_app(
                 client_type=row.get("client_type") or None,
             )
             client_type = row.get("client_type") or os.environ.get("CLIENT_TYPE") or None
-            thinking[row["server_model_id"]] = thinking_fields_for(row["model_id"], client_type)
+            # a server row states no levels, so an openai-chat upstream lists none (MMSP-RFC-0014 §3.6)
+            thinking[row["server_model_id"]] = stated_thinking_info(row["model_id"], client_type, {})
         except Exception as exc:
             raise ValueError(f"models[{i}] '{row['server_model_id']}': {str(exc) or type(exc).__name__}") from exc
     metrics = ServerMetrics(list(upstreams), path=metrics_path)
@@ -1256,7 +1257,13 @@ def create_server_app(
             {
                 "object": "list",
                 "data": [
-                    {"id": model_id, "object": "model", "created": created, "owned_by": "mmsp", **thinking[model_id]}
+                    {
+                        "id": model_id,
+                        "object": "model",
+                        "created": created,
+                        "owned_by": "mmsp",
+                        **({} if thinking[model_id] is None else {"thinking": thinking[model_id]}),
+                    }
                     for model_id in upstreams
                 ],
             }

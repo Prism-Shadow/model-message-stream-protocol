@@ -35,15 +35,7 @@ from .openai_chat import thinking as openai_chat
 from .openai_chat_vllm_adapter import thinking as openai_chat_vllm_adapter
 from .openai_official import thinking as openai_official
 from .openai_responses import thinking as openai_responses
-from .thinking_levels import (
-    ClientThinking,
-    ThinkingFields,
-    applied_thinking_level_of,
-    default_thinking_level_of,
-    thinking_fields_of,
-    thinking_levels_of,
-)
-from .types import ThinkingLevel
+from .thinking_levels import ClientThinking, ThinkingInfo, thinking_info_of
 from .zai_official import thinking as zai_official
 
 
@@ -83,12 +75,12 @@ def _client_thinking(model: str, client_type: str | None) -> ClientThinking | No
     return _CLIENT_THINKING.get(routed)
 
 
-def thinking_levels_for(model: str, client_type: str | None = None) -> list[ThinkingLevel]:
+def thinking_info(model: str, client_type: str | None = None) -> ThinkingInfo | None:
     """
-    The thinking levels that send distinct thinking parameters to this model through this client type,
-    from lowest to highest, ``none`` among them exactly where it turns thinking off; empty where the client
-    sends no thinking parameter, or the same parameters naming no level for every level. Works for any
-    model id, not only registry rows.
+    The thinking levels of any model id through a client type (MMSP-RFC-0014 §3.4): the levels that send
+    something different, ``none`` only where it turns thinking off, the default level, and the level each
+    other level runs as. Works for any model id, not only registry rows; None where no level is listed, so
+    that a request sends no thinking parameter.
 
     Args:
         model: The model id
@@ -97,40 +89,15 @@ def thinking_levels_for(model: str, client_type: str | None = None) -> list[Thin
     Raises:
         RoutingError: Where AutoLLMClient would raise it.
     """
-    return thinking_levels_of(_client_thinking(model, client_type), model)
+    return thinking_info_of(_client_thinking(model, client_type), model)
 
 
-def applied_thinking_level_for(model: str, client_type: str | None, level: ThinkingLevel) -> ThinkingLevel | None:
+def stated_thinking_info(model: str, client_type: str | None, stated: Mapping[str, Any]) -> ThinkingInfo | None:
     """
-    The listed level a request at this level runs as on this model and client type; None where the model
-    has no listed levels.
+    The thinking levels of a registry row: what its client derives, or the levels and default the row
+    states (MMSP-RFC-0014 §3.5).
 
     Raises:
         RoutingError: Where AutoLLMClient would raise it.
     """
-    return applied_thinking_level_of(_client_thinking(model, client_type), model, level)
-
-
-def default_thinking_level_for(model: str, client_type: str | None = None) -> ThinkingLevel | None:
-    """
-    The default level of this model through this client type (MMSP-RFC-0014 §3.3): the listed level of the
-    one its vendor documents, else the median of its listed levels, the higher middle one for an even count.
-    None where the model has no listed levels.
-
-    Raises:
-        RoutingError: Where AutoLLMClient would raise it.
-    """
-    return default_thinking_level_of(_client_thinking(model, client_type), model)
-
-
-def thinking_fields_for(
-    model: str, client_type: str | None, stated: Mapping[str, Any] | None = None
-) -> ThinkingFields:
-    """
-    The thinking fields of a registry or server row: what its client derives, or the levels and default the
-    row states (MMSP-RFC-0014 §3.5).
-
-    Raises:
-        RoutingError: Where AutoLLMClient would raise it.
-    """
-    return thinking_fields_of(_client_thinking(model, client_type), model, stated)
+    return thinking_info_of(_client_thinking(model, client_type), model, stated)

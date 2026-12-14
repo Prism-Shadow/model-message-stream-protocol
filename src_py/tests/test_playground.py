@@ -337,24 +337,30 @@ def test_chat_app_serves_the_registry_to_the_model_menu():
     assert {"model": "gpt-6.1-sol", "client": "openai-official", "base_url": "https://api.openai.com/v1"} in models
 
 
-# the level menu follows the chosen model, client type and base URL: a registry row's own levels where
+# the level menu follows the chosen model, client type and base URL: a registry row's ``thinking`` where
 # one matches, else the client's, and nothing where the client sends no level
 @pytest.mark.parametrize(
     ("config", "expected"),
     [
         pytest.param(
             {"model": "gpt-6.1-terra", "client_type": "openai-official"},
-            {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "medium"},
+            {"thinking": {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "medium", "appliesAs": {}}},
             id="a model that tells all six apart",
         ),
         pytest.param(
             {"model": "deepseek-flash", "client_type": "deepseek-official"},
-            {"levels": ["none", "low", "high", "max"], "default": "high"},
+            {
+                "thinking": {
+                    "levels": ["none", "low", "high", "max"],
+                    "default": "high",
+                    "appliesAs": {"medium": "high", "xhigh": "high"},
+                }
+            },
             id="a model that runs some levels as others",
         ),
         pytest.param(
             {"model": "gemini-3.1-flash-lite", "client_type": "google-official"},
-            {"levels": ["low", "medium", "high"], "default": "medium"},
+            {"thinking": {"levels": ["low", "medium", "high"], "default": "medium", "appliesAs": {"none": "low", "xhigh": "high", "max": "high"}}},
             id="a model that cannot turn thinking off",
         ),
         pytest.param(
@@ -363,7 +369,7 @@ def test_chat_app_serves_the_registry_to_the_model_menu():
                 "client_type": "openai-chat",
                 "base_url": "https://api.fireworks.ai/inference/v1",
             },
-            {"levels": []},
+            {},
             id="a catalog endpoint not verified to take reasoning_effort",
         ),
         pytest.param(
@@ -372,15 +378,15 @@ def test_chat_app_serves_the_registry_to_the_model_menu():
                 "client_type": "openai-chat",
                 "base_url": "https://api.fireworks.ai/inference/v1/",
             },
-            {"levels": ["none", "low", "high", "max"], "default": "max"},
+            {"thinking": {"levels": ["none", "low", "high", "max"], "default": "max", "appliesAs": {}}},
             id="a catalog endpoint that states its levels",
         ),
         pytest.param(
             {"model": "my-model", "client_type": "openai-chat", "base_url": "https://llm.example.test/v1"},
-            {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "high"},
+            {"thinking": {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "high", "appliesAs": {}}},
             id="a model id typed in for an endpoint the registry does not list",
         ),
-        pytest.param({"model": "my-model"}, {"levels": []}, id="a model id with no client type to route it"),
+        pytest.param({"model": "my-model"}, {}, id="a model id with no client type to route it"),
     ],
 )
 def test_chat_app_lists_the_thinking_levels_of_the_chosen_model(config, expected):

@@ -26,11 +26,10 @@ import pytest
 from mmsp import (
     AutoLLMClient,
     RoutingError,
+    ThinkingInfo,
     ThinkingLevel,
-    applied_thinking_level_for,
-    default_thinking_level_for,
     list_supported_models,
-    thinking_levels_for,
+    thinking_info,
 )
 from mmsp.credentials import CLIENT_CREDENTIALS, routed_client_type
 
@@ -39,8 +38,8 @@ LEVELS = list(ThinkingLevel)
 ALL = ["none", "low", "medium", "high", "xhigh", "max"]
 ON = ["low", "medium", "high", "xhigh", "max"]
 
-# One model of each family and client type: its listed levels, its default level (documented, or else the
-# median of the listed levels), and whether thinking can be turned off. Mirrored in thinking-levels.test.ts.
+# One model of each family and client type: its listed levels and its default level (documented, or else the
+# median of the listed levels). Mirrored in thinking-levels.test.ts.
 FAMILY_CASES = [
     ("gpt-6.1-terra", "openai-official", ALL, "medium"),
     # GPT-6 Astra has no off switch, so none runs at low; its default is the median
@@ -104,6 +103,13 @@ FAMILY_CASES = [
 MESSAGES = [{"role": "user", "content_items": [{"type": "text.done", "text": "Hi"}]}]
 
 
+def _applied_of(info: ThinkingInfo | None, level: ThinkingLevel) -> ThinkingLevel | None:
+    """The listed level a request at this level runs as; None where nothing is sent for it."""
+    if info is None:
+        return None
+    return level if level in info["levels"] else info["appliesAs"].get(level)
+
+
 def _client(model: str, client_type: str, base_url: str | None = None) -> Any:
     api_key = "test-access,test-secret" if base_url and base_url.startswith("bedrock://") else "test-key"
     return AutoLLMClient(model=model, api_key=api_key, base_url=base_url, client_type=client_type)._client  # noqa: SLF001
@@ -138,7 +144,8 @@ async def _disagreements(model: str, client_type: str, base_url: str | None = No
     upstream = routed_client_type(model, None) if routed_client_type(model, client_type) == "mmsp" else None
     inner = _client(model, client_type, base_url) if upstream is None else _client(model, upstream)
     requests = [await _request_at(inner, level) for level in LEVELS]
-    applied = [applied_thinking_level_for(model, client_type, level) for level in LEVELS]
+    info = thinking_info(model, client_type)
+    applied = [_applied_of(info, level) for level in LEVELS]
     found = []
     for i in range(len(LEVELS)):
         for j in range(i + 1, len(LEVELS)):
@@ -155,12 +162,12 @@ async def _disagreements(model: str, client_type: str, base_url: str | None = No
 def test_a_family_lists_its_levels_and_default(
     model: str, client_type: str, levels: list[str], default_level: str | None
 ):
-    assert thinking_levels_for(model, client_type) == levels
-    assert default_thinking_level_for(model, client_type) == default_level
-    # the client class answers the same as the module function
-    client_class = type(_client(model, client_type))
-    assert client_class.thinking_levels(model) == levels
-    assert client_class.default_thinking_level(model) == default_level
+    info = thinking_info(model, client_type)
+    assert (info["levels"] if info else []) == levels
+    assert (info["default"] if info else None) == default_level
+    if info is not None:
+        # every level a model does not list runs as one it lists
+        assert sorted(info["appliesAs"]) == sorted(level for level in ALL if level not in levels)
 
 
 @pytest.mark.asyncio
@@ -172,28 +179,35 @@ async def test_a_family_builds_a_distinct_request_for_each_listed_level(
 
 
 def test_an_unlisted_level_runs_as_the_listed_level_its_group_names():
-    assert applied_thinking_level_for("deepseek-v4-flash", "deepseek-official", ThinkingLevel.XHIGH) == "high"
-    assert applied_thinking_level_for("gpt-6-astra", "openai-official", ThinkingLevel.NONE) == "low"
-    assert applied_thinking_level_for("glm-5.1", "zai-official", ThinkingLevel.MAX) == "low"
-    # a model without listed levels applies none
-    assert applied_thinking_level_for("kimi-k2.7-code", "moonshot-official", ThinkingLevel.HIGH) is None
+    assert thinking_info("deepseek-v4-flash", "deepseek-official") == {
+        "levels": ["none", "low", "high", "max"],
+        "default": "high",
+        "appliesAs": {"medium": "high", "xhigh": "high"},
+    }
+    assert thinking_info("gpt-6-astra", "openai-official")["appliesAs"] == {"none": "low"}
+    assert thinking_info("glm-5.1", "zai-official")["appliesAs"] == {
+        "medium": "low",
+        "high": "low",
+        "xhigh": "low",
+        "max": "low",
+    }
+    # a model without listed levels has no thinking info: nothing is sent
+    assert thinking_info("kimi-k2.7-code", "moonshot-official") is None
 
 
 def test_routes_a_model_id_without_a_client_type_by_its_family_reading_no_client_type(
     monkeypatch: pytest.MonkeyPatch,
 ):
     monkeypatch.setenv("CLIENT_TYPE", "openai-chat")
-    assert thinking_levels_for("deepseek-v4-flash") == ["none", "low", "high", "max"]
-    assert default_thinking_level_for("deepseek-v4-flash") == "high"
+    assert thinking_info("deepseek-v4-flash")["levels"] == ["none", "low", "high", "max"]
+    assert thinking_info("deepseek-v4-flash")["default"] == "high"
 
 
 def test_refuses_what_auto_llm_client_refuses():
     with pytest.raises(RoutingError):
-        thinking_levels_for("no-such-family-1")
+        thinking_info("no-such-family-1")
     with pytest.raises(RoutingError):
-        thinking_levels_for("gpt-6.1-terra", "no-such-client")
-    with pytest.raises(RoutingError):
-        default_thinking_level_for("no-such-family-1")
+        thinking_info("gpt-6.1-terra", "no-such-client")
 
 
 def _is_stated(row: dict[str, Any]) -> bool:
@@ -205,23 +219,29 @@ def test_every_row_lists_a_subset_of_what_its_client_derives_low_to_high_with_a_
     wrong = []
     for row in list_supported_models():
         where = f"{row['model']} ({row['base_url']})"
-        derived = thinking_levels_for(row["model"], row["client"])
-        listed = row.get("thinking_levels", [])
-        if [level for level in derived if level in listed] != listed:
-            wrong.append(f"{where}: {listed} not within {derived}")
-        if "thinking_levels" in row and not row["thinking_levels"]:
-            wrong.append(f"{where}: an empty list is omitted")
-        if not listed:
-            if "default_thinking_level" in row:
-                wrong.append(f"{where}: a default without levels")
+        derived = thinking_info(row["model"], row["client"])
+        derived_levels = derived["levels"] if derived else []
+        thinking = row.get("thinking")
+        listed = thinking["levels"] if thinking else []
+        if [level for level in derived_levels if level in listed] != listed:
+            wrong.append(f"{where}: {listed} not within {derived_levels}")
+        if thinking is None:
             continue
-        default_level = row.get("default_thinking_level")
-        if default_level is not None and default_level not in listed:
+        if not listed:
+            wrong.append(f"{where}: thinking without levels")
+            continue
+        default_level = thinking["default"]
+        if default_level not in listed:
             wrong.append(f"{where}: default {default_level} is not listed")
-        if not _is_stated(row) and default_level != default_thinking_level_for(row["model"], row["client"]):
+        if not _is_stated(row) and default_level != (derived["default"] if derived else None):
             wrong.append(f"{where}: default {default_level} is not derived")
-        if default_level is None:
-            wrong.append(f"{where}: no default")
+        # every level runs as a listed one, except on an openai-chat row, which sends nothing for a level it
+        # does not list
+        covered = [level for level in LEVELS if _applied_of(thinking, level) is not None]
+        if not _is_stated(row) and len(covered) != len(LEVELS):
+            wrong.append(f"{where}: only {covered} run as a listed level")
+        if _is_stated(row) and thinking["appliesAs"]:
+            wrong.append(f"{where}: an openai-chat row runs no level as another")
     assert wrong == []
 
 
@@ -248,7 +268,7 @@ async def test_an_openai_chat_row_is_sent_reasoning_effort_for_the_levels_it_lis
         )
         for level in LEVELS:
             request = await _request_at(inner, level)
-            listed = level in row.get("thinking_levels", [])
+            listed = level in (row["thinking"]["levels"] if "thinking" in row else [])
             sent = f'"reasoning_effort": "{level.value}"' in request
             if listed != sent or (not listed and request != unset):
                 found.append(f"{row['model']} ({row['base_url']}): {level.value}")
@@ -259,9 +279,8 @@ def test_a_penguin_go_row_lists_the_levels_of_the_same_model_on_its_vendor_s_end
     rows = list_supported_models()
     official = {f"{row['model']}|{row['client']}": row for row in rows if "go.penguin.ooo" not in row["base_url"]}
 
-    def fields(entry: dict[str, Any] | None) -> tuple[Any, ...]:
-        entry = entry or {}
-        return (entry.get("thinking_levels"), entry.get("default_thinking_level"))
+    def fields(entry: dict[str, Any] | None) -> Any:
+        return (entry or {}).get("thinking")
 
     wrong = []
     for row in rows:

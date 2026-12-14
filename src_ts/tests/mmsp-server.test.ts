@@ -1576,16 +1576,18 @@ describe("MMSP server models", () => {
           object: "model",
           created,
           owned_by: "mmsp",
-          thinking_levels: ON_LEVELS,
-          default_thinking_level: "high",
+          thinking: {
+            levels: ON_LEVELS,
+            default: "high",
+            appliesAs: { none: "low" },
+          },
         },
         {
           id: "gpt-5.5",
           object: "model",
           created,
           owned_by: "mmsp",
-          thinking_levels: ALL_LEVELS,
-          default_thinking_level: "medium",
+          thinking: { levels: ALL_LEVELS, default: "medium", appliesAs: {} },
         },
       ],
     });
@@ -1620,16 +1622,22 @@ describe("MMSP server models", () => {
         object: "model",
         owned_by: "mmsp",
         // DeepSeek settles medium and xhigh on high, and thinks at high when asked nothing
-        thinking_levels: ["none", "low", "high", "max"],
-        default_thinking_level: "high",
+        thinking: {
+          levels: ["none", "low", "high", "max"],
+          default: "high",
+          appliesAs: { medium: "high", xhigh: "high" },
+        },
       },
       {
         id: "astra",
         object: "model",
         owned_by: "mmsp",
         // GPT-6 Astra has no off switch, so none runs at low; its default is the median
-        thinking_levels: ON_LEVELS,
-        default_thinking_level: "high",
+        thinking: {
+          levels: ON_LEVELS,
+          default: "high",
+          appliesAs: { none: "low" },
+        },
       },
       // an openai-chat upstream is sent no reasoning_effort unless a request asks, and no level
       // is listed for an endpoint that is not verified to take it

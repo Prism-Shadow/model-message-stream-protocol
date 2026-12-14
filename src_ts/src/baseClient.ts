@@ -24,17 +24,11 @@ import type { Tracer } from "./integration/tracer";
 import { normalizeLegacyMessages } from "./legacy";
 import type { ClientPlugin } from "./plugin";
 import { StreamItems } from "./streamItems";
-import {
-  ClientThinking,
-  appliedThinkingLevelOf,
-  defaultThinkingLevelOf,
-  thinkingLevelsOf,
-} from "./thinkingLevels";
+import { ClientThinking, appliedThinkingLevelOf } from "./thinkingLevels";
 import {
   ContentItem,
   DeltaContentItem,
   FinishReason,
-  ThinkingLevel,
   UniConfig,
   UniEvent,
   UniMessage,
@@ -94,35 +88,6 @@ export abstract class LLMClient {
     this._model = "";
     this._history = [];
     this._inFlight = null;
-  }
-
-  /**
-   * The thinking levels that send distinct thinking parameters to this model, from lowest to
-   * highest, `none` among them exactly where it turns thinking off; empty where the client sends no
-   * thinking parameter, or the same parameters naming no level for every level (MMSP-RFC-0014
-   * §3.1).
-   */
-  static thinkingLevels(model: string): ThinkingLevel[] {
-    return thinkingLevelsOf(this._thinking, model);
-  }
-
-  /**
-   * The listed level a request at this level runs as; undefined where the model has no listed
-   * levels.
-   */
-  static appliedThinkingLevel(
-    model: string,
-    level: ThinkingLevel,
-  ): ThinkingLevel | undefined {
-    return appliedThinkingLevelOf(this._thinking, model, level);
-  }
-
-  /**
-   * The default level of this model: the one its vendor documents, else the median of its listed
-   * levels; undefined where it has no listed levels (MMSP-RFC-0014 §3.3).
-   */
-  static defaultThinkingLevel(model: string): ThinkingLevel | undefined {
-    return defaultThinkingLevelOf(this._thinking, model);
   }
 
   /**
@@ -251,9 +216,11 @@ export abstract class LLMClient {
     // an unlisted level runs as its listed one without an error; MMSP_DEBUG names the swap
     // (MMSP-RFC-0014 §3.6)
     if (config.thinking_level !== undefined && isDebugEnabled()) {
-      const applied = (
-        this.constructor as typeof LLMClient
-      ).appliedThinkingLevel(this._model, config.thinking_level);
+      const applied = appliedThinkingLevelOf(
+        (this.constructor as typeof LLMClient)._thinking,
+        this._model,
+        config.thinking_level,
+      );
       if (applied !== undefined && applied !== config.thinking_level) {
         console.warn(
           `MMSP thinking level ${config.thinking_level} runs as ${applied} on ${this._model} (${clientName})`,

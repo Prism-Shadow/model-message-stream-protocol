@@ -12,7 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { thinkingFieldsFor } from "./clientThinking";
+import { statedThinkingInfo } from "./clientThinking";
+import type { ThinkingInfo } from "./thinkingLevels";
 import { ThinkingLevel } from "./types";
 
 // "Embed" is an embedding vector, and "Web" the pages a web tool answers with (`webtool.done`)
@@ -51,19 +52,9 @@ export interface ModelPricing {
  * stores its first tier, and a price by time of day its off-peak rate. A running promotion is not
  * recorded: applying one is the consumer's job.
  *
- * The thinking fields come from the row's client (`thinkingLevelsFor`, MMSP-RFC-0014) and are all
- * omitted where it sends no thinking parameter, or the same parameters naming no level for every
- * level. `thinking_levels` are the levels that send distinct thinking parameters to the model, from
- * lowest to highest; `none` is among them exactly where it turns thinking off.
- * `default_thinking_level` is the level its vendor documents for a request without
- * `thinking_level`, else the median of the listed levels (§3.3). Every row that lists levels has a
- * default, so a consumer always stores and shows an explicit level.
- *
- * A row sets `thinking_levels` itself only for a model that never reasons, a gateway that treats
- * the levels otherwise, or an openai-chat endpoint, with a comment saying why, and only to a subset
- * of what its client derives. An openai-chat row lists levels only where its endpoint is verified
- * to take `reasoning_effort`, and sets `default_thinking_level` to the one the endpoint
- * documents, else leaves it to the median.
+ * `thinking` is what `thinkingInfo` gives for the row's model and client (MMSP-RFC-0014), omitted
+ * where no level is listed: the levels, `none` only where it turns thinking off, the default level
+ * (the one the vendor documents, else the median), and the level each other level runs as.
  */
 export interface SupportedModel {
   model: string;
@@ -73,9 +64,20 @@ export interface SupportedModel {
   output_modalities: Modality[];
   context_window?: number;
   pricing?: ModelPricing;
+  thinking?: ThinkingInfo;
+}
+
+/**
+ * A registry row as written: an entry sets `thinking_levels` itself only for a model that never
+ * reasons, a gateway that treats the levels otherwise, or an openai-chat endpoint, with a comment
+ * saying why, and only to a subset of what its client derives. An openai-chat entry lists levels
+ * only where its endpoint is verified to take `reasoning_effort`, and sets
+ * `default_thinking_level` to the one the endpoint documents, else leaves it to the median.
+ */
+type RegistryEntry = Omit<SupportedModel, "thinking"> & {
   thinking_levels?: ThinkingLevel[];
   default_thinking_level?: ThinkingLevel;
-}
+};
 
 const GOOGLE = "https://generativelanguage.googleapis.com";
 const ANTHROPIC = "https://api.anthropic.com";
@@ -136,7 +138,7 @@ function cny(prompt: number, output: number, cached?: number): ModelPricing {
 // `--- <platform> (<rows>; <key>; <sources>, read <date>)`, then its notes.
 // Gateway rows list only the input modalities their client can send: the
 // OpenAI-protocol clients carry text and images, not video, and audio only to a transcription.
-const SUPPORTED_MODELS: SupportedModel[] = [
+const SUPPORTED_MODELS: RegistryEntry[] = [
   // --- Official vendor endpoints (70 rows; each vendor's own key variable; list prices from each
   // vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
   {
@@ -4240,6 +4242,15 @@ function convertPricing(
 }
 
 /**
+ * The `thinking` field of a row, left out where no level is listed.
+ */
+function withThinking(thinking: ThinkingInfo | undefined): {
+  thinking?: ThinkingInfo;
+} {
+  return thinking === undefined ? {} : { thinking };
+}
+
+/**
  * List supported models with base URL, client, modalities, context window,
  * pricing, and thinking levels.
  *
@@ -4251,7 +4262,7 @@ function convertPricing(
  * (cached_tokens, prompt_tokens, response_tokens; thoughts_tokens are billed at
  * the response_tokens price), stored in USD and converted to `currency` at
  * 7 CNY/USD on request; `SupportedModel` says which price each platform's rows
- * store. Each row's thinking fields come from its client, or from the levels the row states
+ * store. Each row's `thinking` comes from its client, or from the levels the row states
  * (MMSP-RFC-0014).
  */
 export function listSupportedModels(
@@ -4269,10 +4280,12 @@ export function listSupportedModels(
       ...(entry.pricing
         ? { pricing: convertPricing(entry.pricing, currency) }
         : {}),
-      ...thinkingFieldsFor(entry.model, entry.client, {
-        thinking_levels: statedLevels,
-        default_thinking_level: statedDefault,
-      }),
+      ...withThinking(
+        statedThinkingInfo(entry.model, entry.client, {
+          levels: statedLevels,
+          default: statedDefault,
+        }),
+      ),
     }),
   );
 }

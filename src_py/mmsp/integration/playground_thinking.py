@@ -14,14 +14,14 @@
 
 """
 The thinking levels the playground offers for the model, client type and base URL its page has chosen
-(MMSP-RFC-0014): a registry row's own fields where one matches, else the ones the client derives, so a
-model id typed in gets them too. Mirrors playgroundThinking.ts.
+(MMSP-RFC-0014): a registry row's ``thinking`` where one matches, else what the client derives, so a model
+id typed in gets it too. Mirrors playgroundThinking.ts.
 """
 
 import os
 from typing import Any
 
-from ..client_thinking import default_thinking_level_for, thinking_levels_for
+from ..client_thinking import thinking_info
 from ..credentials import CLIENT_CREDENTIALS, routed_client_type
 from ..registry import list_supported_models
 
@@ -32,9 +32,8 @@ def _trimmed_url(url: str) -> str:
 
 def thinking_choices(model: str | None, client_type: str | None, base_url: str | None) -> dict[str, Any]:
     """
-    The thinking choices of a model through a client type and base URL: the levels in order (``levels``),
-    ``none`` among them only where it turns thinking off, and the one to preselect (``default``). No levels
-    means the client sends nothing for any level.
+    The thinking choices of a model through a client type and base URL: the row's ``thinking``, left out
+    where no level is listed, so that the client sends nothing for any level.
 
     Args:
         model: The model id
@@ -42,22 +41,16 @@ def thinking_choices(model: str | None, client_type: str | None, base_url: str |
         base_url: The base URL typed in, else the client's default endpoint
     """
     if not model or not client_type:
-        return {"levels": []}
+        return {}
     routed = routed_client_type(model, client_type)
     if routed is None:
-        return {"levels": []}
+        return {}
 
     credentials = CLIENT_CREDENTIALS[routed]
     endpoint = _trimmed_url(base_url or os.getenv(credentials.base_url_env) or credentials.default_base_url)
     for entry in list_supported_models():
         if entry["model"] == model and entry["client"] == client_type and _trimmed_url(entry["base_url"]) == endpoint:
-            choices: dict[str, Any] = {"levels": list(entry.get("thinking_levels", []))}
-            if "default_thinking_level" in entry:
-                choices["default"] = entry["default_thinking_level"]
-            return choices
+            return {"thinking": entry["thinking"]} if "thinking" in entry else {}
 
-    choices = {"levels": thinking_levels_for(model, client_type)}
-    default_level = default_thinking_level_for(model, client_type)
-    if default_level is not None:
-        choices["default"] = default_level
-    return choices
+    thinking = thinking_info(model, client_type)
+    return {} if thinking is None else {"thinking": thinking}

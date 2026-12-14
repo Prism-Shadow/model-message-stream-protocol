@@ -3487,7 +3487,7 @@ export function createChatApp(): Express {
                   client_type: effectiveClientType(),
                   base_url: document.getElementById('baseUrlInput').value.trim()
               };
-              let choices = { levels: [] };
+              let choices = {};
               try {
                   const response = await fetch('/api/thinking', {
                       method: 'POST',
@@ -3498,7 +3498,7 @@ export function createChatApp(): Express {
                       choices = await response.json();
                   }
               } catch (error) {
-                  choices = { levels: [] };
+                  choices = {};
               }
               if (ticket !== thinkingTicket) {
                   return;
@@ -3510,7 +3510,8 @@ export function createChatApp(): Express {
               const root = document.getElementById('thinkingLevelCombobox');
               const menu = document.getElementById('thinkingLevelComboboxMenu');
               const value = document.getElementById('thinkingLevelSelect');
-              const levels = choices.levels || [];
+              const thinking = choices.thinking || { levels: [] };
+              const levels = thinking.levels;
               // the same model keeps the level chosen for it, a page load the level it was left at, and
               // another model starts from its default
               const kept = restoredThinkingLevel || (key === thinkingKey ? value.value : '');
@@ -3529,7 +3530,7 @@ export function createChatApp(): Express {
                   option.setAttribute('data-combobox-option', '');
                   option.dataset.value = level;
                   option.dataset.label = THINKING_LABELS[level] || level;
-                  option.dataset.description = level === choices.default ? level + ' · default' : level;
+                  option.dataset.description = level === thinking.default ? level + ' · default' : level;
                   option.onclick = () => selectComboboxOption('thinkingLevelCombobox', option);
                   const label = document.createElement('span');
                   label.textContent = option.dataset.label;
@@ -3538,7 +3539,7 @@ export function createChatApp(): Express {
                   if (level === kept) {
                       chosen = option;
                   }
-                  if (level === choices.default) {
+                  if (level === thinking.default) {
                       preselected = option;
                   }
               });

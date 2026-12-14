@@ -58,10 +58,10 @@ const price = (value: number | undefined) => (value === undefined ? undefined : 
 // (MMSP-RFC-0014)
 const LEVELS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
 const thinkingName = (level: string) => (level === "none" ? `none (${s.thinking.off})` : level);
-const thinkingSummary = (row: { thinking_levels?: string[]; default_thinking_level?: string }) =>
+const thinkingSummary = (thinking: { levels: string[]; default: string }) =>
   s.thinking.listed
-    .replace("{levels}", row.thinking_levels!.map(thinkingName).join(" · "))
-    .replace("{default}", thinkingName(row.default_thinking_level!));
+    .replace("{levels}", thinking.levels.map(thinkingName).join(" · "))
+    .replace("{default}", thinkingName(thinking.default));
 // the providers the rows name, once each, in the order they first appear; a row points at its
 // provider by index (data-p), and the dialog reads the name and key variable of its kit from here
 const kitProviders: KitProvider[] = [];
@@ -229,8 +229,8 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
           const metric = "mono text-right text-[13px] tabular-nums whitespace-nowrap";
           const entry = kitEntry(row);
           // the thinking levels as plain strings, to match against the ladder's six
-          const levels: string[] = row.thinking_levels ?? [];
-          const defaultLevel: string | undefined = row.default_thinking_level;
+          const levels: string[] = row.thinking?.levels ?? [];
+          const defaultLevel: string | undefined = row.thinking?.default;
           return (
             <tr
               data-row
@@ -250,7 +250,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
               data-status={probe?.status}
               data-ttft={probe?.ttft_ms ?? undefined}
               data-tps={probe?.tps ?? undefined}
-              data-thinking={row.thinking_levels ? "" : undefined}
+              data-thinking={row.thinking ? "" : undefined}
             >
               <td data-cell="model">
                 <span class="flex min-w-0 items-center gap-2">
@@ -282,8 +282,8 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
                 </span>
               </td>
               <td data-cell="thinking" data-label={columns.thinking}>
-                {row.thinking_levels ? (
-                  <span class="flex items-center gap-2" title={thinkingSummary(row)} data-thinking-summary={thinkingSummary(row)}>
+                {row.thinking ? (
+                  <span class="flex items-center gap-2" title={thinkingSummary(row.thinking)} data-thinking-summary={thinkingSummary(row.thinking)}>
                     <span class="thinking-ladder" aria-hidden="true">
                       {LEVELS.map((level, rung) => (
                         <span

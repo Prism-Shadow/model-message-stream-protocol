@@ -34,15 +34,7 @@ import * as openaiChat from "./openai_chat/thinking";
 import * as openaiChatVllmAdapter from "./openai_chat_vllm_adapter/thinking";
 import * as openaiOfficial from "./openai_official/thinking";
 import * as openaiResponses from "./openai_responses/thinking";
-import {
-  ClientThinking,
-  ThinkingFields,
-  appliedThinkingLevelOf,
-  defaultThinkingLevelOf,
-  thinkingFieldsOf,
-  thinkingLevelsOf,
-} from "./thinkingLevels";
-import { ThinkingLevel } from "./types";
+import { ClientThinking, ThinkingInfo, thinkingInfoOf } from "./thinkingLevels";
 import * as zaiOfficial from "./zai_official/thinking";
 
 /**
@@ -91,64 +83,32 @@ function clientThinking(
 }
 
 /**
- * The thinking levels that send distinct thinking parameters to this model through this client
- * type, from lowest to highest, `none` among them exactly where it turns thinking off; empty where
- * the client sends no thinking parameter, or the same parameters naming no level for every level.
- * Works for any model id, not only registry rows.
+ * The thinking levels of any model id through a client type (MMSP-RFC-0014 §3.4): the levels that
+ * send something different, `none` only where it turns thinking off, the default level, and the
+ * level each other level runs as. Works for any model id, not only registry rows; undefined where
+ * no level is listed, so that a request sends no thinking parameter.
  *
  * @param model - The model id
  * @param clientType - The client type, or none to route by the model id's family
  * @throws RoutingError Where AutoLLMClient would throw it.
  */
-export function thinkingLevelsFor(
+export function thinkingInfo(
   model: string,
   clientType?: string | null,
-): ThinkingLevel[] {
-  return thinkingLevelsOf(clientThinking(model, clientType), model);
+): ThinkingInfo | undefined {
+  return thinkingInfoOf(clientThinking(model, clientType), model);
 }
 
 /**
- * The listed level a request at this level runs as on this model and client type; undefined where
- * the model has no listed levels.
+ * The thinking levels of a registry row: what its client derives, or the levels and default the
+ * row states (MMSP-RFC-0014 §3.5).
  *
  * @throws RoutingError Where AutoLLMClient would throw it.
  */
-export function appliedThinkingLevelFor(
+export function statedThinkingInfo(
   model: string,
   clientType: string | null | undefined,
-  level: ThinkingLevel,
-): ThinkingLevel | undefined {
-  return appliedThinkingLevelOf(
-    clientThinking(model, clientType),
-    model,
-    level,
-  );
-}
-
-/**
- * The default level of this model through this client type (MMSP-RFC-0014 §3.3): the listed level
- * of the one its vendor documents, else the median of its listed levels, the higher middle one for
- * an even count. Undefined where the model has no listed levels.
- *
- * @throws RoutingError Where AutoLLMClient would throw it.
- */
-export function defaultThinkingLevelFor(
-  model: string,
-  clientType?: string | null,
-): ThinkingLevel | undefined {
-  return defaultThinkingLevelOf(clientThinking(model, clientType), model);
-}
-
-/**
- * The thinking fields of a registry or server row: what its client derives, or the levels and
- * default the row states (MMSP-RFC-0014 §3.5).
- *
- * @throws RoutingError Where AutoLLMClient would throw it.
- */
-export function thinkingFieldsFor(
-  model: string,
-  clientType: string | null | undefined,
-  stated?: Parameters<typeof thinkingFieldsOf>[2],
-): ThinkingFields {
-  return thinkingFieldsOf(clientThinking(model, clientType), model, stated);
+  stated: NonNullable<Parameters<typeof thinkingInfoOf>[2]>,
+): ThinkingInfo | undefined {
+  return thinkingInfoOf(clientThinking(model, clientType), model, stated);
 }

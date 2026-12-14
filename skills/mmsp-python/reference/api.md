@@ -58,20 +58,19 @@ def list_supported_models(currency: Literal["USD", "CNY"] = "USD") -> list[Suppo
     Each entry carries (model, base_url, client) - mapping onto the AutoLLMClient
     constructor (model, base_url, client_type) - plus input/output modalities
     (Text/Image/Video/Audio/Embed/Web), context_window, per-million-token pricing in the
-    requested currency (official list prices, converted at 7 CNY/USD), and thinking_levels and
-    default_thinking_level where the model tells levels apart; every entry with levels has a default."""
+    requested currency (official list prices, converted at 7 CNY/USD), and ``thinking`` (a ThinkingInfo)
+    where the model tells levels apart."""
 
-def thinking_levels_for(model: str, client_type: str | None = None) -> list[ThinkingLevel]:
-    """The thinking levels that send something different to this model through this client type,
-    lowest to highest (["none", "low", "high", "max"] for deepseek-v4-flash); none is listed only where
-    it turns thinking off; empty where all six send the same. Any model id works. Without a client type the model id's family picks the client."""
+class ThinkingInfo(TypedDict):
+    levels: list[ThinkingLevel]  # lowest to highest; "none" only if it turns thinking off
+    default: ThinkingLevel  # the vendor's documented one, else the higher-middle median; always in levels
+    appliesAs: dict[ThinkingLevel, ThinkingLevel]  # each unlisted level, with the listed level it runs as
 
-def default_thinking_level_for(model: str, client_type: str | None = None) -> ThinkingLevel | None:
-    """The default level: the one the vendor documents for a request without thinking_level, else
-    the median of the listed levels; None without levels."""
-
-def applied_thinking_level_for(model: str, client_type: str | None, level: ThinkingLevel) -> ThinkingLevel | None:
-    """The listed level a level runs as (XHIGH runs as HIGH on deepseek-v4-flash)."""
+def thinking_info(model: str, client_type: str | None = None) -> ThinkingInfo | None:
+    """The thinking levels of any model id through a client type:
+    {"levels": ["none", "low", "high", "max"], "default": "high", "appliesAs": {"medium": "high", "xhigh": "high"}}
+    for deepseek-v4-flash; None where no level is listed, so nothing is sent. Without a client type the
+    model id's family picks the client."""
 
 def normalize_legacy_messages(messages: list[UniMessage]) -> list[UniMessage]:
     """Convert messages saved before 0.5.0 to the `.done` item types; messages already
@@ -85,7 +84,7 @@ All MMSP errors subclass `MMSPError` (a `ValueError`; `ProviderStreamError` is a
 values (e.g. `temperature` or `tool_choice` on models that reject them) raise
 `UnsupportedParameterError`, which carries `client` and `parameter` attributes. Thinking
 levels never raise: every client maps each `ThinkingLevel` to the closest supported level,
-and `thinking_levels_for` lists the levels a model tells apart; `MMSP_DEBUG` logs one line when a
+and `thinking_info` lists the levels a model tells apart; `MMSP_DEBUG` logs one line when a
 level runs as another.
 Errors raised while streaming (`ToolCallArgumentParseError`, `EmptyResponseError`,
 `IncompleteStreamError`, `StreamProtocolError`) are listed in [Data models](data-models.md#errors).
