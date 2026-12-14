@@ -33,10 +33,10 @@
       ],
       "finish_reason": "stop",
       "usage_metadata": {
-        "cached_tokens": 128,
-        "prompt_tokens": 305,
-        "thoughts_tokens": 34,
-        "response_tokens": 61
+        "cached_tokens": {"text": 128, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "prompt_tokens": {"text": 305, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "thoughts_tokens": {"text": 34, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "response_tokens": {"text": 61, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -95,10 +95,10 @@
       ],
       "finish_reason": "stop",
       "usage_metadata": {
-        "cached_tokens": 384,
-        "prompt_tokens": 90,
-        "thoughts_tokens": 30,
-        "response_tokens": 28
+        "cached_tokens": {"text": 384, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "prompt_tokens": {"text": 90, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "thoughts_tokens": {"text": 30, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "response_tokens": {"text": 28, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -153,10 +153,10 @@
       ],
       "finish_reason": "stop",
       "usage_metadata": {
-        "cached_tokens": 0,
-        "prompt_tokens": 139,
-        "thoughts_tokens": 21,
-        "response_tokens": 88
+        "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "prompt_tokens": {"text": 139, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "thoughts_tokens": {"text": 21, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "response_tokens": {"text": 88, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -200,10 +200,10 @@
       ],
       "finish_reason": "stop",
       "usage_metadata": {
-        "cached_tokens": 0,
-        "prompt_tokens": 139,
-        "thoughts_tokens": 21,
-        "response_tokens": 88
+        "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "prompt_tokens": {"text": 139, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "thoughts_tokens": {"text": 21, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "response_tokens": {"text": 88, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -317,9 +317,9 @@
       "finish_reason": "tool_call",
       "usage_metadata": {
         "cached_tokens": null,
-        "prompt_tokens": 185,
-        "thoughts_tokens": 50,
-        "response_tokens": 53
+        "prompt_tokens": {"text": 185, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "thoughts_tokens": {"text": 50, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "response_tokens": {"text": 53, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -408,10 +408,10 @@
       ],
       "finish_reason": "tool_call",
       "usage_metadata": {
-        "cached_tokens": 0,
-        "prompt_tokens": 177,
-        "thoughts_tokens": 26,
-        "response_tokens": 13
+        "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "prompt_tokens": {"text": 177, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "thoughts_tokens": {"text": 26, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "response_tokens": {"text": 13, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -476,10 +476,10 @@
       ],
       "finish_reason": "tool_call",
       "usage_metadata": {
-        "cached_tokens": 128,
-        "prompt_tokens": 48,
-        "thoughts_tokens": 26,
-        "response_tokens": 13
+        "cached_tokens": {"text": 128, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "prompt_tokens": {"text": 48, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "thoughts_tokens": {"text": 26, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "response_tokens": {"text": 13, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -528,10 +528,10 @@
       ],
       "finish_reason": "tool_call",
       "usage_metadata": {
-        "cached_tokens": 0,
-        "prompt_tokens": 177,
-        "thoughts_tokens": 27,
-        "response_tokens": 11
+        "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "prompt_tokens": {"text": 177, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "thoughts_tokens": {"text": 27, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "response_tokens": {"text": 11, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -591,10 +591,10 @@
       ],
       "finish_reason": "stop",
       "usage_metadata": {
-        "cached_tokens": 256,
-        "prompt_tokens": 53,
+        "cached_tokens": {"text": 256, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "prompt_tokens": {"text": 53, "image": 0, "video": 0, "audio": 0, "tool": 0},
         "thoughts_tokens": null,
-        "response_tokens": 82
+        "response_tokens": {"text": 82, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -624,10 +624,10 @@
       ],
       "finish_reason": "stop",
       "usage_metadata": {
-        "cached_tokens": 0,
-        "prompt_tokens": 20,
-        "thoughts_tokens": 0,
-        "response_tokens": 12
+        "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "prompt_tokens": {"text": 20, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "thoughts_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "response_tokens": {"text": 12, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -662,10 +662,10 @@
       ],
       "finish_reason": "stop",
       "usage_metadata": {
-        "cached_tokens": 0,
-        "prompt_tokens": 20,
-        "thoughts_tokens": 0,
-        "response_tokens": 12
+        "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "prompt_tokens": {"text": 20, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "thoughts_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+        "response_tokens": {"text": 12, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -701,9 +701,9 @@
       "finish_reason": "tool_call",
       "usage_metadata": {
         "cached_tokens": null,
-        "prompt_tokens": 472,
+        "prompt_tokens": {"text": 472, "image": 0, "video": 0, "audio": 0, "tool": 0},
         "thoughts_tokens": null,
-        "response_tokens": 89
+        "response_tokens": {"text": 89, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [
@@ -763,9 +763,9 @@
       "finish_reason": "stop",
       "usage_metadata": {
         "cached_tokens": null,
-        "prompt_tokens": 36,
+        "prompt_tokens": {"text": 36, "image": 0, "video": 0, "audio": 0, "tool": 0},
         "thoughts_tokens": null,
-        "response_tokens": 120
+        "response_tokens": {"text": 120, "image": 0, "video": 0, "audio": 0, "tool": 0}
       }
     },
     "events": [

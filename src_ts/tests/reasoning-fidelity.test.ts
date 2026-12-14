@@ -16,6 +16,7 @@ import { expect, describe, test } from "@jest/globals";
 import {
   AutoLLMClient,
   listSupportedModels,
+  textCounts,
   UniEvent,
   UniMessage,
 } from "../src";
@@ -765,10 +766,10 @@ describe("DeepSeek reasoning on the summary channel", () => {
           { type: "thinking.done", thinking: DEEPSEEK_THOUGHT, fidelity },
         ]);
         expect(historyMessage.usage_metadata).toEqual({
-          cached_tokens: 0,
-          prompt_tokens: 139,
-          thoughts_tokens: 21,
-          response_tokens: 88,
+          cached_tokens: textCounts(0),
+          prompt_tokens: textCounts(139),
+          thoughts_tokens: textCounts(21),
+          response_tokens: textCounts(88),
         });
         expect(modelInput.find((item) => item.type === "reasoning")).toEqual({
           type: "reasoning",

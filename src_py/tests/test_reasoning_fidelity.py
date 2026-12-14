@@ -24,7 +24,7 @@ import pytest
 from google.genai import types
 from stream_grammar import assert_stream_grammar
 
-from mmsp import AutoLLMClient, list_supported_models
+from mmsp import AutoLLMClient, list_supported_models, text_counts
 from mmsp.types import UniEvent
 
 
@@ -683,10 +683,10 @@ async def test_tokendance_registry_rows_read_deepseek_summary_reasoning_with_ope
         {"type": "thinking.done", "thinking": DEEPSEEK_THOUGHT, "fidelity": fidelity}
     ]
     assert history_message["usage_metadata"] == {
-        "cached_tokens": 0,
-        "prompt_tokens": 139,
-        "thoughts_tokens": 21,
-        "response_tokens": 88,
+        "cached_tokens": text_counts(0),
+        "prompt_tokens": text_counts(139),
+        "thoughts_tokens": text_counts(21),
+        "response_tokens": text_counts(88),
     }
     assert next(item for item in model_input if item.get("type") == "reasoning") == {
         "type": "reasoning",
