@@ -3,6 +3,7 @@
 - Feature Name: `thinking_levels`
 - Start Date: 2026-12-13
 - RFC PR: [#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382)
+- Implementation PR: [#383](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/383)
 - Kind: change
 
 [中文版](MMSP-RFC-0014-thinking-levels-per-model.zh.md)
@@ -53,7 +54,7 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this document are to
 
 - **Stated by the client**: A client MUST state the default level per model only from the vendor's documentation or a recorded live call, and MUST leave it unstated otherwise.
 - **A listed level**: The default MUST be one of the model's listed levels: the applied level of the vendor's default value (GPT-6 Luna's `medium`, GLM-5.3's `max`).
-- **Unstated by compatible clients**: A compatible client ([MMSP-RFC-0005](MMSP-RFC-0005-client-routing.md)) MUST leave it unstated, since its endpoint decides.
+- **Unstated by multi-vendor clients**: A compatible client ([MMSP-RFC-0005](MMSP-RFC-0005-client-routing.md)) that forwards to endpoints of several vendors (`openai-responses`, `openai-chat`, `ant-messages`, `mmsp`) MUST leave it unstated, since its endpoint decides. A compatible client tied to one vendor's models (`google-genai`) or to the served model's template (`openai-chat-vllm-adapter`) states it as an official client does.
 
 ### 3.4 API
 

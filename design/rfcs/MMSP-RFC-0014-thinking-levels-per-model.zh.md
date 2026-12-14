@@ -3,6 +3,7 @@
 - Feature Name: `thinking_levels`
 - Start Date: 2026-12-13
 - RFC PR: [#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382)
+- Implementation PR: [#383](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/383)
 - Kind: change
 
 [English](MMSP-RFC-0014-thinking-levels-per-model.md)
@@ -53,7 +54,7 @@
 
 - **由客户端给出**：客户端必须仅依据厂商文档或有记录的实测调用，按模型给出默认等级，否则必须不给出。
 - **必须是列出等级**：默认等级必须是该模型的列出等级之一，即厂商默认值的生效等级（GPT-6 Luna 的 `medium`、GLM-5.3 的 `max`）。
-- **兼容客户端不给出**：兼容客户端（[MMSP-RFC-0005](MMSP-RFC-0005-client-routing.zh.md)）必须不给出默认等级，因为由其端点决定。
+- **多厂商客户端不给出**：转发到多家厂商端点的兼容客户端（[MMSP-RFC-0005](MMSP-RFC-0005-client-routing.zh.md)；`openai-responses`、`openai-chat`、`ant-messages`、`mmsp`）必须不给出默认等级，因为由其端点决定。绑定单一厂商模型的兼容客户端（`google-genai`）或依据所服务模型模板的兼容客户端（`openai-chat-vllm-adapter`）按官方客户端的方式给出。
 
 ### 3.4 API
 
