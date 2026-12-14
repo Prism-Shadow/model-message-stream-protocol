@@ -98,7 +98,7 @@ function thinkingInfo(model: string, clientType?: string): ThinkingInfo | undefi
 ### 3.7 Gateways and the MMSP relay
 
 - **Gateway `none`**: `openai-responses` and `ant-messages` MUST send for `none` the level the vendor client runs it as when the vendor model cannot turn thinking off: `anthropic/claude-opus-5.5` on OpenRouter receives `low`, since its `none` returns 400 "Reasoning is mandatory for this endpoint and cannot be disabled" (verified live 2026-12-13). A model of no known family keeps the gateway's levels.
-- **The `mmsp` client**: It forwards the level unchanged. The server it calls routes a model id of a known family to its vendor client, as Penguin Go does, so for such a model the levels and default MUST be the vendor client's; a model of no known family lists all six with the median default.
+- **The `mmsp` client**: It forwards the level unchanged. The server it calls routes a model id of a known family to its vendor client, as Penguin Go does, so for such a model the levels and default MUST be the vendor client's, and it MUST list no level where that client takes no thinking parameter (`deepseek-tts`, `deepseek-asr`, `deepseek-search`, `deepseek-fetch`); a model of no known family lists all six with the median default.
 - **Model listing**: Each entry of `GET /v1/models` MUST carry `thinking`, the `ThinkingInfo` of its upstream, derived from the row's `model_id` and `client_type`, and MUST omit it when no level is listed. An `openai-chat` upstream lists none, since no level is verified for it.
 
 ### 3.8 Consistency test

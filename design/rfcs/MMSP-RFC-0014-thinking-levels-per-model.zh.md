@@ -98,7 +98,7 @@ function thinkingInfo(model: string, clientType?: string): ThinkingInfo | undefi
 ### 3.7 网关与 MMSP 中转
 
 - **网关的 `none`**：厂商模型无法关闭思考时，`openai-responses` 与 `ant-messages` 必须对 `none` 发送厂商客户端实际运行它的等级：OpenRouter 上的 `anthropic/claude-opus-5.5` 收到 `low`，因为它的 `none` 返回 400 "Reasoning is mandatory for this endpoint and cannot be disabled"（2026-12-13 实测验证）。系列未知的模型保留网关自身的等级。
-- **`mmsp` 客户端**：它原样转发等级。由它调用的服务端把系列已知的模型 id 路由到其厂商客户端，Penguin Go 即如此，因此此类模型的等级与默认等级必须取厂商客户端的值；系列未知的模型列出全部六个等级，默认等级取中位数。
+- **`mmsp` 客户端**：它原样转发等级。由它调用的服务端把系列已知的模型 id 路由到其厂商客户端，Penguin Go 即如此，因此此类模型的等级与默认等级必须取厂商客户端的值，该客户端不接受思考参数时必须不列出等级（`deepseek-tts`、`deepseek-asr`、`deepseek-search`、`deepseek-fetch`）；系列未知的模型列出全部六个等级，默认等级取中位数。
 - **模型列表**：`GET /v1/models` 的每个条目必须携带 `thinking`，即其上游的 `ThinkingInfo`，由该行的 `model_id` 与 `client_type` 推导；没有列出等级时必须省略。上游为 `openai-chat` 的条目不列出等级，因为没有为它验证过任何等级。
 
 ### 3.8 一致性测试
