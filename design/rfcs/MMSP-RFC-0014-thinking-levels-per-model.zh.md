@@ -16,7 +16,7 @@
 
 - **六个等级，行为更少**：每个客户端都接受全部六个 `ThinkingLevel`，并把不支持的等级映射到它能发送的最近一级（[MMSP-RFC-0003](MMSP-RFC-0003-message-requests.zh.md#63-思考等级) §6.3）。`deepseek-official` 对 `medium`、`high` 与 `xhigh` 都发送 `high`，于是为 `deepseek-flash` 提供六个等级的宿主，其中三个选项效果相同，却没有任何信息告诉它是哪三个。
 - **具体场景**：PenguinHarness 为每个模型（包括用户自行添加的模型）显示思考等级选择器。它需要按模型知道：值得提供哪些等级、预选哪一级、`none` 是否真的关闭思考、以及一个未提供的已存等级实际按哪一级运行。
-- **负责人决定（2026-12-13 与 2026-12-14）**：等级由各客户端的映射推导，每种不同行为列出一个等级，未列出的等级保留静默降级；每个列出等级的行都有默认等级（有文档依据则取之，否则取中位数）；标明 `none` 是否关闭思考；Penguin Go 的各行由其所服务的厂商模型推导；`openai-chat` 按请求发送 `reasoning_effort`；作为 0.6.0 之后的增量次版本发布。
+- **负责人决定（2026-12-13 与 2026-12-14）**：等级由各客户端的映射推导，每种不同行为列出一个等级，未列出的等级保留静默降级；每个列出等级的行都有默认等级（有文档依据则取之，否则取中位数），使宿主总是保存一个明确的等级；标明 `none` 是否关闭思考；Penguin Go 的各行由其所服务的厂商模型推导；`openai-chat` 按请求发送 `reasoning_effort`；作为 0.6.0 之后的增量次版本发布。
 
 ## 2. Conventions and Terminology
 
@@ -59,7 +59,7 @@
 - **有文档依据**：厂商文档或有记录的实测调用写明不带思考参数的请求按什么运行时，默认等级必须是该值的生效等级（GPT-6 Luna 的 `medium`、GLM-5.3 的 `max`）。客户端按模型把这些值记在一张注明来源的表中。
 - **否则取中位数**：其余列表非空的模型，必须以其列出等级的中位数为默认等级，偶数个时取靠上的那一个：`low`…`max` 得 `high`，六个全有得 `high`，`none`、`low`、`high`、`max` 得 `high`，`none`、`low` 得 `low`。中位数由共享的辅助函数计算，不由任何客户端手写。
 - **含义**：有文档依据的默认等级，就是不带 `thinking_level` 的请求实际运行的等级。中位数默认等级只是宿主预选的等级：此类请求仍发送其客户端在无等级时发送的内容；希望按中位数运行的宿主需显式发送它。
-- **`openai-chat` 没有默认等级**：其不带等级的请求什么都不发送（§3.6），因此没有推导出的默认等级。
+- **始终是明确的等级**：每个列出等级的模型都有默认等级，`openai-chat` 也不例外：目录行写明的默认等级，否则取中位数。宿主保存并显示一个明确的等级，不提供“使用提供方默认值”的选项。API 的行为不变：不带 `thinking_level` 的请求发送其客户端在无等级时发送的内容，在 `openai-chat` 上即什么都不发送（§3.6）。
 - **关闭开关**：`thinking_can_disable` 必须恰在 `none` 被列出且是关闭开关时为 true。客户端的等级映射会说明哪些模型的 `none` 不是关闭开关（Gemini、Sonnet 5.5）；该字段为 false 而 `none` 仍列出时，宿主必须把 `none` 标为最少思考，而非关闭。
 
 ### 3.4 API
@@ -75,9 +75,9 @@
 
 ### 3.5 注册表的行
 
-- **由客户端填入**：`SupportedModel` 新增可选的 `thinking_levels`、`default_thinking_level`、`thinking_can_disable` 与 `thinking_omitted_by_default`。`listSupportedModels` / `list_supported_models` 必须按该行的客户端填入，列表为空时必须四者都省略。每个列出等级的行都必须带有默认等级，端点未写明默认值的 `openai-chat` 行除外。
+- **由客户端填入**：`SupportedModel` 新增可选的 `thinking_levels`、`default_thinking_level`、`thinking_can_disable`。`listSupportedModels` / `list_supported_models` 必须按该行的客户端填入，列表为空时必须三者都省略。每个列出等级的行都必须带有默认等级。
 - **覆盖**：只有以下情况，一行可以自行设置 `thinking_levels`，并须以注释说明原因：其模型从不推理但其客户端仍发送思考参数（OpenRouter 未为它列出 `reasoning` 参数）、其客户端背后的网关以不同方式处理等级、或其客户端为 `openai-chat`（§3.6）。覆盖值必须是推导列表的子集；覆盖为空时四个字段都省略。
-- **`openai-chat` 的行**：此类行不列出等级，除非它写明其端点经提供方文档或实测调用验证接受的等级；端点写明不带等级的请求按什么运行时，同时写明 `default_thinking_level`。它带有 `thinking_omitted_by_default: true`：不带等级的请求不发送 `reasoning_effort`，由端点决定等级；宿主把这一选项作为默认选项，与各等级并列提供。
+- **`openai-chat` 的行**：此类行不列出等级，除非它写明其端点经提供方文档或实测调用验证接受的等级；端点写明不带等级的请求按什么运行时，同时写明 `default_thinking_level`；未写明默认等级的行取中位数。
 
 ### 3.6 请求
 
@@ -112,7 +112,7 @@
 | 有文档依据 | GPT-5.5、GPT-5.6、GPT-6 Luna、GPT-6.1 Sol 与 Terra；Claude 4.6–4.8、Opus 5、Fable 5 与 5.1、Opus/Sonnet/Haiku 5.5；Gemini 3 Flash、3.1 Pro、3.6–3.8 Flash、Flash-Lite、Flash Image、Nano Banana、Gemini 4；DeepSeek V4；GLM；Kimi K2.6、K3；MiniMax M3、M3.1-Flash、M4；vLLM 各配置；Fireworks、SiliconFlow 与 DashScope 的 `openai-chat` 行 |
 | 中位数，奇数个 | GPT-5.4 及其 Mini 与 Nano（`medium`）；GPT-5.4 Pro、GPT-5.5 Pro、GPT-6 Astra、GPT-6.2 Astra 与 Sol、MiniMax M2.x，以及厂商无法关闭思考的各网关行（`high`） |
 | 中位数，偶数个（取靠上者） | Claude Sonnet 5，以及列出全部六个等级的 `openai-responses`、`ant-messages` 行和系列未知的 `mmsp` 行（`high`）；Gemini 2.5 与 Omni（`low`、`high` 得 `high`）；Kimi K2.5（`none`、`low` 得 `low`） |
-| 无 | 未写明默认等级的 `openai-chat` 行 |
+| 中位数，`openai-chat` | 所在行未写明默认等级的模型与端点，六个等级全部列出（`high`） |
 
 ## 4. Drawbacks
 

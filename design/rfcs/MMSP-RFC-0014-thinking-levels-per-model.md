@@ -16,7 +16,7 @@ A registry row carries **`thinking_levels`**, the thinking levels that send **di
 
 - **Six levels, fewer behaviors**: Every client takes all six `ThinkingLevel` values and maps an unsupported one to the nearest it can send ([MMSP-RFC-0003](MMSP-RFC-0003-message-requests.md#63-thinking-levels) §6.3). `deepseek-official` sends `high` for `medium`, `high` and `xhigh`, so a host that offers six levels for `deepseek-flash` offers three choices that do the same thing, and nothing tells it which.
 - **The case**: PenguinHarness shows a thinking-level selector for every model, user-added ones included. It needs, per model, the levels worth offering, which one to preselect, whether `none` is really off, and what a stored level that is not offered actually runs as.
-- **Owner decisions, 2026-12-13 and 2026-12-14**: Derive the levels from each client's mapping, list one level per distinct behavior, keep the silent degrade for an unlisted level, give every listed row a default (documented, else the median), flag whether `none` turns thinking off, derive Penguin Go's rows from the vendor model each one serves, let `openai-chat` send `reasoning_effort` on request, and ship as an additive minor release after 0.6.0.
+- **Owner decisions, 2026-12-13 and 2026-12-14**: Derive the levels from each client's mapping, list one level per distinct behavior, keep the silent degrade for an unlisted level, give every listed row a default (documented, else the median) so that a host always stores an explicit level, flag whether `none` turns thinking off, derive Penguin Go's rows from the vendor model each one serves, let `openai-chat` send `reasoning_effort` on request, and ship as an additive minor release after 0.6.0.
 
 ## 2. Conventions and Terminology
 
@@ -59,7 +59,7 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this document are to
 - **Documented**: Where the vendor's documentation or a recorded live call states what a request without a thinking parameter runs at, the default MUST be the applied level of that value (GPT-6 Luna's `medium`, GLM-5.3's `max`). A client keeps these per model in a table that cites its source.
 - **Median otherwise**: Every other model with a non-empty list MUST take the median of its listed levels as its default, the higher of the two middle ones for an even count: `low`…`max` gives `high`, all six give `high`, `none`, `low`, `high`, `max` gives `high`, `none`, `low` gives `low`. The shared helper computes it; no client writes it.
 - **What it means**: A documented default is what a request without `thinking_level` runs at. A median default is only the level a host preselects: such a request still sends what its client sends without a level, and a host that wants the median sends it.
-- **No default for `openai-chat`**: Its request without a level sends nothing (§3.6), so it has no derived default.
+- **Always an explicit level**: Every model that lists levels has a default, `openai-chat` included: a catalog row's stated default, else the median. A host stores and shows an explicit level and offers no "provider's default" choice. The API keeps its behavior: a request without `thinking_level` sends what its client sends without one, nothing on `openai-chat` (§3.6).
 - **Off switch**: `thinking_can_disable` MUST be true exactly when `none` is listed and is an off switch. A client mapping states where `none` is not one (Gemini, Sonnet 5.5); where it is false and `none` is listed, a host MUST label `none` as the least thinking rather than off.
 
 ### 3.4 API
@@ -75,9 +75,9 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this document are to
 
 ### 3.5 Registry rows
 
-- **Filled from the client**: `SupportedModel` gains optional `thinking_levels`, `default_thinking_level`, `thinking_can_disable` and `thinking_omitted_by_default`. `listSupportedModels` / `list_supported_models` MUST fill them from the row's client and MUST omit all four when the list is empty. Every row that lists levels MUST carry a default, except an `openai-chat` row whose endpoint documents none.
+- **Filled from the client**: `SupportedModel` gains optional `thinking_levels`, `default_thinking_level`, `thinking_can_disable`. `listSupportedModels` / `list_supported_models` MUST fill them from the row's client and MUST omit all three when the list is empty. Every row that lists levels MUST carry a default.
 - **Overrides**: A row MAY set its own `thinking_levels`, with a comment saying why, only where its model never reasons although its client sends a thinking parameter (OpenRouter lists no `reasoning` parameter for it), a gateway behind its client treats the levels otherwise, or its client is `openai-chat` (§3.6). An override MUST be a subset of the derived list; an empty override omits all four fields.
-- **`openai-chat` rows**: Such a row lists no level unless it states the ones its endpoint is verified to take, by the provider's documentation or a live call, with `default_thinking_level` where the endpoint documents what a request without one runs at. It carries `thinking_omitted_by_default: true`: a request without a level sends no `reasoning_effort` and leaves the level to the endpoint, which a host offers as the default choice beside the levels.
+- **`openai-chat` rows**: Such a row lists no level unless it states the ones its endpoint is verified to take, by the provider's documentation or a live call, with `default_thinking_level` where the endpoint documents what a request without one runs at; a row that states no default takes the median.
 
 ### 3.6 Requests
 
@@ -112,7 +112,7 @@ Both packages MUST test, for every client type and every registry row, by buildi
 | Documented | GPT-5.5, GPT-5.6, GPT-6 Luna, GPT-6.1 Sol and Terra; Claude 4.6–4.8, Opus 5, Fable 5 and 5.1, Opus, Sonnet and Haiku 5.5; Gemini 3 Flash, 3.1 Pro, 3.6–3.8 Flash, Flash-Lite, Flash Image, Nano Banana, Gemini 4; DeepSeek V4; GLM; Kimi K2.6, K3; MiniMax M3, M3.1-Flash, M4; the vLLM profiles; the Fireworks, SiliconFlow and DashScope `openai-chat` rows |
 | Median, odd count | GPT-5.4 and its Mini and Nano (`medium`); GPT-5.4 Pro, GPT-5.5 Pro, GPT-6 Astra, GPT-6.2 Astra and Sol, MiniMax M2.x and every gateway row whose vendor cannot turn thinking off (`high`) |
 | Median, even count (higher middle) | Claude Sonnet 5 and every `openai-responses`, `ant-messages` and unknown-family `mmsp` row listing all six (`high`); Gemini 2.5 and Omni (`low`, `high` gives `high`); Kimi K2.5 (`none`, `low` gives `low`) |
-| None | `openai-chat` without a stated default |
+| Median, `openai-chat` | A model and endpoint whose row states no default, all six listed (`high`) |
 
 ## 4. Drawbacks
 
