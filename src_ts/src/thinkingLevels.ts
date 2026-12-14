@@ -204,7 +204,7 @@ export interface ThinkingInfo {
    * Each level not in `levels` that runs as one of them, with the level it runs as. A level in
    * neither is not sent (an `openai-chat` catalog row sends only the levels it lists).
    */
-  appliesAs: Partial<Record<ThinkingLevel, ThinkingLevel>>;
+  applies_as: Partial<Record<ThinkingLevel, ThinkingLevel>>;
 }
 
 /**
@@ -241,13 +241,13 @@ export function thinkingInfoOf(
     documented !== undefined && levels.includes(documented)
       ? documented
       : (medianThinkingLevel(levels) ?? levels[0]);
-  const appliesAs: Partial<Record<ThinkingLevel, ThinkingLevel>> = {};
+  const runsAs: Partial<Record<ThinkingLevel, ThinkingLevel>> = {};
   for (const level of THINKING_LEVELS) {
     if (levels.includes(level)) continue;
     const applied = appliedThinkingLevelOf(thinking, model, level);
     if (applied !== undefined && levels.includes(applied)) {
-      appliesAs[level] = applied;
+      runsAs[level] = applied;
     }
   }
-  return { levels, default: defaultLevel, appliesAs };
+  return { levels, default: defaultLevel, applies_as: runsAs };
 }

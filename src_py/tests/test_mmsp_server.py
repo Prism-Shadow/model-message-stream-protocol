@@ -902,13 +902,13 @@ async def test_models_lists_every_row_in_openai_format(use_upstream, serve):
                 "id": "claude",
                 "object": "model",
                 "owned_by": "mmsp",
-                "thinking": {"levels": _ON_LEVELS, "default": "high", "appliesAs": {"none": "low"}},
+                "thinking": {"levels": _ON_LEVELS, "default": "high", "applies_as": {"none": "low"}},
             },
             {
                 "id": "gpt-5.5",
                 "object": "model",
                 "owned_by": "mmsp",
-                "thinking": {"levels": _ALL_LEVELS, "default": "medium", "appliesAs": {}},
+                "thinking": {"levels": _ALL_LEVELS, "default": "medium", "applies_as": {}},
             },
         ],
     }
@@ -942,7 +942,7 @@ def test_models_lists_each_row_s_thinking_levels_as_its_upstream_client_derives_
             "thinking": {
                 "levels": ["none", "low", "high", "max"],
                 "default": "high",
-                "appliesAs": {"medium": "high", "xhigh": "high"},
+                "applies_as": {"medium": "high", "xhigh": "high"},
             },
         },
         # GPT-6 Astra has no off switch, so none runs at low; its default is the median
@@ -950,7 +950,7 @@ def test_models_lists_each_row_s_thinking_levels_as_its_upstream_client_derives_
             "id": "astra",
             "object": "model",
             "owned_by": "mmsp",
-            "thinking": {"levels": _ON_LEVELS, "default": "high", "appliesAs": {"none": "low"}},
+            "thinking": {"levels": _ON_LEVELS, "default": "high", "applies_as": {"none": "low"}},
         },
         # an openai-chat upstream is sent no reasoning_effort unless a request asks, and no level is listed
         # for an endpoint that is not verified to take it

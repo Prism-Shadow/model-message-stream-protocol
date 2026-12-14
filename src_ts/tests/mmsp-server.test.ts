@@ -1579,7 +1579,7 @@ describe("MMSP server models", () => {
           thinking: {
             levels: ON_LEVELS,
             default: "high",
-            appliesAs: { none: "low" },
+            applies_as: { none: "low" },
           },
         },
         {
@@ -1587,7 +1587,7 @@ describe("MMSP server models", () => {
           object: "model",
           created,
           owned_by: "mmsp",
-          thinking: { levels: ALL_LEVELS, default: "medium", appliesAs: {} },
+          thinking: { levels: ALL_LEVELS, default: "medium", applies_as: {} },
         },
       ],
     });
@@ -1625,7 +1625,7 @@ describe("MMSP server models", () => {
         thinking: {
           levels: ["none", "low", "high", "max"],
           default: "high",
-          appliesAs: { medium: "high", xhigh: "high" },
+          applies_as: { medium: "high", xhigh: "high" },
         },
       },
       {
@@ -1636,7 +1636,7 @@ describe("MMSP server models", () => {
         thinking: {
           levels: ON_LEVELS,
           default: "high",
-          appliesAs: { none: "low" },
+          applies_as: { none: "low" },
         },
       },
       // an openai-chat upstream is sent no reasoning_effort unless a request asks, and no level

@@ -107,7 +107,7 @@ def _applied_of(info: ThinkingInfo | None, level: ThinkingLevel) -> ThinkingLeve
     """The listed level a request at this level runs as; None where nothing is sent for it."""
     if info is None:
         return None
-    return level if level in info["levels"] else info["appliesAs"].get(level)
+    return level if level in info["levels"] else info["applies_as"].get(level)
 
 
 def _client(model: str, client_type: str, base_url: str | None = None) -> Any:
@@ -167,7 +167,7 @@ def test_a_family_lists_its_levels_and_default(
     assert (info["default"] if info else None) == default_level
     if info is not None:
         # every level a model does not list runs as one it lists
-        assert sorted(info["appliesAs"]) == sorted(level for level in ALL if level not in levels)
+        assert sorted(info["applies_as"]) == sorted(level for level in ALL if level not in levels)
 
 
 @pytest.mark.asyncio
@@ -182,10 +182,10 @@ def test_an_unlisted_level_runs_as_the_listed_level_its_group_names():
     assert thinking_info("deepseek-v4-flash", "deepseek-official") == {
         "levels": ["none", "low", "high", "max"],
         "default": "high",
-        "appliesAs": {"medium": "high", "xhigh": "high"},
+        "applies_as": {"medium": "high", "xhigh": "high"},
     }
-    assert thinking_info("gpt-6-astra", "openai-official")["appliesAs"] == {"none": "low"}
-    assert thinking_info("glm-5.1", "zai-official")["appliesAs"] == {
+    assert thinking_info("gpt-6-astra", "openai-official")["applies_as"] == {"none": "low"}
+    assert thinking_info("glm-5.1", "zai-official")["applies_as"] == {
         "medium": "low",
         "high": "low",
         "xhigh": "low",
@@ -240,7 +240,7 @@ def test_every_row_lists_a_subset_of_what_its_client_derives_low_to_high_with_a_
         covered = [level for level in LEVELS if _applied_of(thinking, level) is not None]
         if not _is_stated(row) and len(covered) != len(LEVELS):
             wrong.append(f"{where}: only {covered} run as a listed level")
-        if _is_stated(row) and thinking["appliesAs"]:
+        if _is_stated(row) and thinking["applies_as"]:
             wrong.append(f"{where}: an openai-chat row runs no level as another")
     assert wrong == []
 

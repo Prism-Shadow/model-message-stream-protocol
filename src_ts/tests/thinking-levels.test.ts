@@ -152,7 +152,7 @@ function appliedOf(
   level: ThinkingLevel,
 ): ThinkingLevel | undefined {
   if (info === undefined) return undefined;
-  return info.levels.includes(level) ? level : info.appliesAs[level];
+  return info.levels.includes(level) ? level : info.applies_as[level];
 }
 
 function client(
@@ -261,7 +261,7 @@ describe("thinking levels per model", () => {
       expect(info?.default).toBe(defaultLevel);
       if (info !== undefined) {
         // every level a model does not list runs as one it lists
-        expect(Object.keys(info.appliesAs).sort()).toEqual(
+        expect(Object.keys(info.applies_as).sort()).toEqual(
           ALL.filter((level) => !levels.includes(level)).sort(),
         );
       } else {
@@ -281,12 +281,12 @@ describe("thinking levels per model", () => {
     expect(thinkingInfo("deepseek-v4-flash", "deepseek-official")).toEqual({
       levels: ["none", "low", "high", "max"],
       default: "high",
-      appliesAs: { medium: "high", xhigh: "high" },
+      applies_as: { medium: "high", xhigh: "high" },
     });
-    expect(thinkingInfo("gpt-6-astra", "openai-official")?.appliesAs).toEqual({
+    expect(thinkingInfo("gpt-6-astra", "openai-official")?.applies_as).toEqual({
       none: "low",
     });
-    expect(thinkingInfo("glm-5.1", "zai-official")?.appliesAs).toEqual({
+    expect(thinkingInfo("glm-5.1", "zai-official")?.applies_as).toEqual({
       medium: "low",
       high: "low",
       xhigh: "low",
@@ -359,7 +359,7 @@ describe("thinking levels of the catalog", () => {
       if (!isStated(row) && covered.length !== LEVELS.length) {
         wrong.push(`${where}: only ${covered} run as a listed level`);
       }
-      if (isStated(row) && Object.keys(row.thinking.appliesAs).length > 0) {
+      if (isStated(row) && Object.keys(row.thinking.applies_as).length > 0) {
         wrong.push(`${where}: an openai-chat row runs no level as another`);
       }
     }

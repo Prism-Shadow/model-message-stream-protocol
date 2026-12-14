@@ -420,7 +420,7 @@ describe("Playground", () => {
         thinking: {
           levels: ["none", "low", "medium", "high", "xhigh", "max"],
           default: "medium",
-          appliesAs: {},
+          applies_as: {},
         },
       },
     ],
@@ -431,7 +431,7 @@ describe("Playground", () => {
         thinking: {
           levels: ["none", "low", "high", "max"],
           default: "high",
-          appliesAs: { medium: "high", xhigh: "high" },
+          applies_as: { medium: "high", xhigh: "high" },
         },
       },
     ],
@@ -442,7 +442,7 @@ describe("Playground", () => {
         thinking: {
           levels: ["low", "medium", "high"],
           default: "medium",
-          appliesAs: { none: "low", xhigh: "high", max: "high" },
+          applies_as: { none: "low", xhigh: "high", max: "high" },
         },
       },
     ],
@@ -466,7 +466,7 @@ describe("Playground", () => {
         thinking: {
           levels: ["none", "low", "high", "max"],
           default: "max",
-          appliesAs: {},
+          applies_as: {},
         },
       },
     ],
@@ -481,15 +481,11 @@ describe("Playground", () => {
         thinking: {
           levels: ["none", "low", "medium", "high", "xhigh", "max"],
           default: "high",
-          appliesAs: {},
+          applies_as: {},
         },
       },
     ],
-    [
-      "a model id with no client type to route it",
-      { model: "my-model" },
-      {},
-    ],
+    ["a model id with no client type to route it", { model: "my-model" }, {}],
   ])(
     "should list the thinking levels of %s",
     async (_name, config, expected) => {

@@ -67,14 +67,13 @@ class ThinkingInfo(TypedDict):
             them only where it turns thinking off.
         default: The level a host preselects: the one the vendor documents for a request without a level,
             else the median of ``levels`` (the higher middle one for an even count). Always one of ``levels``.
-        appliesAs: Each level not in ``levels`` that runs as one of them, with the level it runs as. A level in
-            neither is not sent (an ``openai-chat`` catalog row sends only the levels it lists). The key is
-            spelled as in TypeScript, so that both servers list the same JSON.
+        applies_as: Each level not in ``levels`` that runs as one of them, with the level it runs as. A level in
+            neither is not sent (an ``openai-chat`` catalog row sends only the levels it lists).
     """
 
     levels: list[ThinkingLevel]
     default: ThinkingLevel
-    appliesAs: dict[ThinkingLevel, ThinkingLevel]
+    applies_as: dict[ThinkingLevel, ThinkingLevel]
 
 
 def _stated_per_row(thinking: ClientThinking | None) -> bool:
@@ -202,4 +201,4 @@ def thinking_info_of(
         applied = applied_thinking_level_of(thinking, model, level)
         if applied is not None and applied in levels:
             applies_as[level] = applied
-    return {"levels": levels, "default": default_level or levels[0], "appliesAs": applies_as}
+    return {"levels": levels, "default": default_level or levels[0], "applies_as": applies_as}

@@ -10,7 +10,7 @@
 
 ## 改动内容
 
-- MMSP-RFC-0014（[#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382)）：`thinkingInfo(model, clientType?)` / `thinking_info(model, client_type=None)` 对任意模型 id，以 `{levels, default, appliesAs}`（`ThinkingInfo`，Python 中为 TypedDict）给出经某个客户端类型向该模型发送不同思考参数的级别：`levels` 从低到高，只有 `none` 能关闭思考时才包含 `none`；`default` 是预选的级别，总在 `levels` 之中；`appliesAs` 是其他每个级别实际运行的列出级别。客户端不发送思考参数、或六个级别发送不指明级别的相同参数时，返回 `undefined` / `None`。它按 `AutoLLMClient` 的方式路由，不读取 `CLIENT_TYPE`，在 `AutoLLMClient` 会抛出 `RoutingError` 时同样抛出。新增的导出只有 `ThinkingInfo` 与 `thinkingInfo` / `thinking_info`。
+- MMSP-RFC-0014（[#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382)）：`thinkingInfo(model, clientType?)` / `thinking_info(model, client_type=None)` 对任意模型 id，以 `{levels, default, applies_as}`（`ThinkingInfo`，Python 中为 TypedDict）给出经某个客户端类型向该模型发送不同思考参数的级别：`levels` 从低到高，只有 `none` 能关闭思考时才包含 `none`；`default` 是预选的级别，总在 `levels` 之中；`applies_as` 是其他每个级别实际运行的列出级别。客户端不发送思考参数、或六个级别发送不指明级别的相同参数时，返回 `undefined` / `None`。它按 `AutoLLMClient` 的方式路由，不读取 `CLIENT_TYPE`，在 `AutoLLMClient` 会抛出 `RoutingError` 时同样抛出。新增的导出只有 `ThinkingInfo` 与 `thinkingInfo` / `thinking_info`。
 - 发送相同参数的级别合并为一个，列在取值所对应名称的级别下，否则取其中最低的：`deepseek-v4-flash` 列出 `none`、`low`、`high`、`max`，其上的 `xhigh` 按 `high` 运行。
 - 默认级别是厂商为不带 `thinking_level` 的请求写明的级别，否则取列出级别的中位数，偶数个时取靠上的那一个：GPT-6 Astra 为 `high`，GPT-5.4 为 `medium`。每个列出级别的模型都有默认级别，`openai-chat` 也不例外，因此宿主总是保存一个明确的级别；不带级别的请求仍然什么都不发送。
 - 各客户端的级别映射从客户端类移入其目录下不引入任何 SDK 的 `thinking` 模块，由客户端调用。内部的 `ClientPlugin` 新增 `thinkingParams` / `thinking_params`，由模型 id 启用的插件借此修改参数，如 `GptPlugin` 处理 GPT-6 的 `none`。

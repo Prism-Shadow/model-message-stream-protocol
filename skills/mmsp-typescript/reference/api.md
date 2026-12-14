@@ -70,12 +70,12 @@ interface ThinkingInfo {
   /** The level to preselect: the vendor's documented one, else the higher-middle median; always in levels. */
   default: ThinkingLevel;
   /** Each unlisted level, with the listed level it runs as. */
-  appliesAs: Partial<Record<ThinkingLevel, ThinkingLevel>>;
+  applies_as: Partial<Record<ThinkingLevel, ThinkingLevel>>;
 }
 
 /**
  * The thinking levels of any model id through a client type:
- * {levels: ["none", "low", "high", "max"], default: "high", appliesAs: {medium: "high", xhigh: "high"}}
+ * {levels: ["none", "low", "high", "max"], default: "high", applies_as: {medium: "high", xhigh: "high"}}
  * for deepseek-v4-flash; undefined where no level is listed, so nothing is sent.
  * Without a client type the model id's family picks the client.
  */

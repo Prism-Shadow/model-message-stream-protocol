@@ -344,7 +344,13 @@ def test_chat_app_serves_the_registry_to_the_model_menu():
     [
         pytest.param(
             {"model": "gpt-6.1-terra", "client_type": "openai-official"},
-            {"thinking": {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "medium", "appliesAs": {}}},
+            {
+                "thinking": {
+                    "levels": ["none", "low", "medium", "high", "xhigh", "max"],
+                    "default": "medium",
+                    "applies_as": {},
+                }
+            },
             id="a model that tells all six apart",
         ),
         pytest.param(
@@ -353,14 +359,20 @@ def test_chat_app_serves_the_registry_to_the_model_menu():
                 "thinking": {
                     "levels": ["none", "low", "high", "max"],
                     "default": "high",
-                    "appliesAs": {"medium": "high", "xhigh": "high"},
+                    "applies_as": {"medium": "high", "xhigh": "high"},
                 }
             },
             id="a model that runs some levels as others",
         ),
         pytest.param(
             {"model": "gemini-3.1-flash-lite", "client_type": "google-official"},
-            {"thinking": {"levels": ["low", "medium", "high"], "default": "medium", "appliesAs": {"none": "low", "xhigh": "high", "max": "high"}}},
+            {
+                "thinking": {
+                    "levels": ["low", "medium", "high"],
+                    "default": "medium",
+                    "applies_as": {"none": "low", "xhigh": "high", "max": "high"},
+                }
+            },
             id="a model that cannot turn thinking off",
         ),
         pytest.param(
@@ -378,12 +390,18 @@ def test_chat_app_serves_the_registry_to_the_model_menu():
                 "client_type": "openai-chat",
                 "base_url": "https://api.fireworks.ai/inference/v1/",
             },
-            {"thinking": {"levels": ["none", "low", "high", "max"], "default": "max", "appliesAs": {}}},
+            {"thinking": {"levels": ["none", "low", "high", "max"], "default": "max", "applies_as": {}}},
             id="a catalog endpoint that states its levels",
         ),
         pytest.param(
             {"model": "my-model", "client_type": "openai-chat", "base_url": "https://llm.example.test/v1"},
-            {"thinking": {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "high", "appliesAs": {}}},
+            {
+                "thinking": {
+                    "levels": ["none", "low", "medium", "high", "xhigh", "max"],
+                    "default": "high",
+                    "applies_as": {},
+                }
+            },
             id="a model id typed in for an endpoint the registry does not list",
         ),
         pytest.param({"model": "my-model"}, {}, id="a model id with no client type to route it"),

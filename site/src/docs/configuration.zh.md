@@ -179,7 +179,7 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 
 - `levels`：发送内容各不相同的级别，从低到高，例如 `deepseek-v4-flash` 上是 `["none", "low", "high", "max"]`。与其他级别合并的级别，以其发送的值同名的级别列出，否则以其中最低的级别列出。只有 `none` 能关闭思考时才列出 `none`。
 - `default`：宿主预选的级别。厂商写明了不带 `thinking_level` 的请求所运行的级别时取该级别，否则取 `levels` 的中位数（偶数个时取靠上的那一个）。网关客户端（`openai-responses`、`ant-messages`、`openai-chat`、`mmsp`）在模型系列已知且该级别已列出时，取其所服务模型的厂商写明的默认级别，使同一模型在各端点上的默认级别一致。中位数仅供预选，不带级别的请求并不会发送它。
-- `appliesAs`：每个不在 `levels` 中的级别及其实际运行的列出级别，例如 DeepSeek 上是 `{"medium": "high", "xhigh": "high"}`。模型无法关闭思考时，`none` 按其最低的列出级别运行。
+- `applies_as`：每个不在 `levels` 中的级别及其实际运行的列出级别，例如 DeepSeek 上是 `{"medium": "high", "xhigh": "high"}`。模型无法关闭思考时，`none` 按其最低的列出级别运行。
 
 目录中的每一项都以 `thinking` 带有同样的对象（[模型](/docs/models/)）；`openai-chat` 的项只列出其端点接受的级别，带有端点写明的默认级别，对其他级别不发送任何内容。`mmsp` 客户端按模型 id 所属系列对应的厂商客户端作答，与 MMSP 服务端的路由一致。未给出客户端类型时由模型 id 的系列选择客户端，不读取 `CLIENT_TYPE`。`levels` 之外的级别按其实际运行的级别发送，不会报错；设置 `MMSP_DEBUG` 时，请求会记录一行日志，例如 `MMSP thinking level xhigh runs as high on deepseek-v4-flash (DeepSeekOfficialClient)`。
 
