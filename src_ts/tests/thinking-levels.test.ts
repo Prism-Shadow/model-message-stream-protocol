@@ -190,8 +190,9 @@ async function requestAt(
 }
 
 /**
- * The pairs of levels the derivation and the requests disagree on: two levels must build the same
- * request exactly when they have the same applied level.
+ * Where the derivation and the requests disagree: two levels must build the same request exactly
+ * when they have the same applied level, and a listed level must be the lowest of its group or name
+ * a value its request sends.
  */
 async function disagreements(
   model: string,
@@ -213,6 +214,18 @@ async function disagreements(
       }
     }
   }
+  LEVELS.forEach((level, i) => {
+    const lowest = LEVELS.find((_, j) => applied[j] === level);
+    if (
+      applied[i] === level &&
+      lowest !== level &&
+      !requests[i].toLowerCase().includes(`"${level}"`)
+    ) {
+      found.push(
+        `${model} (${clientType}): ${level} is neither its group's lowest nor a value it sends`,
+      );
+    }
+  });
   return found;
 }
 

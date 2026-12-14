@@ -109,8 +109,9 @@ async def _request_at(inner: Any, level: ThinkingLevel) -> str:
 
 
 async def _disagreements(model: str, client_type: str, base_url: str | None = None) -> list[str]:
-    """The pairs of levels the derivation and the requests disagree on: two levels must build the same
-    request exactly when they have the same applied level."""
+    """Where the derivation and the requests disagree: two levels must build the same request exactly when
+    they have the same applied level, and a listed level must be the lowest of its group or name a value its
+    request sends."""
     inner = _client(model, client_type, base_url)
     requests = [await _request_at(inner, level) for level in LEVELS]
     applied = [applied_thinking_level_for(model, client_type, level) for level in LEVELS]
@@ -119,6 +120,10 @@ async def _disagreements(model: str, client_type: str, base_url: str | None = No
         for j in range(i + 1, len(LEVELS)):
             if (requests[i] == requests[j]) != (applied[i] == applied[j]):
                 found.append(f"{model} ({client_type}): {LEVELS[i].value} and {LEVELS[j].value}")
+    for i, level in enumerate(LEVELS):
+        lowest = next((other for j, other in enumerate(LEVELS) if applied[j] == level), None)
+        if applied[i] == level and lowest != level and f'"{level.value}"' not in requests[i].lower():
+            found.append(f"{model} ({client_type}): {level.value} is neither its group's lowest nor a value it sends")
     return found
 
 
