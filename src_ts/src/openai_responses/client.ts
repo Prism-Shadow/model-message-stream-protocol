@@ -19,11 +19,7 @@ import type {
   ResponseCreateParamsStreaming,
 } from "openai/resources/responses/responses";
 import { LLMClient } from "../baseClient";
-import {
-  InvalidMessageError,
-  UnknownEventError,
-  UnsupportedParameterError,
-} from "../errors";
+import { InvalidMessageError, UnsupportedParameterError } from "../errors";
 import {
   EventContentItem,
   EventType,
@@ -39,7 +35,6 @@ import {
 } from "../types";
 import { enabledPlugins } from "../plugin";
 import {
-  isDebugEnabled,
   openaiClientOptions,
   promptCacheKey,
   resolveCredentials,
@@ -431,12 +426,9 @@ export class OpenaiResponsesClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: item.id },
         });
-      } else if (isDebugEnabled()) {
+      } else {
         // an item of another type (a built-in tool's call, say) would carry output no item maps
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+        this._skipUnrecognized(modelOutput, modelOutput.item?.type);
       }
     } else if (openaiEventType === "response.output_item.done") {
       const item = modelOutput.item;
@@ -512,14 +504,10 @@ export class OpenaiResponsesClient extends LLMClient {
       ].includes(openaiEventType)
     ) {
       // lifecycle events, and repeats of what the deltas carry
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
     } else {
       // a gateway injects its own events (heartbeats, cost tickers) into the stream, and
       // killing a long generation over one costs more than dropping it
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

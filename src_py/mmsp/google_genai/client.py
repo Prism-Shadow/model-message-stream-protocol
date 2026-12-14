@@ -26,7 +26,7 @@ from google.genai import types
 from google.oauth2 import service_account
 
 from ..base_client import LLMClient
-from ..errors import InvalidMessageError, UnknownEventError, UnsupportedContentError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnsupportedContentError, UnsupportedParameterError
 from ..types import (
     EventContentItem,
     EventType,
@@ -39,7 +39,7 @@ from ..types import (
     UniMessage,
     UsageMetadata,
 )
-from ..utils import is_debug_enabled, resolve_credentials, speaker_turns
+from ..utils import resolve_credentials, speaker_turns
 
 
 # generate_content_stream reads its HTTP response under nested async generators, the innermost in a
@@ -565,8 +565,18 @@ class GoogleGenaiClient(LLMClient):
                         content_items.append(
                             {"type": "text.delta", "text": part.text, "fidelity": {"item_id": "text", **fidelity}}
                         )
-                elif is_debug_enabled():
-                    raise UnknownEventError(self.__class__.__name__, str(part))
+                else:
+                    # a part has no type: the first field it carries names its kind
+                    fields = getattr(type(part), "model_fields", None) or vars(part)
+                    kind = next(
+                        (
+                            key
+                            for key in fields
+                            if key not in ("thought", "thought_signature") and getattr(part, key, None) is not None
+                        ),
+                        None,
+                    )
+                    self._skip_unrecognized(part, kind)
 
             if candidate.finish_reason:
                 event_type = "stop"

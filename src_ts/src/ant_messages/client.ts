@@ -19,11 +19,7 @@ import {
 } from "@anthropic-ai/sdk/resources/beta/messages";
 import { Stream } from "@anthropic-ai/sdk/core/streaming";
 import { LLMClient } from "../baseClient";
-import {
-  InvalidMessageError,
-  UnknownEventError,
-  UnsupportedParameterError,
-} from "../errors";
+import { InvalidMessageError, UnsupportedParameterError } from "../errors";
 import {
   EventContentItem,
   EventType,
@@ -37,7 +33,7 @@ import {
   UsageMetadata,
 } from "../types";
 import { enabledPlugins } from "../plugin";
-import { isDebugEnabled, resolveCredentials } from "../utils";
+import { resolveCredentials } from "../utils";
 import { PLUGINS } from "./plugins";
 
 const REDACTED_THINKING = "_REDACTED_THINKING";
@@ -370,17 +366,10 @@ export class AntMessagesClient extends LLMClient {
           thinking: REDACTED_THINKING,
           fidelity: { item_id: itemId, signature: block.data },
         });
-      } else if (
-        block.type !== "text" &&
-        block.type !== "thinking" &&
-        isDebugEnabled()
-      ) {
+      } else if (block.type !== "text" && block.type !== "thinking") {
         // a text or thinking block opens empty and streams its content as deltas; a block of
         // another type (a server tool's call or result, say) carries content no item maps
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+        this._skipUnrecognized(modelOutput, block.type);
       }
     } else if (antEventType === "content_block_delta") {
       const itemId = String(modelOutput.index);
@@ -412,12 +401,9 @@ export class AntMessagesClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: itemId, signature: delta.signature },
         });
-      } else if (isDebugEnabled()) {
+      } else {
         // a delta of another type (citations_delta, say) carries content no item maps
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+        this._skipUnrecognized(modelOutput, delta.type);
       }
     } else if (antEventType === "message_start") {
       eventType = "stop";
@@ -476,14 +462,10 @@ export class AntMessagesClient extends LLMClient {
       // a block needs no stop: it is done when the next one begins or the stream ends. The SDK
       // drops the "ping" heartbeat at the SSE layer; it reaches here only from gateways that
       // relabel it onto another event
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
     } else {
       // a gateway injects its own events (heartbeats, cost tickers) into the stream, and
       // killing a long generation over one costs more than dropping it
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

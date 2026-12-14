@@ -23,7 +23,6 @@ import { CLIENT_CREDENTIALS } from "../credentials";
 import {
   ApiKeyRequiredError,
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
@@ -39,11 +38,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import {
-  isDebugEnabled,
-  openaiClientOptions,
-  resolveCredentials,
-} from "../utils";
+import { openaiClientOptions, resolveCredentials } from "../utils";
 
 /**
  * The DeepSeek ids that read no image: the current V4 Flash and V4 Pro, bare or with a
@@ -420,12 +415,9 @@ export class DeepSeekOfficialClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: item.id },
         });
-      } else if (isDebugEnabled()) {
+      } else {
         // an item of another type (a built-in tool's call, say) would carry output no item maps
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+        this._skipUnrecognized(modelOutput, modelOutput.item?.type);
       }
     } else if (deepseekEventType === "response.function_call_arguments.delta") {
       contentItems.push({
@@ -481,14 +473,10 @@ export class DeepSeekOfficialClient extends LLMClient {
       ].includes(deepseekEventType)
     ) {
       // lifecycle events, and repeats of what the deltas carry
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
     } else {
       // a gateway injects its own events (heartbeats, cost tickers) into the stream, and
       // killing a long generation over one costs more than dropping it
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

@@ -147,7 +147,7 @@ MMSP provides Codex/Claude Code skill files for assistants that need to help use
 
 ## APIs
 
-`AutoLLMClient` is the main class for interacting with the MMSP SDK. It takes `model` and optional `client_type`, `api_key`, `base_url`, and `default_headers` (see [Client API](https://mmsp.penguin.ooo/docs/client/)).
+`AutoLLMClient` is the main class for interacting with the MMSP SDK. It takes `model` and optional `client_type`, `api_key`, `base_url`, `default_headers` and `on_unknown_event` (see [Client API](https://mmsp.penguin.ooo/docs/client/)).
 
 - `(async) streaming_response(messages, config)`: Streams the response of LLMs in a stateless manner.
 - `(async) streaming_response_stateful(message, config)`: Streams the response of LLMs in a stateful manner.

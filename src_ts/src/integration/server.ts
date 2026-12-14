@@ -40,6 +40,7 @@ import { parseArgs } from "util";
 import { AutoLLMClient } from "../autoClient";
 import { LLMClient } from "../baseClient";
 import { UniConfig, UniMessage, UsageMetadata } from "../types";
+import { UnknownEventLog } from "./unknownEventLog";
 import {
   DEFAULT_HOST,
   DEFAULT_PORT,
@@ -1494,6 +1495,8 @@ export function createServerApp(options: {
   }
 
   const upstreams = new Map<string, LLMClient>();
+  // a line in the server's log for each event an upstream skips (MMSP-RFC-0013 §3.3)
+  const unknownEvents = new UnknownEventLog();
   for (const [i, row] of (models as ModelRow[]).entries()) {
     try {
       upstreams.set(
@@ -1503,6 +1506,7 @@ export function createServerApp(options: {
           apiKey: row.api_key,
           baseUrl: row.base_url || undefined,
           clientType: row.client_type || undefined,
+          onUnknownEvent: unknownEvents.reporter(row.model_id),
         }),
       );
     } catch (error) {
