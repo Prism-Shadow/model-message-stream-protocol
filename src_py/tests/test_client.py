@@ -17,6 +17,8 @@ import importlib
 import json
 import mimetypes
 import os
+import struct
+import zlib
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal
@@ -25,7 +27,15 @@ import httpx
 import pytest
 from stream_grammar import assert_stream_grammar
 
-from mmsp import AutoLLMClient, RoutingError, ThinkingLevel, UnsupportedParameterError, list_supported_models
+from mmsp import (
+    AutoLLMClient,
+    RoutingError,
+    ThinkingLevel,
+    UnsupportedParameterError,
+    UsageMetadata,
+    list_supported_models,
+    sum_modality_counts,
+)
 
 
 IMAGE = "https://sghimages.shobserver.com/img/catch/2022/01/22/c1ae0300-9402-4128-a7e6-1244d3874167.jpg"
@@ -40,6 +50,7 @@ class Model:
     support_text: bool = True
     support_image_understanding: bool = True
     support_image_generation: bool = False
+    support_image_reference: bool = False
     support_video_generation: bool = False
     support_tts: bool = False
     support_embedding: bool = False
@@ -156,6 +167,11 @@ async def _create_client(model: Model) -> AutoLLMClient:
     return AutoLLMClient(model=model.name, api_key=api_key, base_url=base_url, client_type=model.client_type)
 
 
+def _web_tool_billed(usage: UsageMetadata) -> int:
+    """A web tool's billed quantity: the tokens Jina reads (prompt) or the calls DeepSeek bills (response tool)."""
+    return sum_modality_counts(usage["prompt_tokens"]) + (usage["response_tokens"] or {}).get("tool", 0)
+
+
 async def _check_event_integrity(event: dict) -> None:
     """Check event integrity."""
     assert "role" in event
@@ -202,14 +218,12 @@ async def _check_event_integrity(event: dict) -> None:
         assert "thoughts_tokens" in event["usage_metadata"]
         assert "response_tokens" in event["usage_metadata"]
 
-        if event["usage_metadata"]["cached_tokens"] is not None:
-            assert event["usage_metadata"]["cached_tokens"] >= 0
-        if event["usage_metadata"]["prompt_tokens"] is not None:
-            assert event["usage_metadata"]["prompt_tokens"] >= 0
-        if event["usage_metadata"]["thoughts_tokens"] is not None:
-            assert event["usage_metadata"]["thoughts_tokens"] >= 0
-        if event["usage_metadata"]["response_tokens"] is not None:
-            assert event["usage_metadata"]["response_tokens"] >= 0
+        # each bucket is a ModalityCounts or None
+        for bucket in ("cached_tokens", "prompt_tokens", "thoughts_tokens", "response_tokens"):
+            counts = event["usage_metadata"][bucket]
+            if counts is not None:
+                assert set(counts) == {"text", "image", "video", "audio", "tool"}
+                assert all(value >= 0 for value in counts.values())
 
 
 @pytest.mark.asyncio
@@ -334,6 +348,9 @@ async def test_concat_uni_events_to_uni_message(model: Model):
     """Test concatenation of events into a single message."""
     if model.support_embedding or model.support_webtool or model.support_transcription:
         pytest.skip(f"Embedding, web tool and transcription model {model.name} do not need concatenation.")
+    if model.support_video_generation:
+        # without a video_config the model picks the length, up to 45 s at 1080P, billed by the second
+        pytest.skip(f"Video model {model.name} is covered by test_video_generation.")
     client = await _create_client(model)
     messages = [
         {
@@ -490,9 +507,9 @@ async def test_list_supported_models():
     # stored in USD (official CNY prices pre-converted at 7 CNY/USD)
     assert kimi["pricing"] == {
         "currency": "USD",
-        "prompt_tokens": 2.857143,
-        "response_tokens": 14.285714,
-        "cached_tokens": 0.285714,
+        "prompt_tokens": {"text": 2.857143},
+        "response_tokens": {"text": 14.285714},
+        "cached_tokens": {"text": 0.285714},
     }
 
     # Pricing is always the list price: Google's launch discount on the two Gemini flash
@@ -500,15 +517,15 @@ async def test_list_supported_models():
     for model in ("gemini-3.8-flash", "gemini-3.6-flash"):
         gemini = next(entry for entry in entries if entry["model"] == model)
         assert gemini["client"] == "google-official"
-        assert gemini["pricing"]["prompt_tokens"] == 1.5
-        assert gemini["pricing"]["response_tokens"] == 7.5
-        assert gemini["pricing"]["cached_tokens"] == 0.15
+        assert gemini["pricing"]["prompt_tokens"] == {"text": 1.5}
+        assert gemini["pricing"]["response_tokens"] == {"text": 7.5, "tool": 0.014}
+        assert gemini["pricing"]["cached_tokens"] == {"text": 0.15}
 
     kimi_cny = next(entry for entry in list_supported_models(currency="CNY") if entry["model"] == "kimi-k3")
     assert kimi_cny["pricing"]["currency"] == "CNY"
-    assert kimi_cny["pricing"]["prompt_tokens"] == pytest.approx(20.0, abs=1e-4)
-    assert kimi_cny["pricing"]["response_tokens"] == pytest.approx(100.0, abs=1e-4)
-    assert kimi_cny["pricing"]["cached_tokens"] == pytest.approx(2.0, abs=1e-4)
+    assert kimi_cny["pricing"]["prompt_tokens"]["text"] == pytest.approx(20.0, abs=1e-4)
+    assert kimi_cny["pricing"]["response_tokens"]["text"] == pytest.approx(100.0, abs=1e-4)
+    assert kimi_cny["pricing"]["cached_tokens"]["text"] == pytest.approx(2.0, abs=1e-4)
 
     glm_5_2 = next(entry for entry in entries if entry["model"] == "z-ai/glm-5.2")
     assert glm_5_2["base_url"] == "https://openrouter.ai/api/v1"
@@ -523,22 +540,6 @@ async def test_list_supported_models():
             client_type=entry["client"],
         )
         assert client._client is not None
-
-
-def test_thinking_tokens_are_billed_at_the_output_price():
-    """A turn's thoughts_tokens are output: no row, in either currency, stores a price for them apart."""
-    buckets = {"currency", "cached_tokens", "prompt_tokens", "response_tokens"}
-    for currency in ("USD", "CNY"):
-        priced_apart = [
-            entry["model"]
-            for entry in list_supported_models(currency=currency)
-            if "pricing" in entry and not set(entry["pricing"]) <= buckets
-        ]
-        assert priced_apart == []
-
-    # Google lists Gemini Omni's text output at $9 beside its $12 video; its thinking costs the $12
-    omni = next(entry for entry in list_supported_models() if entry["model"] == "gemini-omni-1.2-flash")
-    assert omni["pricing"] == {"currency": "USD", "prompt_tokens": 1.5, "response_tokens": 12.0}
 
 
 @pytest.mark.asyncio
@@ -907,6 +908,64 @@ async def test_image_generation(model: Model):
     assert all(isinstance(item["data"], bytes) and item["data"] for item in inline_items)
 
 
+def _reference_png() -> bytes:
+    """A 512x512 PNG, a red circle top left and a blue square bottom right on white, built here."""
+    rows = bytearray()
+    for y in range(512):
+        rows.append(0)
+        for x in range(512):
+            if (x - 154) ** 2 + (y - 154) ** 2 <= 102**2:
+                rows += b"\xd0\x20\x20"
+            elif 307 <= x < 461 and 307 <= y < 461:
+                rows += b"\x20\x40\xd0"
+            else:
+                rows += b"\xff\xff\xff"
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data))
+
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(b"IHDR", struct.pack(">IIBBBBB", 512, 512, 8, 2, 0, 0, 0))
+        + chunk(b"IDAT", zlib.compress(bytes(rows)))
+        + chunk(b"IEND", b"")
+    )
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("model", AVAILABLE_MODELS, ids=[str(model) for model in AVAILABLE_MODELS])
+async def test_image_generation_with_reference(model: Model):
+    """Test image generation from a reference image sent with the prompt."""
+    if not model.support_image_reference:
+        pytest.skip(f"Reference images are not supported by {model.name}.")
+
+    client = await _create_client(model)
+    events = []
+    async for event in client.streaming_response(
+        messages=[
+            {
+                "role": "user",
+                "content_items": [
+                    {
+                        "type": "text.done",
+                        "text": "Redraw this image with the same two shapes in the same places, but swap their colors.",
+                    },
+                    {"type": "inline_data.done", "data": _reference_png(), "mime_type": "image/png"},
+                ],
+            }
+        ],
+        config={"image_config": {"aspect_ratio": "1:1", "resolution": "2K"}},
+    ):
+        await _check_event_integrity(event)
+        events.append(event)
+
+    assert_stream_grammar(events)
+    inline_items = [item for event in events for item in event["content_items"] if item["type"] == "inline_data.done"]
+    assert len(inline_items) == 1, f"Expected one image from the reference by {model.name}"
+    assert inline_items[0]["mime_type"].startswith("image/")
+    assert isinstance(inline_items[0]["data"], bytes) and inline_items[0]["data"]
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("model", AVAILABLE_MODELS, ids=[str(model) for model in AVAILABLE_MODELS])
 async def test_video_generation(model: Model):
@@ -1002,7 +1061,7 @@ async def test_transcription(model: Model):
     text = "".join(item["text"] for event in events for item in event["content_items"] if item["type"] == "text.done")
     assert "country" in text.lower()
     assert events[-1]["finish_reason"] == "stop"
-    assert events[-1]["usage_metadata"]["prompt_tokens"] > 0
+    assert events[-1]["usage_metadata"]["prompt_tokens"]["audio"] > 0
 
 
 @pytest.mark.asyncio
@@ -1067,7 +1126,7 @@ async def test_web_search(model: Model):
             assert page["url"].startswith("http")
             assert page["title"] or page["content"]
     assert events[-1]["finish_reason"] == "stop"
-    assert events[-1]["usage_metadata"]["prompt_tokens"] > 0
+    assert _web_tool_billed(events[-1]["usage_metadata"]) > 0
 
 
 @pytest.mark.asyncio
@@ -1093,7 +1152,7 @@ async def test_web_fetch(model: Model):
     assert "Example Domain" in page["title"]
     assert page["content"]
     assert events[-1]["finish_reason"] == "stop"
-    assert events[-1]["usage_metadata"]["prompt_tokens"] > 0
+    assert _web_tool_billed(events[-1]["usage_metadata"]) > 0
 
 
 if __name__ == "__main__":

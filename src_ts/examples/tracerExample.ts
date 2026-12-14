@@ -22,7 +22,7 @@
  */
 
 import { Tracer } from "../src/integration/tracer";
-import { UniMessage } from "../src/types";
+import { textCounts, UniMessage } from "../src/types";
 
 console.log("=".repeat(60));
 console.log("MMSP Tracer Example");
@@ -49,9 +49,9 @@ const history: UniMessage[] = [
       },
     ],
     usage_metadata: {
-      prompt_tokens: 10,
+      prompt_tokens: textCounts(10),
       thoughts_tokens: null,
-      response_tokens: 15,
+      response_tokens: textCounts(15),
       cached_tokens: null,
     },
     finish_reason: "stop",

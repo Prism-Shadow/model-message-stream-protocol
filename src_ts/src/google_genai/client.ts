@@ -35,12 +35,13 @@ import {
   FunctionResponse,
   VoiceConfig,
   EmbedContentConfig,
+  MediaModality,
+  ModalityTokenCount,
 } from "@google/genai";
 import * as path from "path";
 import { LLMClient } from "../baseClient";
 import {
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
@@ -49,6 +50,7 @@ import {
   EventType,
   FinishReason,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -56,7 +58,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import { isDebugEnabled, resolveCredentials, speakerTurns } from "../utils";
+import { resolveCredentials, speakerTurns, splitModalityCounts } from "../utils";
 import * as genaiThinking from "./thinking";
 
 /**
@@ -652,11 +654,17 @@ export class GoogleGenaiClient extends LLMClient {
               fidelity: { item_id: "text", ...fidelity },
             });
           }
-        } else if (isDebugEnabled()) {
-          throw new UnknownEventError({
-            client: this.constructor.name,
-            event: JSON.stringify(part),
-          });
+        } else {
+          // a part has no type: the first field it carries names its kind
+          this._skipUnrecognized(
+            part,
+            Object.entries(part).find(
+              ([key, value]) =>
+                value != null &&
+                key !== "thought" &&
+                key !== "thoughtSignature",
+            )?.[0],
+          );
         }
       }
 
@@ -671,16 +679,53 @@ export class GoogleGenaiClient extends LLMClient {
     }
 
     // Vertex AI puts a usage object carrying only its traffic type on every chunk; the counts
-    // arrive with the last one
+    // arrive with the last one. toolUsePromptTokenCount counts the prompts of built-in tools, which
+    // no request enables
     const usage = modelOutput.usageMetadata;
     if (usage?.promptTokenCount != null) {
       eventType = "stop";
+      // Each count is split by the modality details beside it (MMSP-RFC-0012 §3): the image,
+      // video and audio tokens in their own keys and the rest, text and documents, in text.
+      // promptTokenCount and promptTokensDetails include the cached tokens.
+      const media = (details: ModalityTokenCount[] | undefined) => {
+        const tokens = (modality: MediaModality) =>
+          (details ?? [])
+            .filter((detail) => detail.modality === modality)
+            .reduce((sum, detail) => sum + (detail.tokenCount ?? 0), 0);
+        return {
+          image: tokens(MediaModality.IMAGE),
+          video: tokens(MediaModality.VIDEO),
+          audio: tokens(MediaModality.AUDIO),
+        };
+      };
+      const cachedMedia = media(usage.cacheTokensDetails);
+      const promptMedia = media(usage.promptTokensDetails);
+      const responseMedia = media(usage.candidatesTokensDetails);
       usageMetadata = {
-        cached_tokens: usage.cachedContentTokenCount ?? null,
-        prompt_tokens:
+        cached_tokens:
+          usage.cachedContentTokenCount != null
+            ? splitModalityCounts(usage.cachedContentTokenCount, cachedMedia)
+            : null,
+        prompt_tokens: splitModalityCounts(
           (usage.promptTokenCount || 0) - (usage.cachedContentTokenCount || 0),
-        thoughts_tokens: usage.thoughtsTokenCount ?? null,
-        response_tokens: usage.candidatesTokenCount ?? null,
+          {
+            image: Math.max(promptMedia.image - cachedMedia.image, 0),
+            video: Math.max(promptMedia.video - cachedMedia.video, 0),
+            audio: Math.max(promptMedia.audio - cachedMedia.audio, 0),
+          },
+        ),
+        thoughts_tokens:
+          usage.thoughtsTokenCount != null
+            ? textCounts(usage.thoughtsTokenCount)
+            : null,
+        response_tokens:
+          usage.candidatesTokenCount != null ||
+          responseMedia.image + responseMedia.video + responseMedia.audio > 0
+            ? splitModalityCounts(
+                usage.candidatesTokenCount ?? 0,
+                responseMedia,
+              )
+            : null,
       };
     }
 
@@ -773,7 +818,7 @@ export class GoogleGenaiClient extends LLMClient {
       content_items: [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: promptTokens,
+        prompt_tokens: promptTokens !== null ? textCounts(promptTokens) : null,
         thoughts_tokens: null,
         response_tokens: null,
       },

@@ -19,6 +19,7 @@ import type {
   ChatCompletionMessageParam,
   ChatCompletionCreateParamsStreaming,
 } from "openai/resources/chat/completions";
+import type { CompletionUsage } from "openai/resources/completions";
 import { LLMClient } from "../baseClient";
 import { CLIENT_CREDENTIALS } from "../credentials";
 import { InvalidMessageError, UnsupportedParameterError } from "../errors";
@@ -28,6 +29,7 @@ import {
   Fidelity,
   FinishReason,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -41,6 +43,7 @@ import {
   openaiClientOptions,
   promptCacheKey,
   resolveCredentials,
+  splitModalityCounts,
 } from "../utils";
 import { statedThinkingLevels } from "../registry";
 import type { ClientThinking } from "../thinkingLevels";
@@ -502,6 +505,15 @@ export class OpenaiChatClient extends LLMClient {
         });
       }
 
+      // a refusal is the answer, sent in a field of its own
+      if (delta?.refusal) {
+        contentItems.push({
+          type: "text.delta",
+          text: delta.refusal,
+          fidelity: { item_id: "refusal" },
+        });
+      }
+
       if (delta?.tool_calls) {
         for (const toolCall of delta.tool_calls) {
           contentItems.push({
@@ -511,6 +523,28 @@ export class OpenaiChatClient extends LLMClient {
             tool_call_id: toolCall.id || toolCall.function?.name || "",
             fidelity: { item_id: "tool_calls" },
           });
+        }
+      }
+
+      // every field a delta carries is read above, except the speaker's role, which is always
+      // the assistant; a field of another name would carry content no item maps
+      const knownFields = [
+        "role",
+        "content",
+        "tool_calls",
+        "reasoning_content",
+        "reasoning",
+        "reasoning_details",
+        "refusal",
+      ];
+      for (const [field, value] of Object.entries(delta ?? {})) {
+        const empty =
+          value == null ||
+          value === "" ||
+          (Array.isArray(value) && value.length === 0);
+        if (!empty && !knownFields.includes(field)) {
+          this._skipUnrecognized(modelOutput, field);
+          break;
         }
       }
 
@@ -529,10 +563,16 @@ export class OpenaiChatClient extends LLMClient {
     if (modelOutput.usage) {
       eventType = "stop";
 
-      const cachedTokens =
-        modelOutput.usage.prompt_tokens_details?.cached_tokens ?? null;
-      const reasoningTokens =
-        modelOutput.usage.completion_tokens_details?.reasoning_tokens ?? null;
+      // OpenAI details the audio of either side, OpenRouter also the video of the prompt and the
+      // images of the completion; the details hold no cached media
+      const promptDetails = modelOutput.usage.prompt_tokens_details as
+        | (CompletionUsage.PromptTokensDetails & { video_tokens?: number })
+        | undefined;
+      const completionDetails = modelOutput.usage.completion_tokens_details as
+        | (CompletionUsage.CompletionTokensDetails & { image_tokens?: number })
+        | undefined;
+      const cachedTokens = promptDetails?.cached_tokens ?? null;
+      const reasoningTokens = completionDetails?.reasoning_tokens ?? null;
 
       const promptTokens =
         cachedTokens !== null
@@ -544,10 +584,17 @@ export class OpenaiChatClient extends LLMClient {
           : modelOutput.usage.completion_tokens;
 
       usageMetadata = {
-        cached_tokens: cachedTokens,
-        prompt_tokens: promptTokens,
-        thoughts_tokens: reasoningTokens,
-        response_tokens: responseTokens,
+        cached_tokens: cachedTokens !== null ? textCounts(cachedTokens) : null,
+        prompt_tokens: splitModalityCounts(promptTokens, {
+          video: promptDetails?.video_tokens,
+          audio: promptDetails?.audio_tokens,
+        }),
+        thoughts_tokens:
+          reasoningTokens !== null ? textCounts(reasoningTokens) : null,
+        response_tokens: splitModalityCounts(responseTokens, {
+          image: completionDetails?.image_tokens,
+          audio: completionDetails?.audio_tokens,
+        }),
       };
     }
 

@@ -31,6 +31,7 @@ import {
   EventType,
   FinishReason,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -462,6 +463,15 @@ export class MoonshotOfficialClient extends LLMClient {
         });
       }
 
+      // a refusal is the answer, sent in a field of its own
+      if (delta?.refusal) {
+        contentItems.push({
+          type: "text.delta",
+          text: delta.refusal,
+          fidelity: { item_id: "refusal" },
+        });
+      }
+
       if (delta?.tool_calls) {
         for (const toolCall of delta.tool_calls) {
           contentItems.push({
@@ -471,6 +481,30 @@ export class MoonshotOfficialClient extends LLMClient {
             tool_call_id: toolCall.id || "",
             fidelity: { item_id: "tool_calls" },
           });
+        }
+      }
+
+      // every field a delta carries is read above, except the speaker's role, which is always
+      // the assistant, and OpenRouter's reasoning_details, whose reasoning.text blocks repeat
+      // the text it also streams as reasoning (capture of GLM-5.2 on OpenRouter); a field of
+      // another name would carry content no item maps
+      const knownFields = [
+        "role",
+        "content",
+        "tool_calls",
+        "reasoning_content",
+        "reasoning",
+        "reasoning_details",
+        "refusal",
+      ];
+      for (const [field, value] of Object.entries(delta ?? {})) {
+        const empty =
+          value == null ||
+          value === "" ||
+          (Array.isArray(value) && value.length === 0);
+        if (!empty && !knownFields.includes(field)) {
+          this._skipUnrecognized(modelOutput, field);
+          break;
         }
       }
 
@@ -490,7 +524,12 @@ export class MoonshotOfficialClient extends LLMClient {
       eventType = "stop";
 
       const cachedTokens =
-        modelOutput.usage.prompt_tokens_details?.cached_tokens ?? null;
+        modelOutput.usage.prompt_tokens_details?.cached_tokens ??
+        // the Kimi API schema also lists the cache hits as a top-level cached_tokens, and its
+        // examples show prompt_tokens_details with cache_write_tokens alone
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        (modelOutput.usage as any).cached_tokens ??
+        null;
       const reasoningTokens =
         modelOutput.usage.completion_tokens_details?.reasoning_tokens ?? null;
 
@@ -503,11 +542,13 @@ export class MoonshotOfficialClient extends LLMClient {
           ? modelOutput.usage.completion_tokens - reasoningTokens
           : modelOutput.usage.completion_tokens;
 
+      // the endpoint reports totals only, so every bucket is text
       usageMetadata = {
-        cached_tokens: cachedTokens,
-        prompt_tokens: promptTokens,
-        thoughts_tokens: reasoningTokens,
-        response_tokens: responseTokens,
+        cached_tokens: cachedTokens !== null ? textCounts(cachedTokens) : null,
+        prompt_tokens: textCounts(promptTokens),
+        thoughts_tokens:
+          reasoningTokens !== null ? textCounts(reasoningTokens) : null,
+        response_tokens: textCounts(responseTokens),
       };
       usageMetadata = fixOpenrouterUsageMetadata(
         usageMetadata,

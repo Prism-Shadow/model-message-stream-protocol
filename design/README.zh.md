@@ -19,12 +19,14 @@ MMSP 遵守的每项**规范**，以及每个修改**协议或公开 API 的决�
 | [MMSP-RFC-0009](rfcs/MMSP-RFC-0009-protocol-conversion.zh.md) | 协议转换 | spec | 已采纳 |
 | [MMSP-RFC-0010](rfcs/MMSP-RFC-0010-trace-recording.zh.md) | 轨迹记录 | spec | 已采纳 |
 | [MMSP-RFC-0011](rfcs/MMSP-RFC-0011-prompt-cache-sessions.zh.md) | 提示缓存会话 | change | 已采纳 |
-| [MMSP-RFC-0012](rfcs/MMSP-RFC-0012-thinking-priced-as-output.zh.md) | 思考按输出计价 | change | 已采纳 |
+| [MMSP-RFC-0012](rfcs/MMSP-RFC-0012-thinking-priced-as-output.zh.md) | 按模态计量与计价 | change | 已采纳 |
+| [MMSP-RFC-0013](rfcs/MMSP-RFC-0013-unknown-event-reports.zh.md) | 未知事件上报 | change | 已采纳 |
+| [MMSP-RFC-0014](rfcs/MMSP-RFC-0014-thinking-levels-per-model.zh.md) | 按模型的思考等级 | change | 已采纳 |
 
 - **类别**：`spec` 固定代码遵守的概念、协议或算法；`change` 修改协议或公开 API；`process` 定义本目录的运作方式。
 - **状态**：取值为「已采纳」或「被 MMSP-RFC-NNNN 取代」。现行规范即状态为「已采纳」的 `spec` 行。
 - **未合入的 RFC**：提议中的 RFC 是未关闭的 PR（`gh pr list --search "MMSP-RFC-"`），撤回的 RFC 是已关闭的 PR；两者均不列入上表。
-- **历史重编号**：RFC 曾于 2026-10-24 按项目负责人要求重编号两次，MMSP-RFC-0014 又于 2026-11-18 重编号为 MMSP-RFC-0011；各次编号的对应关系见 [MMSP-RFC-0001](rfcs/MMSP-RFC-0001-rfc-process.zh.md#5-编号) §5。
+- **历史重编号**：RFC 曾于 2026-10-24 按项目负责人要求重编号两次，MMSP-RFC-0014 又于 2026-11-18 重编号为 MMSP-RFC-0011；各次编号的对应关系见 [MMSP-RFC-0001](rfcs/MMSP-RFC-0001-rfc-process.zh.md#5-编号) §5。现在的 MMSP-RFC-0014 是按模型的思考等级，而非后来改为 MMSP-RFC-0011 的那份早期草案。
 
 | 文件 | 内容 |
 | --- | --- |

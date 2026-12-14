@@ -18,7 +18,7 @@ from openai import AsyncOpenAI
 from openai.types.responses import ResponseInputParam, ResponseStreamEvent
 
 from ..base_client import LLMClient
-from ..errors import InvalidMessageError, UnknownEventError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnsupportedContentError, UnsupportedParameterError
 from ..plugin import enabled_plugins
 from ..types import (
     EventContentItem,
@@ -31,8 +31,15 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import is_debug_enabled, openai_client_options, prompt_cache_key, resolve_credentials
+from ..utils import (
+    openai_audio_part,
+    openai_client_options,
+    prompt_cache_key,
+    resolve_credentials,
+    split_modality_counts,
+)
 from . import thinking as responses_thinking
 from .plugins import PLUGINS
 
@@ -153,7 +160,7 @@ class OpenaiResponsesClient(LLMClient):
                 # text collected so far is flushed first to keep the original order: a server that
                 # merges a function call into the adjacent assistant message rejects a call whose
                 # output does not follow it (DeepSeek answers "No tool output found for tool call")
-                if item["type"] not in ("text.done", "image_url.done") and content_items:
+                if item["type"] not in ("text.done", "image_url.done", "inline_data.done") and content_items:
                     # Every turn goes back as a typed message item — the Responses API's EasyInputMessage
                     # shape, where type "message" is valid for any role. A vLLM-style Responses server
                     # answers a bare {"role": "assistant", "content": [...]} item with a 400 on the turn that
@@ -183,6 +190,18 @@ class OpenaiResponsesClient(LLMClient):
                         content_items.append({"type": "output_text", "text": item["text"]})
                 elif item["type"] == "image_url.done":
                     content_items.append(self._convert_image_url(item["image_url"]))
+                elif item["type"] == "inline_data.done" and item["mime_type"].lower().startswith("audio/"):
+                    # the Responses API's input_audio part, which it takes in a user message only
+                    part = openai_audio_part(item["data"], item["mime_type"])
+                    if msg["role"] != "user" or part is None:
+                        message = (
+                            "The Responses API does not support audio in assistant messages."
+                            if msg["role"] != "user"
+                            else f"The Responses API does not support {item['mime_type']} audio; "
+                            "send WAV, MP3, M4A, WebM or Ogg."
+                        )
+                        raise UnsupportedContentError(self.__class__.__name__, "inline_data", message)
+                    content_items.append(part)
                 elif item["type"] == "thinking.done":
                     # the wire shape differs by server: OpenAI-style servers stream summaries and
                     # demand the summary key back (with encrypted_content preserved), while
@@ -269,7 +288,8 @@ class OpenaiResponsesClient(LLMClient):
         finish_reason: FinishReason | None = None
 
         openai_event_type = model_output.type
-        if openai_event_type == "response.output_text.delta":
+        if openai_event_type in ("response.output_text.delta", "response.refusal.delta"):
+            # a refusal is the answer, streamed on its own content part of the message item
             content_items.append(
                 {
                     "type": "text.delta",
@@ -315,6 +335,9 @@ class OpenaiResponsesClient(LLMClient):
                 content_items.append(
                     {"type": "thinking.delta", "thinking": "", "fidelity": {"item_id": getattr(item, "id", None)}}
                 )
+            else:
+                # an item of another type (a built-in tool's call, say) would carry output no item maps
+                self._skip_unrecognized(model_output, model_output.item.type)
 
         elif openai_event_type == "response.output_item.done":
             item = model_output.item
@@ -357,17 +380,25 @@ class OpenaiResponsesClient(LLMClient):
                 output_details = model_output.response.usage.output_tokens_details
                 cached_tokens = input_details.cached_tokens if input_details else None
                 reasoning_tokens = output_details.reasoning_tokens if output_details else None
+                # the details split the input by cache and the output by reasoning; an audio_tokens a
+                # server reports is the one modality read, the rest of the input being text
                 usage_metadata = {
-                    "cached_tokens": cached_tokens,
-                    "prompt_tokens": model_output.response.usage.input_tokens - (cached_tokens or 0),
-                    "thoughts_tokens": reasoning_tokens,
-                    "response_tokens": model_output.response.usage.output_tokens - (reasoning_tokens or 0),
+                    "cached_tokens": text_counts(cached_tokens) if cached_tokens is not None else None,
+                    "prompt_tokens": split_modality_counts(
+                        model_output.response.usage.input_tokens - (cached_tokens or 0),
+                        audio=getattr(input_details, "audio_tokens", None),
+                    ),
+                    "thoughts_tokens": text_counts(reasoning_tokens) if reasoning_tokens is not None else None,
+                    "response_tokens": text_counts(
+                        model_output.response.usage.output_tokens - (reasoning_tokens or 0)
+                    ),
                 }
 
         elif openai_event_type in (
             "response.created",
             "response.in_progress",
             "response.output_text.done",
+            "response.refusal.done",
             "response.function_call_arguments.done",
             "response.reasoning_text.done",
             "response.reasoning_summary_part.added",
@@ -380,13 +411,10 @@ class OpenaiResponsesClient(LLMClient):
             # lifecycle events, and repeats of what the deltas carry
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
-
         else:
             # a gateway injects its own events (heartbeats, cost tickers) into the stream, and
             # killing a long generation over one costs more than dropping it
-            pass
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",

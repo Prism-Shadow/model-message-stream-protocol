@@ -25,7 +25,6 @@ import {
   InvalidMessageError,
   ProviderStreamError,
   RoutingError,
-  UnknownEventError,
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
@@ -34,6 +33,7 @@ import {
   EventType,
   FinishReason,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -41,7 +41,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import { isDebugEnabled, resolveCredentials, speakerTurns } from "../utils";
+import { resolveCredentials, speakerTurns, splitModalityCounts } from "../utils";
 import * as googleThinking from "./thinking";
 import type { GeminiThinkingLevel } from "./thinking";
 
@@ -623,11 +623,8 @@ export class GoogleOfficialClient extends LLMClient {
         });
       } else if (step.type === "thought" || step.type === "model_output") {
         // their content arrives in the step's deltas
-      } else if (isDebugEnabled()) {
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+      } else {
+        this._skipUnrecognized(modelOutput, step.type);
       }
     } else if (modelOutput.event_type === "step.delta") {
       const itemId = String(modelOutput.index);
@@ -704,11 +701,8 @@ export class GoogleOfficialClient extends LLMClient {
           mime_type: `${delta.mime_type || "audio/l16"}; rate=${delta.sample_rate}; channels=${delta.channels}`,
           fidelity: { item_id: itemId },
         });
-      } else if (isDebugEnabled()) {
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+      } else {
+        this._skipUnrecognized(modelOutput, delta.type);
       }
     } else if (modelOutput.event_type === "interaction.completed") {
       eventType = "stop";
@@ -719,15 +713,66 @@ export class GoogleOfficialClient extends LLMClient {
       };
       finishReason = statusMapping[modelOutput.interaction.status] || "unknown";
       const usage = modelOutput.interaction.usage;
-      // total_input_tokens includes the cached tokens; total_output_tokens excludes the thoughts
+      // Each total is split by its *_by_modality list (MMSP-RFC-0012 §3): the image, video and
+      // audio tokens in their own keys and the rest, text and documents, in text. total_input_tokens
+      // and input_tokens_by_modality include the cached tokens; total_output_tokens excludes the
+      // thoughts and holds the media tokens, except that an image streamed with thought summaries is
+      // left out of it (193 output tokens beside 1,120 image tokens, verified live 2026-11-28), so a
+      // total below its media tokens is the text alone. Each grounding query is a billed tool call.
+      // total_tool_use_tokens counts the prompts of built-in tools, which no request enables (0 in
+      // every capture)
+      const media = (
+        modalities: { modality?: string; tokens?: number }[] | undefined,
+      ) => {
+        const tokens = (modality: string) =>
+          (modalities ?? [])
+            .filter((entry) => entry.modality === modality)
+            .reduce((sum, entry) => sum + (entry.tokens ?? 0), 0);
+        return {
+          image: tokens("image"),
+          video: tokens("video"),
+          audio: tokens("audio"),
+        };
+      };
+      const cachedMedia = media(usage?.cached_tokens_by_modality);
+      const inputMedia = media(usage?.input_tokens_by_modality);
+      const outputMedia = media(usage?.output_tokens_by_modality);
+      const groundingCalls = (usage?.grounding_tool_count ?? []).reduce(
+        (sum, entry) => sum + (entry.count ?? 0),
+        0,
+      );
       usageMetadata = {
-        cached_tokens: usage?.total_cached_tokens ?? null,
+        cached_tokens:
+          usage?.total_cached_tokens != null
+            ? splitModalityCounts(usage.total_cached_tokens, cachedMedia)
+            : null,
         prompt_tokens:
           usage?.total_input_tokens != null
-            ? usage.total_input_tokens - (usage.total_cached_tokens || 0)
+            ? splitModalityCounts(
+                usage.total_input_tokens - (usage.total_cached_tokens || 0),
+                {
+                  image: Math.max(inputMedia.image - cachedMedia.image, 0),
+                  video: Math.max(inputMedia.video - cachedMedia.video, 0),
+                  audio: Math.max(inputMedia.audio - cachedMedia.audio, 0),
+                },
+              )
             : null,
-        thoughts_tokens: usage?.total_thought_tokens ?? null,
-        response_tokens: usage?.total_output_tokens ?? null,
+        thoughts_tokens:
+          usage?.total_thought_tokens != null
+            ? textCounts(usage.total_thought_tokens)
+            : null,
+        response_tokens:
+          usage?.total_output_tokens != null ||
+          outputMedia.image + outputMedia.video + outputMedia.audio > 0 ||
+          groundingCalls > 0
+            ? {
+                ...splitModalityCounts(
+                  usage?.total_output_tokens ?? 0,
+                  outputMedia,
+                ),
+                tool: groundingCalls,
+              }
+            : null,
       };
     } else if (modelOutput.event_type === "error" && modelOutput.error) {
       // Neither Interactions SDK raises on an error event inside an open stream, so the provider's
@@ -747,11 +792,8 @@ export class GoogleOfficialClient extends LLMClient {
     ) {
       // the interaction's lifecycle carries nothing universal, and a step needs no stop: its
       // last item is done when the next step begins or the stream ends
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
+    } else {
+      this._skipUnrecognized(modelOutput);
     }
     // the API adds event, step and delta types over time, and killing a long generation
     // over one costs more than dropping it
@@ -832,7 +874,10 @@ export class GoogleOfficialClient extends LLMClient {
         })) ?? [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: result.metadata?.billableCharacterCount ?? null,
+        prompt_tokens:
+          result.metadata?.billableCharacterCount != null
+            ? textCounts(result.metadata.billableCharacterCount)
+            : null,
         thoughts_tokens: null,
         response_tokens: null,
       },

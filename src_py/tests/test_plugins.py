@@ -23,6 +23,7 @@ from stream_grammar import assert_stream_grammar
 
 from mmsp import AutoLLMClient
 from mmsp.plugin import ClientPlugin, enabled_plugins
+from mmsp.types import text_counts
 
 
 class _Hosts(ClientPlugin):
@@ -70,9 +71,17 @@ def test_a_plugin_is_enabled_where_every_condition_it_declares_matches(
         ("z-ai/glm-5.3", "https://openrouter.ai/api/v1", "openai-chat", ["OpenRouterPlugin"]),
         ("openai/gpt-6-luna", "https://openrouter.ai/api/v1", "openai-chat", ["OpenRouterPlugin", "GptPlugin"]),
         ("anthropic/claude-sonnet-5", "https://openrouter.ai/api", "ant-messages", ["OpenRouterPlugin"]),
-        ("openai/gpt-6.1-terra", "https://openrouter.ai/api/v1", "openai-responses", ["GptPlugin"]),
+        (
+            "openai/gpt-6.1-terra",
+            "https://openrouter.ai/api/v1",
+            "openai-responses",
+            ["OpenRouterPlugin", "GptPlugin"],
+        ),
         ("google/gemini-3.8-flash-tts", "https://openrouter.ai/api/v1", "openai-speech", ["GeminiPlugin"]),
         ("fish-audio/drama-3", "https://openrouter.ai/api/v1", "openai-speech", []),
+        ("bytedance-seed/seedream-5-0-flash", "https://openrouter.ai/api/v1", "openai-image", ["OpenRouterPlugin"]),
+        ("qwen-image-2.1-turbo", "https://tokendance.space/gateway/v1", "openai-image", ["TokenDancePlugin"]),
+        ("gpt-image-2.6-flare", "https://api.openai.com/v1", "openai-image", []),
         ("qwen3.8-flash", "https://tokendance.space/gateway/v1", "openai-responses", []),
         ("glm-5.3", "https://api.test.invalid/v1", "openai-chat", []),
     ],
@@ -193,7 +202,7 @@ async def test_openrouter_completion_tokens_without_the_reasoning_are_corrected(
             messages=[{"role": "user", "content_items": [{"type": "text.done", "text": "Hello"}]}], config={}
         )
     ]
-    assert events[-1]["usage_metadata"]["response_tokens"] == expected
+    assert events[-1]["usage_metadata"]["response_tokens"] == text_counts(expected)
 
 
 @pytest.mark.asyncio

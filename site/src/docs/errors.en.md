@@ -25,7 +25,7 @@ Python names the fields `tool_name`, `tool_call_id`, `raw_arguments_length`, `ra
 | Error | Raised when | Carries |
 | --- | --- | --- |
 | `UnsupportedParameterError` | A `UniConfig` value the model rejects, such as `temperature` on a model that fixes it. | `client`, `parameter` |
-| `UnsupportedContentError` | A well-formed item the model cannot take: an image on a text-only model, an item other than text for embeddings, speech, image generation or a web tool, an item other than one audio file for a transcription. | `client`, `item_type` |
+| `UnsupportedContentError` | A well-formed item the model cannot take: an image on a text-only model, an item other than text for embeddings, speech or a web tool, an item other than text and images for image generation, an item other than one audio file for a transcription. | `client`, `item_type` |
 | `InvalidMessageError` | A message cannot be sent as it is: an item of an unknown kind, a tool result without `tool_call_id`, an image that is not valid base64 or cannot be fetched, a TTS script without its speaker labels, a transcription message with two audio items or PCM of no rate, or a message with nothing the wire can carry. | `client`, `item_type`, `message_index` |
 | `UnsupportedOperationError` | A call the endpoint cannot serve, such as listing models on Amazon Bedrock or a web tool. | `client`, `operation` |
 | `ConcurrentCallError` | `streaming_response_stateful` was called while another stateful call on the same client had not ended. Two turns cannot be recorded in one history at once: wait for the first one's `stop` event or its error. | `client` |
@@ -51,3 +51,16 @@ The [`mmsp` client](/docs/server/) raises one error for anything its server repo
 Gateways put their own frames into a stream: heartbeats, cost tickers. MMSP skips what it does not recognize, so one such frame cannot end a long generation.
 
 Set the environment variable `MMSP_DEBUG` to anything other than `0`, `false`, `no` or `off` and it raises `UnknownEventError` instead, carrying `client` and `event`, a preview of the frame. That is what you want while adding a provider.
+
+To see in production what a client skips, pass `on_unknown_event` (TypeScript: `onUnknownEvent`) to `AutoLLMClient`. Without `MMSP_DEBUG`, it is called with an `UnknownEventError` for each skipped event, unraised, and the stream goes on unchanged; an error the callback raises ends the stream. Python also logs each one at `DEBUG` on the `mmsp` logger, which prints nothing until you configure logging. The error's `event_type` (TypeScript: `eventType`) names what was skipped without its content, such as `chat.completion.chunk/images`. The MMSP server and the playground write it, with the client and model, as one line to standard error.
+
+```python
+client = AutoLLMClient(model="gpt-5.5", on_unknown_event=lambda report: print(report))
+```
+
+```typescript
+const client = new AutoLLMClient({
+  model: "gpt-5.5",
+  onUnknownEvent: (report) => console.debug(report.message),
+});
+```

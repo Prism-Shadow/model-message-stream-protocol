@@ -14,9 +14,11 @@
 
 import asyncio
 import copy
+import logging
 import sys
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from contextlib import aclosing, suppress
 from typing import Any, AsyncIterator
 
@@ -27,6 +29,7 @@ from .errors import (
     IncompleteStreamError,
     InvalidMessageError,
     StreamProtocolError,
+    UnknownEventError,
     tool_call_arguments_error,
 )
 from .legacy import normalize_legacy_messages
@@ -37,11 +40,26 @@ from .types import ContentItem, FinishReason, ThinkingLevel, UniConfig, UniEvent
 from .utils import is_debug_enabled
 
 
+# reports of skipped unknown events (MMSP-RFC-0013 §3.2); MMSP gives it no handler or level
+_logger = logging.getLogger("mmsp")
+
+
 def _stamp_created_at(messages: list[UniMessage]) -> None:
     """Stamp each message that has no created_at with the time it is sent, on the caller's own object."""
     for message in messages:
         if message.get("created_at") is None:
             message["created_at"] = int(time.time() * 1000)
+
+
+def _wire_type(event: Any, detail: str | None) -> str | None:
+    """The wire event's own type (``type``, ``event_type`` or a chunk's ``object``), then ``detail``."""
+    name = None
+    for key in ("type", "event_type", "object"):
+        value = event.get(key) if isinstance(event, dict) else getattr(event, key, None)
+        if isinstance(value, str) and value:
+            name = value
+            break
+    return "/".join(part for part in (name, detail) if part) or None
 
 
 class LLMClient(ABC):
@@ -58,6 +76,8 @@ class LLMClient(ABC):
     _in_flight: dict[str, AbortSignal | None] | None = None
     # the plugins the client runs, built in its constructor from its plugins/ folder (MMSP-RFC-0009 §9)
     _plugins: tuple[ClientPlugin, ...] = ()
+    # the on_unknown_event callback AutoLLMClient was given, if any (MMSP-RFC-0013 §3.1)
+    _on_unknown_event: Callable[[UnknownEventError], None] | None = None
     # the client's level mapping, from its folder's thinking module; None where it sends no thinking
     # parameter (MMSP-RFC-0014)
     _thinking: ClientThinking | None = None
@@ -87,6 +107,28 @@ class LLMClient(ABC):
         field by field, and "delta" otherwise; a "delta" event carries neither. It is an empty delta
         event when the wire event carries nothing universal.
         """
+
+    def _skip_unrecognized(self, event: Any, detail: str | None = None) -> None:
+        """Skip a wire event, or content inside one, that the client neither maps nor lists as ignored.
+
+        With MMSP_DEBUG set it raises UnknownEventError (MMSP-RFC-0003 §4.1). Otherwise the error, unraised,
+        is logged at DEBUG on the ``mmsp`` logger and handed to the on_unknown_event callback, if any
+        (MMSP-RFC-0013 §3). ``detail`` names the unknown item, block or delta type, or delta field, inside a
+        known event.
+        """
+        debug = is_debug_enabled()
+        logged = not debug and _logger.isEnabledFor(logging.DEBUG)
+        if not debug and not logged and self._on_unknown_event is None:
+            return
+        report = UnknownEventError(
+            self.__class__.__name__, event if isinstance(event, str) else str(event), _wire_type(event, detail)
+        )
+        if debug:
+            raise report
+        if logged:
+            _logger.debug("%s", report)
+        if self._on_unknown_event is not None:
+            self._on_unknown_event(report)
 
     def concat_uni_events_to_uni_message(self, events: list[UniEvent]) -> UniMessage:
         """

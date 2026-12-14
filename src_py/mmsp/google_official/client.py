@@ -27,7 +27,6 @@ from ..errors import (
     InvalidMessageError,
     ProviderStreamError,
     RoutingError,
-    UnknownEventError,
     UnsupportedContentError,
     UnsupportedParameterError,
 )
@@ -42,8 +41,9 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import is_debug_enabled, resolve_credentials, speaker_turns
+from ..utils import resolve_credentials, speaker_turns, split_modality_counts
 from . import thinking as google_thinking
 
 
@@ -471,8 +471,8 @@ class GoogleOfficialClient(LLMClient):
             elif step.type in ("thought", "model_output"):
                 # their content arrives in the step's deltas
                 pass
-            elif is_debug_enabled():
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+            else:
+                self._skip_unrecognized(model_output, step.type)
 
         elif model_output.event_type == "step.delta":
             item_id = str(model_output.index)
@@ -550,8 +550,8 @@ class GoogleOfficialClient(LLMClient):
                         "fidelity": {"item_id": item_id},
                     }
                 )
-            elif is_debug_enabled():
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+            else:
+                self._skip_unrecognized(model_output, delta.type)
 
         elif model_output.event_type == "interaction.completed":
             event_type = "stop"
@@ -562,16 +562,44 @@ class GoogleOfficialClient(LLMClient):
             }
             finish_reason = status_mapping.get(model_output.interaction.status, "unknown")
             usage = model_output.interaction.usage or interactions.Usage()
-            # total_input_tokens includes the cached tokens; total_output_tokens excludes the thoughts
+
+            # Each total is split by its *_by_modality list (MMSP-RFC-0012 §3): the image, video and audio tokens
+            # in their own keys and the rest, text and documents, in text. total_input_tokens and
+            # input_tokens_by_modality include the cached tokens; total_output_tokens excludes the thoughts and holds
+            # the media tokens, except that an image streamed with thought summaries is left out of it (193 output
+            # tokens beside 1,120 image tokens, verified live 2026-11-28), so a total below its media tokens is the
+            # text alone. Each grounding query is a billed tool call.
+            # total_tool_use_tokens counts the prompts of built-in tools, which no request enables (0 in
+            # every capture)
+            def media(modalities: list[interactions.ModalityTokens] | None) -> dict[str, int]:
+                def tokens(modality: str) -> int:
+                    return sum(entry.tokens or 0 for entry in modalities or [] if entry.modality == modality)
+
+                return {"image": tokens("image"), "video": tokens("video"), "audio": tokens("audio")}
+
+            cached_media = media(usage.cached_tokens_by_modality)
+            input_media = media(usage.input_tokens_by_modality)
+            output_media = media(usage.output_tokens_by_modality)
+            grounding_calls = sum(entry.count or 0 for entry in usage.grounding_tool_count or [])
             usage_metadata = {
-                "cached_tokens": usage.total_cached_tokens,
-                "prompt_tokens": (
-                    usage.total_input_tokens - (usage.total_cached_tokens or 0)
-                    if usage.total_input_tokens is not None
-                    else None
-                ),
-                "thoughts_tokens": usage.total_thought_tokens,
-                "response_tokens": usage.total_output_tokens,
+                "cached_tokens": split_modality_counts(usage.total_cached_tokens, **cached_media)
+                if usage.total_cached_tokens is not None
+                else None,
+                "prompt_tokens": split_modality_counts(
+                    usage.total_input_tokens - (usage.total_cached_tokens or 0),
+                    **{key: max(input_media[key] - cached_media[key], 0) for key in input_media},
+                )
+                if usage.total_input_tokens is not None
+                else None,
+                "thoughts_tokens": text_counts(usage.total_thought_tokens)
+                if usage.total_thought_tokens is not None
+                else None,
+                "response_tokens": {
+                    **split_modality_counts(usage.total_output_tokens or 0, **output_media),
+                    "tool": grounding_calls,
+                }
+                if usage.total_output_tokens is not None or any(output_media.values()) or grounding_calls
+                else None,
             }
 
         elif model_output.event_type == "error" and model_output.error is not None:
@@ -589,8 +617,8 @@ class GoogleOfficialClient(LLMClient):
             # last item is done when the next step begins or the stream ends
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
+        else:
+            self._skip_unrecognized(model_output)
 
         # the API adds event, step and delta types over time (the SDK surfaces them as its Unknown*
         # types), and killing a long generation over one costs more than dropping it
@@ -646,7 +674,9 @@ class GoogleOfficialClient(LLMClient):
             ],
             "usage_metadata": {
                 "cached_tokens": None,
-                "prompt_tokens": result.metadata.billable_character_count if result.metadata else None,
+                "prompt_tokens": text_counts(result.metadata.billable_character_count)
+                if result.metadata and result.metadata.billable_character_count is not None
+                else None,
                 "thoughts_tokens": None,
                 "response_tokens": None,
             },

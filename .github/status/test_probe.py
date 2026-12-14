@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from mmsp import EmptyResponseError
+from mmsp import EmptyResponseError, text_counts
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -24,7 +24,12 @@ SETTINGS = json.loads(Path(probe.DEFAULT_TARGETS).read_text(encoding="utf-8"))
 TOOL = SETTINGS["tool"]
 STORY = "The keeper climbed the stair at dusk. " * 20
 GOOD_ARGUMENTS = json.dumps({"title": "The Bottle", "story": STORY, "mood": "hopeful"})
-USAGE = {"cached_tokens": 0, "prompt_tokens": 200, "thoughts_tokens": 40, "response_tokens": 500}
+USAGE = {
+    "cached_tokens": text_counts(0),
+    "prompt_tokens": text_counts(200),
+    "thoughts_tokens": text_counts(40),
+    "response_tokens": text_counts(500),
+}
 
 
 def thinking(text: str) -> dict[str, Any]:
@@ -45,7 +50,7 @@ def call(arguments: str, name: str = "save_story") -> list[dict[str, Any]]:
     ]
 
 
-def stop(usage: dict[str, int] = USAGE, finish_reason: str = "tool_call") -> dict[str, Any]:
+def stop(usage: dict[str, Any] = USAGE, finish_reason: str = "tool_call") -> dict[str, Any]:
     return {"event_type": "stop", "content_items": [], "usage_metadata": usage, "finish_reason": finish_reason}
 
 
@@ -85,7 +90,7 @@ class ThinkingCheckTest(unittest.TestCase):
 
     def test_thinking_tokens_alone_do_not_pass_a_target_that_must_show_its_thinking(self):
         sample = answer(FakeClient([*call(GOOD_ARGUMENTS), stop()]), {"thinking": "text", "tool": TOOL})
-        self.assertEqual(sample["usage"]["thoughts_tokens"], 40)
+        self.assertEqual(sample["usage"]["thoughts_tokens"], text_counts(40))
         self.assertEqual(sample["checks"]["thinking"], "no_thinking")
 
     def test_a_hidden_thinking_provider_passes_on_thinking_tokens(self):
@@ -93,7 +98,7 @@ class ThinkingCheckTest(unittest.TestCase):
         self.assertEqual(sample["checks"]["thinking"], "pass")
 
     def test_a_hidden_thinking_provider_without_thinking_tokens_fails(self):
-        usage = USAGE | {"thoughts_tokens": 0}
+        usage = USAGE | {"thoughts_tokens": text_counts(0)}
         sample = answer(FakeClient([*call(GOOD_ARGUMENTS), stop(usage)]), {"thinking": "tokens", "tool": TOOL})
         self.assertEqual(sample["checks"]["thinking"], "no_thinking")
 
@@ -161,7 +166,7 @@ class CompletionTest(unittest.TestCase):
         sample = answer(client)
         self.assertEqual(client.configs[1]["max_tokens"], 200)
         self.assertEqual(sample["checks"], {"completion": "pass", "thinking": "pass", "tool_args": "pass"})
-        self.assertEqual(sample["usage"]["response_tokens"], 1000)
+        self.assertEqual(sample["usage"]["response_tokens"], text_counts(1000))
 
     def test_ttft_counts_the_first_tool_argument_delta(self):
         sample = answer(FakeClient([*call(GOOD_ARGUMENTS), stop()]), {"thinking": False, "tool": TOOL})

@@ -22,7 +22,13 @@ import {
   UnsupportedOperationError,
   UnsupportedParameterError,
 } from "../errors";
-import { UniConfig, UniEvent, UniMessage, WebData } from "../types";
+import {
+  emptyModalityCounts,
+  UniConfig,
+  UniEvent,
+  UniMessage,
+  WebData,
+} from "../types";
 import { openaiClientOptions, resolveCredentials } from "../utils";
 
 /** One result of DeepSeek's Search, as far as the client reads it. */
@@ -214,17 +220,17 @@ export class DeepSeekWebtoolClient extends LLMClient {
       yield this.transformModelOutputToUniEvent([text, answer]);
     }
 
-    // DeepSeek bills a request, not tokens: each billed request counts as 1,000 prompt tokens
-    // (MMSP-RFC-0003 §3.2), so the price per million tokens is the price of 1,000 billed requests
+    // DeepSeek bills a request, not tokens: each billed request counts as one response_tokens.tool
+    // call (MMSP-RFC-0003 §3.2), priced per call
     yield {
       role: "assistant",
       event_type: "stop",
       content_items: [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: billable * 1000,
+        prompt_tokens: null,
         thoughts_tokens: null,
-        response_tokens: null,
+        response_tokens: { ...emptyModalityCounts(), tool: billable },
       },
       finish_reason: "stop",
     };
