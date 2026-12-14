@@ -79,7 +79,9 @@ export class GptPlugin extends ClientPlugin {
       for (const part of parts) {
         if (
           part?.type === "input_audio" &&
-          !AUDIO_INPUT_MODELS.some((version) => model.includes(version))
+          !AUDIO_INPUT_MODELS.some((version) =>
+            this.model.toLowerCase().includes(version),
+          )
         ) {
           throw new UnsupportedContentError({
             client: "OpenaiResponsesClient",
