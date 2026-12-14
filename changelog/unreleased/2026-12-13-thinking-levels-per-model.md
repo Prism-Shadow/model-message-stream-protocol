@@ -3,6 +3,7 @@
 - **Date:** 2026-12-13
 - **Type:** feature
 - **Scope:** `registry`, `base_client`, `zai_official`, `integration`, `site`
+- **PR:** [#383](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/383)
 
 [中文版](2026-12-13-thinking-levels-per-model.zh.md)
 
