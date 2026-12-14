@@ -50,7 +50,7 @@ const entryTitle = (item: DocLink) =>
 const markdown = localePath(locale, docMarkdownPath(doc));
 const isRfcIndex = doc === RFC_INDEX;
 const isRfcDoc = doc.area === "rfc" && !isRfcIndex;
-const rfcMeta = isRfcDoc
+const computedRfcMeta = isRfcDoc
   ? mmspRfcMeta(
       doc,
       page.rawContent(),
@@ -58,14 +58,18 @@ const rfcMeta = isRfcDoc
       rfcPrRecords,
     )
   : undefined;
+// the RFC's own header list (RFC PR, Updated by, ...) stays as Markdown renders it, links included:
+// RfcMeta shows a field's value as plain text, so a linked value would read as raw Markdown. The bar
+// shows only what artspec adds to it, and only when there is any.
+const rfcMeta =
+  computedRfcMeta &&
+  (computedRfcMeta.version || computedRfcMeta.updatedAt || computedRfcMeta.latestPr || computedRfcMeta.prs.length > 0)
+    ? { ...computedRfcMeta, fields: [] }
+    : undefined;
 const rfcChanges = isRfcDoc ? mmspRfcChanges(doc, page.rawContent(), rfcPrRecords) : undefined;
 const rfcBodyHtml =
   isRfcDoc && html !== undefined
-    ? stripMmspRfcHeaderAndChanges(
-        html,
-        Boolean(rfcMeta?.fields?.length),
-        Boolean(rfcChanges?.releases.length),
-      )
+    ? stripMmspRfcHeaderAndChanges(html, false, Boolean(rfcChanges?.releases.length))
     : html;
 
 const label = "text-[13px] font-semibold text-gray-900 dark:text-gray-100";
