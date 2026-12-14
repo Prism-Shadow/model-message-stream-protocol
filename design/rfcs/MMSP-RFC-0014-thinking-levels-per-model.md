@@ -10,13 +10,13 @@
 
 ## Abstract
 
-A registry row carries **`thinking_levels`**, the thinking levels that send **distinct thinking parameters** to its model, and **`default_thinking_level`**, the level a request without `thinking_level` runs at. Both are **derived from the client's own level mapping**, never written per row, and **`thinkingLevelsFor`** / **`thinking_levels_for`** derives them for any model id and client type.
+A registry row carries **`thinking_levels`**, the thinking levels that send **distinct thinking parameters** to its model, **`default_thinking_level`**, the level its vendor documents for a request without one or else the **median** of the list, and **`thinking_can_disable`**, whether `none` turns thinking off. All three are **derived from the client's own level mapping**, never written per row, and **`thinkingLevelsFor`** / **`thinking_levels_for`** and its siblings derive them for any model id and client type. **`openai-chat`** now sends `reasoning_effort` when a level is asked for, never by default, and a catalog row lists levels only where its endpoint is verified to take it.
 
 ## 1. Introduction
 
 - **Six levels, fewer behaviors**: Every client takes all six `ThinkingLevel` values and maps an unsupported one to the nearest it can send ([MMSP-RFC-0003](MMSP-RFC-0003-message-requests.md#63-thinking-levels) §6.3). `deepseek-official` sends `high` for `medium`, `high` and `xhigh`, so a host that offers six levels for `deepseek-flash` offers three choices that do the same thing, and nothing tells it which.
-- **The case**: PenguinHarness shows a thinking-level selector for every model, user-added ones included. It needs, per model, the levels worth offering, what an unset level does, and what a stored level that is not offered actually runs as.
-- **Owner decision, 2026-12-13**: Derive the levels from each client's mapping, list one level per distinct behavior, keep the silent degrade for an unlisted level, and ship as an additive minor release after 0.6.0.
+- **The case**: PenguinHarness shows a thinking-level selector for every model, user-added ones included. It needs, per model, the levels worth offering, which one to preselect, whether `none` is really off, and what a stored level that is not offered actually runs as.
+- **Owner decisions, 2026-12-13 and 2026-12-14**: Derive the levels from each client's mapping, list one level per distinct behavior, keep the silent degrade for an unlisted level, give every listed row a default (documented, else the median), flag whether `none` turns thinking off, derive Penguin Go's rows from the vendor model each one serves, let `openai-chat` send `reasoning_effort` on request, and ship as an additive minor release after 0.6.0.
 
 ## 2. Conventions and Terminology
 
@@ -26,7 +26,9 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this document are to
 - **Group**: Levels whose thinking parameters are identical.
 - **Listed level**: The one level of a group that `thinking_levels` names (§3.1).
 - **Applied level**: Of any level, the listed level of its group: what a request with that level runs as.
-- **Default level**: The listed level whose behavior the upstream applies when a request carries no thinking parameter.
+- **Default level**: The listed level a host preselects (§3.3).
+- **Off switch**: A `none` whose thinking parameters turn thinking off, rather than ask for the least thinking the model does.
+- **Vendor client**: The official client the family of a model id names ([MMSP-RFC-0005](MMSP-RFC-0005-client-routing.md)), applied to a gateway's id without its owner prefix (`anthropic/claude-opus-5.5` → `claude-opus-5-5`).
 
 ## 3. Thinking Levels
 
@@ -35,52 +37,61 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this document are to
 - **Six requests**: For a model id and a client, the levels are derived from the thinking parameters of `none`, `low`, `medium`, `high`, `xhigh` and `max`, grouped by equality.
 - **One group lists nothing**: When all six fall into one group (the client sends no thinking parameter, or the same one for every level), the list MUST be empty.
 - **One level per group**: Otherwise the list MUST name one level per group, ordered from `none` to `max`: the member whose name equals a string value of the group's thinking parameters, compared without case, else the group's lowest member.
-- **`none`**: `none` is therefore listed exactly when it sends something no other level sends: an off switch, or a setting below `low` such as Gemini's `minimal` or Claude Sonnet 5.5's `between_tools`.
+- **`none`**: `none` is listed exactly when it sends something no other level sends. On a model that cannot turn thinking off, a client MUST send for `none` the lowest setting the model accepts; when that setting is below `low` (Gemini's `minimal`, Claude Sonnet 5.5's `between_tools`), `none` stays listed and means "least thinking, not guaranteed off" (§3.3).
 
 | Client | Model | `thinking_levels` |
 | --- | --- | --- |
 | `deepseek-official` | `deepseek-flash` | `none`, `low`, `high`, `max` |
 | `zai-official` | `glm-5.3` | `low`, `high`, `max` |
 | `google-official` | `gemini-3.1-pro-preview` | `low`, `medium`, `high` |
+| `openai-official` | `gpt-5.4-pro` | `medium`, `high`, `xhigh` |
 | `openai-chat-vllm-adapter` | `Qwen/Qwen3.8-27B` | `none`, `low`, `medium`, `xhigh` |
-| `openai-chat` | any | empty |
+| `openai-chat` | any | all six, sent only on request (§3.6) |
 
 ### 3.2 Settled values
 
 - **Send what the upstream settles on**: Where the vendor documents that the upstream treats several values as one, a client MUST send that one value for all of them, so that the groups are the upstream's: `deepseek-official` sends `high` for `medium` and `xhigh`, and `zai-official` sends `high` for `low` and `medium` and `max` for `xhigh` on GLM-5.2.
 - **Omit what the upstream ignores**: A client MUST NOT send a value the upstream accepts and ignores: `zai-official` sends no `reasoning_effort` to the GLM generations before 5.2, whose levels are then `none` and `low` (thinking off and on).
+- **Send only what the upstream accepts**: A client MUST NOT send a value the upstream refuses. `openai-official` sends `xhigh` for `max` to GPT-5.4, its Mini and Nano, and GPT-5.5, and `medium` for `none` and `low` and `xhigh` for `max` to GPT-5.4 Pro and GPT-5.5 Pro; `moonshot-official` sends enabled thinking for every level to Kimi K2.7 Code, which refuses `disabled` (all verified live 2026-12-13).
 
-### 3.3 Default level
+### 3.3 Default level and off switch
 
-- **Stated by the client**: A client MUST state the default level per model only from the vendor's documentation or a recorded live call, and MUST leave it unstated otherwise.
-- **A listed level**: The default MUST be one of the model's listed levels: the applied level of the vendor's default value (GPT-6 Luna's `medium`, GLM-5.3's `max`).
-- **Unstated by multi-vendor clients**: A compatible client ([MMSP-RFC-0005](MMSP-RFC-0005-client-routing.md)) that forwards to endpoints of several vendors (`openai-responses`, `openai-chat`, `ant-messages`, `mmsp`) MUST leave it unstated, since its endpoint decides. A compatible client tied to one vendor's models (`google-genai`) or to the served model's template (`openai-chat-vllm-adapter`) states it as an official client does.
+- **Documented**: Where the vendor's documentation or a recorded live call states what a request without a thinking parameter runs at, the default MUST be the applied level of that value (GPT-6 Luna's `medium`, GLM-5.3's `max`). A client keeps these per model in a table that cites its source.
+- **Median otherwise**: Every other model with a non-empty list MUST take the median of its listed levels as its default, the lower of the two middle ones for an even count: `low`…`max` gives `high`, all six give `medium`, `none`, `low` gives `none`. The shared helper computes it; no client writes it.
+- **What it means**: A documented default is what a request without `thinking_level` runs at. A median default is only the level a host preselects: such a request still sends what its client sends without a level, and a host that wants the median sends it.
+- **No default for `openai-chat`**: Its request without a level sends nothing (§3.6), so it has no derived default.
+- **Off switch**: `thinking_can_disable` MUST be true exactly when `none` is listed and is an off switch. A client mapping states where `none` is not one (Gemini, Sonnet 5.5); where it is false and `none` is listed, a host MUST label `none` as the least thinking rather than off.
 
 ### 3.4 API
 
 | Language | Client class (every client) | Module function |
 | --- | --- | --- |
-| TypeScript | `static thinkingLevels(model)`, `static appliedThinkingLevel(model, level)`, `static defaultThinkingLevel(model)` | `thinkingLevelsFor(model, clientType?)`, `appliedThinkingLevelFor(model, clientType, level)`, `defaultThinkingLevelFor(model, clientType?)` |
-| Python | `thinking_levels(model)`, `applied_thinking_level(model, level)`, `default_thinking_level(model)` (class methods) | `thinking_levels_for(model, client_type=None)`, `applied_thinking_level_for(model, client_type, level)`, `default_thinking_level_for(model, client_type=None)` |
+| TypeScript | `static thinkingLevels(model)`, `static appliedThinkingLevel(model, level)`, `static defaultThinkingLevel(model)`, `static thinkingCanDisable(model)` | `thinkingLevelsFor(model, clientType?)`, `appliedThinkingLevelFor(model, clientType, level)`, `defaultThinkingLevelFor(model, clientType?)`, `thinkingCanDisableFor(model, clientType?)` |
+| Python | `thinking_levels(model)`, `applied_thinking_level(model, level)`, `default_thinking_level(model)`, `thinking_can_disable(model)` (class methods) | `thinking_levels_for(model, client_type=None)`, `applied_thinking_level_for(model, client_type, level)`, `default_thinking_level_for(model, client_type=None)`, `thinking_can_disable_for(model, client_type=None)` |
 
-- **Return values**: The list is a new list of `ThinkingLevel`. The applied and default levels are a `ThinkingLevel`, or `undefined` / `None` when the list is empty or no default is stated.
+- **Return values**: The list is a new list of `ThinkingLevel`. The applied and default levels are a `ThinkingLevel`, and the off switch a boolean; each is `undefined` / `None` when the list is empty, and the default also for `openai-chat`.
 - **Routing**: A module function MUST pick the client as `AutoLLMClient` does for the same model id and client type, without reading `CLIENT_TYPE`, and MUST raise `RoutingError` where `AutoLLMClient` would. It works for any model id, not only registry rows.
 - **Plugins**: The levels MUST include the effect of the plugins a model id alone enables (`gpt` on `openai-responses` sends `low` for `none` on GPT-6). A plugin enabled by a host (`mistral` on `openai-chat`) is not seen, since no base URL is given.
 
 ### 3.5 Registry rows
 
-- **Filled from the client**: `SupportedModel` gains optional `thinking_levels` and `default_thinking_level`. `listSupportedModels` / `list_supported_models` MUST fill them from the row's client and MUST omit both when the list is empty.
-- **Overrides**: A row MAY set its own `thinking_levels`, with a comment saying why, in two cases only: its model never reasons although its client sends a thinking parameter (OpenRouter lists no `reasoning` parameter for it), or a gateway behind its client treats the levels otherwise. An override MUST be a subset of the derived list; an empty override omits both fields. The row's default is the client's default when the override lists it, and unstated otherwise.
+- **Filled from the client**: `SupportedModel` gains optional `thinking_levels`, `default_thinking_level`, `thinking_can_disable` and `thinking_omitted_by_default`. `listSupportedModels` / `list_supported_models` MUST fill them from the row's client and MUST omit all four when the list is empty. Every row that lists levels MUST carry a default, except an `openai-chat` row whose endpoint documents none.
+- **Overrides**: A row MAY set its own `thinking_levels`, with a comment saying why, only where its model never reasons although its client sends a thinking parameter (OpenRouter lists no `reasoning` parameter for it), a gateway behind its client treats the levels otherwise, or its client is `openai-chat` (§3.6). An override MUST be a subset of the derived list; an empty override omits all four fields.
+- **`openai-chat` rows**: Such a row lists no level unless it states the ones its endpoint is verified to take, by the provider's documentation or a live call, with `default_thinking_level` where the endpoint documents what a request without one runs at. It carries `thinking_omitted_by_default: true`: a request without a level sends no `reasoning_effort` and leaves the level to the endpoint, which a host offers as the default choice beside the levels.
 
 ### 3.6 Requests
 
 - **Unchanged degrade**: A request with an unlisted level MUST still be sent with its applied level's thinking parameters, without an error.
 - **Debug line**: With `MMSP_DEBUG` set, a client MUST write one line to standard error before such a request, naming the requested and the applied level: `MMSP thinking level xhigh runs as high on deepseek-flash (DeepSeekOfficialClient)`. Without `MMSP_DEBUG` it MUST write nothing.
+- **`openai-chat` sends `reasoning_effort`**: Chat Completions takes `reasoning_effort` with the values `none`, `minimal`, `low`, `medium`, `high`, `xhigh` and `max`. `openai-chat` MUST send a requested level under its own name and MUST send nothing for a request without `thinking_level`.
+- **Catalog endpoints are safe**: To a model and endpoint that match a registry row, `openai-chat` MUST send only a level the row lists and nothing for any other, with the debug line `MMSP thinking level low is not sent to deepseek-ai/DeepSeek-V4-Flash (OpenaiChatClient): its registry row lists high, max`. An endpoint without a registry row receives every requested level.
+- **Behavior change**: A caller that set a level on `openai-chat` used to send nothing and now sends `reasoning_effort` to an endpoint without a registry row, which may refuse it; leaving `thinking_level` unset restores the old request. Catalog rows are unaffected unless they list the level. The `openai-chat-vllm-adapter` client keeps its chat template switch, and the `mistral` plugin its own per-model mapping.
 
-### 3.7 MMSP server
+### 3.7 Gateways and the MMSP relay
 
-- **Model listing**: Each entry of `GET /v1/models` MUST carry `thinking_levels` and `default_thinking_level` of its upstream, derived from the row's `model_id` and `client_type`, and MUST omit both when the list is empty.
-- **The `mmsp` client**: It forwards the level unchanged, so its own levels are all six; the server it calls applies its upstream's.
+- **Gateway `none`**: `openai-responses` and `ant-messages` MUST send for `none` the level the vendor client applies for it when the vendor model cannot turn thinking off, and `low` where that level is below `low`: `anthropic/claude-opus-5.5` on OpenRouter receives `low`, since its `none` returns 400 "Reasoning is mandatory for this endpoint and cannot be disabled" (verified live 2026-12-13). A model of no known family keeps the gateway's levels; its off switch is the vendor client's where the family is known.
+- **The `mmsp` client**: It forwards the level unchanged. The server it calls routes a model id of a known family to its vendor client, as Penguin Go does, so for such a model the levels, default and off switch MUST be the vendor client's; a model of no known family lists all six with the median default.
+- **Model listing**: Each entry of `GET /v1/models` MUST carry the thinking fields of its upstream, derived from the row's `model_id` and `client_type`, and MUST omit them when the list is empty. An `openai-chat` upstream lists none, since no level is verified for it.
 
 ### 3.8 Consistency test
 
@@ -90,20 +101,31 @@ Both packages MUST test, for every client type and every registry row, by buildi
 - **Unlisted levels collapse**: Each unlisted level's request equals that of its applied level.
 - **The listed name**: Each listed level is its group's lowest member or names a string value of its request.
 - **Empty means one group**: The list is empty exactly when the six requests are equal.
-- **Default and overrides**: A stated default is listed, and an override is a subset of the derived list.
+- **Through the relay**: An `mmsp` row is checked against the requests of its vendor client.
+- **`openai-chat` rows**: Each listed level sends its own `reasoning_effort`, and every other level sends the request without one.
+- **Fields**: Every listed row carries a default, which is listed and derived, and an off switch that matches its client; an override is a subset of the derived list; each Penguin Go row's fields equal those of the same model's vendor row.
+
+### 3.9 Defaults
+
+| Default | Families |
+| --- | --- |
+| Documented | GPT-5.5, GPT-5.6, GPT-6 Luna, GPT-6.1 Sol and Terra; Claude 4.6–4.8, Opus 5, Fable 5 and 5.1, Opus, Sonnet and Haiku 5.5; Gemini 3 Flash, 3.1 Pro, 3.6–3.8 Flash, Flash-Lite, Flash Image, Nano Banana, Gemini 4; DeepSeek V4; GLM; Kimi K2.6, K3; MiniMax M3, M3.1-Flash, M4; the vLLM profiles; the Fireworks, SiliconFlow and DashScope `openai-chat` rows |
+| Median | GPT-5.4 and its Mini, Nano and Pro, GPT-5.5 Pro, GPT-6 Astra, GPT-6.2 Astra and Sol; Claude Sonnet 5; Gemini 2.5 and Omni; Kimi K2.5; MiniMax M2.x; every `openai-responses`, `ant-messages` and unknown-family `mmsp` row |
+| None | `openai-chat` without a stated default |
 
 ## 4. Drawbacks
 
-- **Gateways list every level**: `openai-responses`, `ant-messages` and `mmsp` forward the level, so their rows list all six even where the model behind the gateway runs fewer.
-- **Changed GLM requests**: GLM-5.2 receives `high` for `low` and `medium`, and `max` for `xhigh`, and the generations before 5.2 no longer receive `reasoning_effort`. The vendor documents both as the same behavior.
-- **Defaults are partial**: A family whose vendor does not document its default has none.
+- **Gateways of unknown families list every level**: `openai-responses` and `ant-messages` forward the level, so a model the vendor clients do not know lists all six even where it runs fewer.
+- **Median defaults are not the vendor's**: A median default is a preselection only; a request without a level still runs at whatever the endpoint applies.
+- **Changed requests**: GLM-5.2 receives `high` for `low` and `medium` and `max` for `xhigh`, the GLM generations before 5.2 no longer receive `reasoning_effort`, GPT-5.4 and 5.5 and their Pro models receive only the efforts they accept, gateways send `low` for `none` on models that cannot turn thinking off, and `openai-chat` sends `reasoning_effort` on request (§3.6).
 
 ## 5. Rationale and Alternatives
 
 - **A list per row**: Writing levels into each of hundreds of rows would drift from the mappings the requests actually use, and would leave user-added models without levels.
-- **The vendor's own values**: Listing `minimal` or `between_tools` would make every host map vendor vocabularies again; hosts speak MMSP levels.
+- **The vendor's own values**: Listing `minimal` or `between_tools` would make every host map vendor vocabularies again; hosts speak MMSP levels, and `thinking_can_disable` says what `none` is.
 - **Raising for an unlisted level**: That would break every stored level that is not listed; the degrade stays, and `MMSP_DEBUG` shows it.
+- **`reasoning_effort` by default on `openai-chat`**: Many compatible endpoints refuse or ignore the field, and SiliconFlow accepts any value without effect (`bogus` returns 200, verified live 2026-12-13), so it is sent only on request and listed only where verified.
 
 ## 6. Unresolved Questions
 
-- **Penguin Go**: Its rows use the `mmsp` client and list all six levels. Its relay could advertise its upstream levels through `GET /v1/models` once it runs this version, or the rows could take the levels of the official client each id's family names.
+None.

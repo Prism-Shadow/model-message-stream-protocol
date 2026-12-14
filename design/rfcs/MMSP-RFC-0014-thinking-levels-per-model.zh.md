@@ -10,13 +10,13 @@
 
 ## Abstract
 
-注册表的每一行携带 **`thinking_levels`**，即向该模型发送**互不相同的思考参数**的思考等级，以及 **`default_thinking_level`**，即请求不带 `thinking_level` 时实际运行的等级。两者都**由客户端自身的等级映射推导**，从不逐行手写；**`thinkingLevelsFor`** / **`thinking_levels_for`** 可为任意模型 id 与客户端类型推导出它们。
+注册表的每一行携带 **`thinking_levels`**，即向该模型发送**互不相同的思考参数**的思考等级；**`default_thinking_level`**，即厂商为不带等级的请求写明的等级，否则取列表的**中位数**；以及 **`thinking_can_disable`**，即 `none` 是否关闭思考。三者都**由客户端自身的等级映射推导**，从不逐行手写；**`thinkingLevelsFor`** / **`thinking_levels_for`** 及其同族函数可为任意模型 id 与客户端类型推导出它们。**`openai-chat`** 现在在请求指定等级时发送 `reasoning_effort`，默认从不发送；目录中的行只在其端点经过验证接受该字段时才列出等级。
 
 ## 1. Introduction
 
 - **六个等级，行为更少**：每个客户端都接受全部六个 `ThinkingLevel`，并把不支持的等级映射到它能发送的最近一级（[MMSP-RFC-0003](MMSP-RFC-0003-message-requests.zh.md#63-思考等级) §6.3）。`deepseek-official` 对 `medium`、`high` 与 `xhigh` 都发送 `high`，于是为 `deepseek-flash` 提供六个等级的宿主，其中三个选项效果相同，却没有任何信息告诉它是哪三个。
-- **具体场景**：PenguinHarness 为每个模型（包括用户自行添加的模型）显示思考等级选择器。它需要按模型知道：值得提供哪些等级、不设等级时会怎样、以及一个未提供的已存等级实际按哪一级运行。
-- **负责人决定（2026-12-13）**：等级由各客户端的映射推导，每种不同行为列出一个等级，未列出的等级保留静默降级，作为 0.6.0 之后的增量次版本发布。
+- **具体场景**：PenguinHarness 为每个模型（包括用户自行添加的模型）显示思考等级选择器。它需要按模型知道：值得提供哪些等级、预选哪一级、`none` 是否真的关闭思考、以及一个未提供的已存等级实际按哪一级运行。
+- **负责人决定（2026-12-13 与 2026-12-14）**：等级由各客户端的映射推导，每种不同行为列出一个等级，未列出的等级保留静默降级；每个列出等级的行都有默认等级（有文档依据则取之，否则取中位数）；标明 `none` 是否关闭思考；Penguin Go 的各行由其所服务的厂商模型推导；`openai-chat` 按请求发送 `reasoning_effort`；作为 0.6.0 之后的增量次版本发布。
 
 ## 2. Conventions and Terminology
 
@@ -26,7 +26,9 @@
 - **组**：思考参数完全相同的等级。
 - **列出等级**：`thinking_levels` 为一组列出的那一个等级（§3.1）。
 - **生效等级**：任一等级所在组的列出等级，即带该等级的请求实际按哪一级运行。
-- **默认等级**：请求不带思考参数时，上游所采用行为对应的列出等级。
+- **默认等级**：宿主预选的列出等级（§3.3）。
+- **关闭开关**：思考参数关闭思考的 `none`，而非要求模型以最少的思考运行。
+- **厂商客户端**：模型 id 所属系列对应的官方客户端（[MMSP-RFC-0005](MMSP-RFC-0005-client-routing.zh.md)）；对网关的 id 去掉其所有者前缀后再判断（`anthropic/claude-opus-5.5` → `claude-opus-5-5`）。
 
 ## 3. 思考等级
 
@@ -35,52 +37,61 @@
 - **六次请求**：对一个模型 id 与一个客户端，等级由 `none`、`low`、`medium`、`high`、`xhigh` 与 `max` 的思考参数推导，按是否相等分组。
 - **只有一组即为空**：六个等级同属一组时（客户端不发送思考参数，或对每个等级发送相同参数），列表必须为空。
 - **每组一个等级**：否则列表必须每组列出一个等级，按 `none` 到 `max` 排序：取名称等于该组思考参数中某个字符串值的成员（不区分大小写），否则取组内最低的成员。
-- **`none`**：因此，`none` 恰在它发送了其他等级都不发送的内容时列出：关闭开关，或低于 `low` 的设置，如 Gemini 的 `minimal` 或 Claude Sonnet 5.5 的 `between_tools`。
+- **`none`**：`none` 恰在它发送了其他等级都不发送的内容时列出。对无法关闭思考的模型，客户端必须对 `none` 发送该模型接受的最低设置；该设置低于 `low` 时（Gemini 的 `minimal`、Claude Sonnet 5.5 的 `between_tools`），`none` 仍列出，含义为“最少思考，不保证关闭”（§3.3）。
 
 | 客户端 | 模型 | `thinking_levels` |
 | --- | --- | --- |
 | `deepseek-official` | `deepseek-flash` | `none`、`low`、`high`、`max` |
 | `zai-official` | `glm-5.3` | `low`、`high`、`max` |
 | `google-official` | `gemini-3.1-pro-preview` | `low`、`medium`、`high` |
+| `openai-official` | `gpt-5.4-pro` | `medium`、`high`、`xhigh` |
 | `openai-chat-vllm-adapter` | `Qwen/Qwen3.8-27B` | `none`、`low`、`medium`、`xhigh` |
-| `openai-chat` | 任意 | 空 |
+| `openai-chat` | 任意 | 全部六个，仅在请求指定时发送（§3.6） |
 
 ### 3.2 上游归并后的值
 
 - **发送上游归并后的值**：厂商文档写明上游把若干值视为同一个值时，客户端必须对这些等级都发送该值，使分组即上游的分组：`deepseek-official` 对 `medium` 与 `xhigh` 发送 `high`；`zai-official` 在 GLM-5.2 上对 `low` 与 `medium` 发送 `high`，对 `xhigh` 发送 `max`。
 - **省略上游忽略的值**：客户端不得发送上游接受但忽略的值：`zai-official` 不再向 5.2 之前的 GLM 各代发送 `reasoning_effort`，其等级因此为 `none` 与 `low`（思考关与开）。
+- **只发送上游接受的值**：客户端不得发送上游拒绝的值。`openai-official` 向 GPT-5.4 及其 Mini、Nano 与 GPT-5.5 对 `max` 发送 `xhigh`，向 GPT-5.4 Pro 与 GPT-5.5 Pro 对 `none` 与 `low` 发送 `medium`、对 `max` 发送 `xhigh`；`moonshot-official` 对 Kimi K2.7 Code 的每个等级都发送开启思考，因为它拒绝 `disabled`（均于 2026-12-13 实测验证）。
 
-### 3.3 默认等级
+### 3.3 默认等级与关闭开关
 
-- **由客户端给出**：客户端必须仅依据厂商文档或有记录的实测调用，按模型给出默认等级，否则必须不给出。
-- **必须是列出等级**：默认等级必须是该模型的列出等级之一，即厂商默认值的生效等级（GPT-6 Luna 的 `medium`、GLM-5.3 的 `max`）。
-- **多厂商客户端不给出**：转发到多家厂商端点的兼容客户端（[MMSP-RFC-0005](MMSP-RFC-0005-client-routing.zh.md)；`openai-responses`、`openai-chat`、`ant-messages`、`mmsp`）必须不给出默认等级，因为由其端点决定。绑定单一厂商模型的兼容客户端（`google-genai`）或依据所服务模型模板的兼容客户端（`openai-chat-vllm-adapter`）按官方客户端的方式给出。
+- **有文档依据**：厂商文档或有记录的实测调用写明不带思考参数的请求按什么运行时，默认等级必须是该值的生效等级（GPT-6 Luna 的 `medium`、GLM-5.3 的 `max`）。客户端按模型把这些值记在一张注明来源的表中。
+- **否则取中位数**：其余列表非空的模型，必须以其列出等级的中位数为默认等级，偶数个时取靠下的那一个：`low`…`max` 得 `high`，六个全有得 `medium`，`none`、`low` 得 `none`。中位数由共享的辅助函数计算，不由任何客户端手写。
+- **含义**：有文档依据的默认等级，就是不带 `thinking_level` 的请求实际运行的等级。中位数默认等级只是宿主预选的等级：此类请求仍发送其客户端在无等级时发送的内容；希望按中位数运行的宿主需显式发送它。
+- **`openai-chat` 没有默认等级**：其不带等级的请求什么都不发送（§3.6），因此没有推导出的默认等级。
+- **关闭开关**：`thinking_can_disable` 必须恰在 `none` 被列出且是关闭开关时为 true。客户端的等级映射会说明哪些模型的 `none` 不是关闭开关（Gemini、Sonnet 5.5）；该字段为 false 而 `none` 仍列出时，宿主必须把 `none` 标为最少思考，而非关闭。
 
 ### 3.4 API
 
 | 语言 | 客户端类（每个客户端） | 模块函数 |
 | --- | --- | --- |
-| TypeScript | `static thinkingLevels(model)`、`static appliedThinkingLevel(model, level)`、`static defaultThinkingLevel(model)` | `thinkingLevelsFor(model, clientType?)`、`appliedThinkingLevelFor(model, clientType, level)`、`defaultThinkingLevelFor(model, clientType?)` |
-| Python | `thinking_levels(model)`、`applied_thinking_level(model, level)`、`default_thinking_level(model)`（类方法） | `thinking_levels_for(model, client_type=None)`、`applied_thinking_level_for(model, client_type, level)`、`default_thinking_level_for(model, client_type=None)` |
+| TypeScript | `static thinkingLevels(model)`、`static appliedThinkingLevel(model, level)`、`static defaultThinkingLevel(model)`、`static thinkingCanDisable(model)` | `thinkingLevelsFor(model, clientType?)`、`appliedThinkingLevelFor(model, clientType, level)`、`defaultThinkingLevelFor(model, clientType?)`、`thinkingCanDisableFor(model, clientType?)` |
+| Python | `thinking_levels(model)`、`applied_thinking_level(model, level)`、`default_thinking_level(model)`、`thinking_can_disable(model)`（类方法） | `thinking_levels_for(model, client_type=None)`、`applied_thinking_level_for(model, client_type, level)`、`default_thinking_level_for(model, client_type=None)`、`thinking_can_disable_for(model, client_type=None)` |
 
-- **返回值**：列表是新建的 `ThinkingLevel` 列表。生效等级与默认等级是一个 `ThinkingLevel`；列表为空或未给出默认等级时为 `undefined` / `None`。
+- **返回值**：列表是新建的 `ThinkingLevel` 列表。生效等级与默认等级是一个 `ThinkingLevel`，关闭开关是一个布尔值；列表为空时三者都为 `undefined` / `None`，`openai-chat` 的默认等级也是如此。
 - **路由**：模块函数必须像 `AutoLLMClient` 对同一模型 id 与客户端类型那样选出客户端，但不读取 `CLIENT_TYPE`；在 `AutoLLMClient` 会抛出 `RoutingError` 的情况下也必须抛出。它适用于任意模型 id，不限于注册表中的行。
 - **插件**：等级必须包含仅凭模型 id 启用的插件的效果（`openai-responses` 上的 `gpt` 插件在 GPT-6 上对 `none` 发送 `low`）。按主机启用的插件（`openai-chat` 上的 `mistral`）不在其中，因为调用时不提供 base URL。
 
 ### 3.5 注册表的行
 
-- **由客户端填入**：`SupportedModel` 新增可选的 `thinking_levels` 与 `default_thinking_level`。`listSupportedModels` / `list_supported_models` 必须按该行的客户端填入两者，列表为空时必须两者都省略。
-- **覆盖**：只有两种情况下，一行可以自行设置 `thinking_levels`，并须以注释说明原因：其模型从不推理但其客户端仍发送思考参数（OpenRouter 未为它列出 `reasoning` 参数），或其客户端背后的网关以不同方式处理等级。覆盖值必须是推导列表的子集；覆盖为空时两个字段都省略。覆盖列表包含客户端的默认等级时，该行的默认等级即为它，否则不给出。
+- **由客户端填入**：`SupportedModel` 新增可选的 `thinking_levels`、`default_thinking_level`、`thinking_can_disable` 与 `thinking_omitted_by_default`。`listSupportedModels` / `list_supported_models` 必须按该行的客户端填入，列表为空时必须四者都省略。每个列出等级的行都必须带有默认等级，端点未写明默认值的 `openai-chat` 行除外。
+- **覆盖**：只有以下情况，一行可以自行设置 `thinking_levels`，并须以注释说明原因：其模型从不推理但其客户端仍发送思考参数（OpenRouter 未为它列出 `reasoning` 参数）、其客户端背后的网关以不同方式处理等级、或其客户端为 `openai-chat`（§3.6）。覆盖值必须是推导列表的子集；覆盖为空时四个字段都省略。
+- **`openai-chat` 的行**：此类行不列出等级，除非它写明其端点经提供方文档或实测调用验证接受的等级；端点写明不带等级的请求按什么运行时，同时写明 `default_thinking_level`。它带有 `thinking_omitted_by_default: true`：不带等级的请求不发送 `reasoning_effort`，由端点决定等级；宿主把这一选项作为默认选项，与各等级并列提供。
 
 ### 3.6 请求
 
 - **降级不变**：带未列出等级的请求必须仍按其生效等级的思考参数发送，不报错。
 - **调试输出**：设置 `MMSP_DEBUG` 时，客户端必须在发送此类请求前向标准错误写一行，写明请求的等级与生效等级：`MMSP thinking level xhigh runs as high on deepseek-flash (DeepSeekOfficialClient)`。未设置 `MMSP_DEBUG` 时必须什么都不写。
+- **`openai-chat` 发送 `reasoning_effort`**：Chat Completions 的 `reasoning_effort` 接受 `none`、`minimal`、`low`、`medium`、`high`、`xhigh` 与 `max`。`openai-chat` 必须以等级本身的名称发送所请求的等级，对不带 `thinking_level` 的请求必须什么都不发送。
+- **目录中的端点不受影响**：对与注册表某行匹配的模型与端点，`openai-chat` 必须只发送该行列出的等级，其他等级什么都不发送，并输出调试行 `MMSP thinking level low is not sent to deepseek-ai/DeepSeek-V4-Flash (OpenaiChatClient): its registry row lists high, max`。没有注册表行的端点会收到所请求的每个等级。
+- **行为变化**：过去在 `openai-chat` 上设置等级的调用方什么都不发送，现在会向没有注册表行的端点发送 `reasoning_effort`，端点可能拒绝；不设 `thinking_level` 即恢复原来的请求。目录中的行除非列出该等级，否则不受影响。`openai-chat-vllm-adapter` 客户端保留其聊天模板开关，`mistral` 插件保留其按模型的映射。
 
-### 3.7 MMSP 服务端
+### 3.7 网关与 MMSP 中转
 
-- **模型列表**：`GET /v1/models` 的每个条目必须携带其上游的 `thinking_levels` 与 `default_thinking_level`，由该行的 `model_id` 与 `client_type` 推导；列表为空时必须两者都省略。
-- **`mmsp` 客户端**：它原样转发等级，因此其自身的等级是全部六个；由它调用的服务端按其上游的等级执行。
+- **网关的 `none`**：厂商模型无法关闭思考时，`openai-responses` 与 `ant-messages` 必须对 `none` 发送厂商客户端为其采用的等级；该等级低于 `low` 时发送 `low`：OpenRouter 上的 `anthropic/claude-opus-5.5` 收到 `low`，因为它的 `none` 返回 400 "Reasoning is mandatory for this endpoint and cannot be disabled"（2026-12-13 实测验证）。系列未知的模型保留网关自身的等级；系列已知时，关闭开关取厂商客户端的值。
+- **`mmsp` 客户端**：它原样转发等级。由它调用的服务端把系列已知的模型 id 路由到其厂商客户端，Penguin Go 即如此，因此此类模型的等级、默认等级与关闭开关必须取厂商客户端的值；系列未知的模型列出全部六个等级，默认等级取中位数。
+- **模型列表**：`GET /v1/models` 的每个条目必须携带其上游的思考字段，由该行的 `model_id` 与 `client_type` 推导；列表为空时必须省略。上游为 `openai-chat` 的条目不列出等级，因为没有为它验证过任何等级。
 
 ### 3.8 一致性测试
 
@@ -90,20 +101,31 @@
 - **未列出等级被归并**：每个未列出等级的请求与其生效等级的请求相同。
 - **列出的名称**：每个列出等级要么是组内最低的成员，要么其名称是该请求中的某个字符串值。
 - **为空即只有一组**：列表为空当且仅当六次请求全部相同。
-- **默认等级与覆盖**：给出的默认等级在列表中，覆盖值是推导列表的子集。
+- **经由中转**：`mmsp` 的行按其厂商客户端的请求检验。
+- **`openai-chat` 的行**：每个列出等级发送其自身的 `reasoning_effort`，其他等级发送不带它的请求。
+- **字段**：每个列出等级的行都带有默认等级，它在列表中且与推导一致；关闭开关与其客户端一致；覆盖值是推导列表的子集；每个 Penguin Go 行的字段与同一模型的厂商行相同。
+
+### 3.9 默认等级一览
+
+| 默认等级 | 模型系列 |
+| --- | --- |
+| 有文档依据 | GPT-5.5、GPT-5.6、GPT-6 Luna、GPT-6.1 Sol 与 Terra；Claude 4.6–4.8、Opus 5、Fable 5 与 5.1、Opus/Sonnet/Haiku 5.5；Gemini 3 Flash、3.1 Pro、3.6–3.8 Flash、Flash-Lite、Flash Image、Nano Banana、Gemini 4；DeepSeek V4；GLM；Kimi K2.6、K3；MiniMax M3、M3.1-Flash、M4；vLLM 各配置；Fireworks、SiliconFlow 与 DashScope 的 `openai-chat` 行 |
+| 中位数 | GPT-5.4 及其 Mini、Nano 与 Pro、GPT-5.5 Pro、GPT-6 Astra、GPT-6.2 Astra 与 Sol；Claude Sonnet 5；Gemini 2.5 与 Omni；Kimi K2.5；MiniMax M2.x；所有 `openai-responses`、`ant-messages` 行，以及系列未知的 `mmsp` 行 |
+| 无 | 未写明默认等级的 `openai-chat` 行 |
 
 ## 4. Drawbacks
 
-- **网关列出全部等级**：`openai-responses`、`ant-messages` 与 `mmsp` 转发等级，因此即使网关背后的模型实际只有更少的等级，这些行也列出全部六个。
-- **GLM 的请求有变**：GLM-5.2 对 `low` 与 `medium` 收到 `high`，对 `xhigh` 收到 `max`；5.2 之前的各代不再收到 `reasoning_effort`。厂商文档写明两者的行为相同。
-- **默认等级不完整**：厂商未写明默认值的模型系列没有默认等级。
+- **系列未知的网关模型列出全部等级**：`openai-responses` 与 `ant-messages` 转发等级，因此厂商客户端不认识的模型即使实际等级更少，也列出全部六个。
+- **中位数不是厂商的默认值**：中位数默认等级仅用于预选；不带等级的请求仍按端点采用的等级运行。
+- **请求有变**：GLM-5.2 对 `low` 与 `medium` 收到 `high`、对 `xhigh` 收到 `max`，5.2 之前的 GLM 各代不再收到 `reasoning_effort`；GPT-5.4、5.5 及其 Pro 只收到它们接受的取值；网关对无法关闭思考的模型以 `low` 代替 `none`；`openai-chat` 按请求发送 `reasoning_effort`（§3.6）。
 
 ## 5. Rationale and Alternatives
 
 - **逐行写列表**：在数百行中各写一份等级，会与请求实际使用的映射逐渐不一致，也会让用户添加的模型没有等级。
-- **使用厂商自己的取值**：列出 `minimal` 或 `between_tools` 会让每个宿主再去映射各厂商的词汇；宿主使用的是 MMSP 等级。
+- **使用厂商自己的取值**：列出 `minimal` 或 `between_tools` 会让每个宿主再去映射各厂商的词汇；宿主使用的是 MMSP 等级，`thinking_can_disable` 说明 `none` 的实际含义。
 - **对未列出等级报错**：这会使所有未列出的已存等级失效；降级保留，并由 `MMSP_DEBUG` 显示出来。
+- **`openai-chat` 默认发送 `reasoning_effort`**：许多兼容端点会拒绝或忽略该字段，SiliconFlow 对任意取值都接受且不生效（`bogus` 返回 200，2026-12-13 实测验证），因此只在请求指定时发送，并只在验证过的行列出。
 
 ## 6. Unresolved Questions
 
-- **Penguin Go**：其各行使用 `mmsp` 客户端，列出全部六个等级。待其中转服务运行此版本后，可以通过 `GET /v1/models` 公布其上游的等级；或者这些行改取各 id 所属系列对应的官方客户端的等级。
+无。
