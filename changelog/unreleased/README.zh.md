@@ -2,6 +2,7 @@
 
 [English](README.md)
 
+- [2026-12-11] 新增 `dashscope-video` 客户端，通过 DashScope 的异步视频生成为每条消息生成一段视频（创建任务、读到任务结束、下载视频），按每秒 1,000 个 `response_tokens.video` 计量；注册表新增 TokenDance 的 `happywan`、`happywan-prime`、`wan3.0-video`、`wan3.0-video-prime`、`happyhorse-1.1-t2v` 与 `happyhorse-1.1-r2v`。([详情](2026-12-11-dashscope-video.zh.md), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381))
 - [2026-12-11] `openai-official` 与 OpenRouter 的 `openai-responses` 支持 GPT-6.3 Astra，`none` 以 `low` 运行，价格与 GPT-6.2 Astra 相同；注册表增至 417 个条目。([详情](2026-12-11-gpt-6-3-astra.zh.md), [#376](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/376))
 - [2026-12-11] MMSP-RFC-0013 提出在 `AutoLLMClient` 上增加 `on_unknown_event` / `onUnknownEvent`：未设置 `MMSP_DEBUG` 时，每个不认识的事件都作为不抛出的 `UnknownEventError` 交给它；Python 另在 `mmsp` logger 上记 `DEBUG` 日志。([详情](2026-12-11-rfc-0013-unknown-event-reports.zh.md), [#379](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/379))
 - [2026-12-11] MMSP-RFC-0003 §4.1 将已知事件中的未知条目、块、delta 类型与 delta 字段视为不认识的事件，并要求客户端逐一列明它不读取的事件与字段。([详情](2026-12-11-rfc-0003-unrecognized-content.zh.md), [#378](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/378))

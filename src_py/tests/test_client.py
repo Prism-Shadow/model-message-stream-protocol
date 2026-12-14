@@ -348,6 +348,9 @@ async def test_concat_uni_events_to_uni_message(model: Model):
     """Test concatenation of events into a single message."""
     if model.support_embedding or model.support_webtool or model.support_transcription:
         pytest.skip(f"Embedding, web tool and transcription model {model.name} do not need concatenation.")
+    if model.support_video_generation:
+        # without a video_config the model picks the length, up to 45 s at 1080P, billed by the second
+        pytest.skip(f"Video model {model.name} is covered by test_video_generation.")
     client = await _create_client(model)
     messages = [
         {

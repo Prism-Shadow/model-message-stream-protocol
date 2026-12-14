@@ -3228,6 +3228,7 @@ def create_chat_app() -> Flask:
                 'deepseek-webtool': 'DeepSeek Search and Fetch',
                 'deepseek-speech': 'DeepSeek Text to Speech',
                 'deepseek-transcription': 'DeepSeek Speech to Text',
+                'dashscope-video': 'DashScope Video Synthesis',
                 'mmsp': 'MMSP server'
             };
 

@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The image, speech and transcription clients against a local server: what each request carries and
-// what its answer becomes.
+// The image, speech, transcription and video clients against a local server: what each request
+// carries and what its answer becomes.
 
 import http from "http";
 import net, { AddressInfo } from "net";
@@ -38,6 +38,7 @@ import {
   listSupportedModels,
   textCounts,
 } from "../src";
+import { PLUGINS as VIDEO_PLUGINS } from "../src/dashscope_video/plugins";
 import { PLUGINS as IMAGE_PLUGINS } from "../src/openai_image/plugins";
 import { enabledPlugins } from "../src/plugin";
 import { ContentItem, UniConfig, UniEvent, UniMessage } from "../src/types";
@@ -1509,4 +1510,380 @@ describe("media clients", () => {
       expect(requests).toEqual([]);
     },
   );
+});
+
+// dashscope-video: the task created, read until it ends, its video downloaded, the seconds billed
+
+const MP4 = Buffer.concat([
+  Buffer.from("\x00\x00\x00\x18ftypisom", "latin1"),
+  Buffer.alloc(52),
+]);
+
+// TokenDance's answers for happywan in the shape they returned live (api_captures/dashscope-video/,
+// 2026-12-11): the created task, the task while it runs and once it has succeeded; the failed task
+// is DashScope's documented one. The link is filled in with the local server's address.
+const TASK_ID = "30f6976e-d7c0-4a31-8b7d-44480ed9c73f";
+const CREATED = {
+  output: { task_id: TASK_ID, task_status: "PENDING" },
+  request_id: "72fb3f26",
+};
+const RUNNING = {
+  request_id: "a5426942",
+  model: "happywan",
+  output: {
+    task_id: TASK_ID,
+    task_status: "RUNNING",
+    submit_time: "2026-12-12 05:23:32.877",
+    scheduled_time: "2026-12-12 05:23:32.925",
+  },
+};
+const SUCCEEDED = {
+  request_id: "bef45f0d",
+  model: "happywan",
+  output: {
+    task_id: TASK_ID,
+    task_status: "SUCCEEDED",
+    submit_time: "2026-12-12 05:23:32.877",
+    scheduled_time: "2026-12-12 05:23:32.925",
+    end_time: "2026-12-12 05:25:48.860",
+    video_url: "{origin}/storage/video.mp4?Expires=1797110746&Signature=abc",
+    orig_prompt:
+      "A paper plane glides from left to right across a clear blue sky.",
+    output_format: "mp4",
+  },
+  usage: {
+    duration: 2.0,
+    SR: 480,
+    video_count: 1,
+    output_video_duration: 2.0,
+    input_video_duration: 0.0,
+    fps: 24,
+    ratio: "16:9",
+  },
+};
+const FAILED = {
+  request_id: "e5e57877",
+  output: {
+    task_id: TASK_ID,
+    task_status: "FAILED",
+    code: "InvalidParameter",
+    message: "The two modes are mutually exclusive.",
+  },
+};
+
+describe("dashscope-video", () => {
+  let server: http.Server;
+  let origin: string;
+  let requests: Recorded[] = [];
+  let prompt = "";
+
+  // answers as TokenDance's DashScope gateway does: the task runs for one read and then succeeds,
+  // fails for the prompt "fail" and runs forever for the prompt "slow"
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        const path = req.url ?? "";
+        const reads = requests.filter((request) =>
+          request.path.endsWith(`/tasks/${TASK_ID}`),
+        ).length;
+        if (req.method === "POST") {
+          const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          requests.push({ method: "POST", path, headers: req.headers, body });
+          prompt = body.input.prompt ?? "";
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(CREATED));
+          return;
+        }
+        requests.push({ method: "GET", path, headers: req.headers, body: null });
+        if (path.startsWith("/storage/video.mp4")) {
+          res.writeHead(200, { "Content-Type": "video/mp4" });
+          res.end(MP4);
+          return;
+        }
+        const task =
+          prompt === "slow" || reads === 0
+            ? RUNNING
+            : prompt === "fail"
+              ? FAILED
+              : SUCCEEDED;
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(task).split("{origin}").join(origin));
+      });
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+    });
+  });
+
+  beforeEach(() => {
+    requests = [];
+    prompt = "";
+  });
+
+  // happywan on the local server, read every 10 ms, with the plugins of the given endpoint
+  function videoClient(endpoint?: string): AutoLLMClient {
+    const client = new AutoLLMClient({
+      model: "happywan",
+      clientType: "dashscope-video",
+      apiKey: "sk-PROBE",
+      baseUrl: `${origin}/v1`,
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const videoClient = (client as any)._client;
+    videoClient.pollInterval = 0.01;
+    if (endpoint !== undefined) {
+      videoClient._plugins = enabledPlugins(
+        VIDEO_PLUGINS,
+        "happywan",
+        endpoint,
+        videoClient._client,
+      );
+      expect(videoClient._plugins.length).toBeGreaterThan(0);
+    }
+    return client;
+  }
+
+  async function collect(
+    client: AutoLLMClient,
+    messages: UniMessage[],
+    config: UniConfig = {},
+  ): Promise<UniEvent[]> {
+    const events: UniEvent[] = [];
+    for await (const event of client.streamingResponse({ messages, config })) {
+      events.push(event);
+    }
+    return events;
+  }
+
+  async function failure(
+    client: AutoLLMClient,
+    messages: UniMessage[],
+    config: UniConfig = {},
+  ): Promise<unknown> {
+    try {
+      await collect(client, messages, config);
+    } catch (error) {
+      return error;
+    }
+    throw new Error("the stream did not raise");
+  }
+
+  test.each([
+    [
+      { aspect_ratio: "9:16", resolution: "360p", duration: 3 },
+      { resolution: "480P", ratio: "9:16", duration: 3 },
+    ],
+    [{ resolution: "720p" }, { resolution: "720P" }],
+    [
+      { resolution: "1080p", aspect_ratio: "21:9" },
+      { resolution: "1080P", ratio: "21:9" },
+    ],
+    [undefined, {}],
+  ])(
+    "the video config %j is sent as DashScope's parameters %j",
+    (videoConfig, parameters) => {
+      const client = new AutoLLMClient({
+        model: "happywan",
+        clientType: "dashscope-video",
+        apiKey: "sk-PROBE",
+      });
+      const config = (
+        videoConfig === undefined ? {} : { video_config: videoConfig }
+      ) as UniConfig;
+
+      expect(client.transformUniConfigToModelConfig(config)).toEqual(
+        parameters,
+      );
+    },
+  );
+
+  test.each([
+    [{ resolution: "4K" }],
+    [{ aspect_ratio: "2:3" }],
+    [{ aspect_ratio: "3:2" }],
+  ])("the video config %j DashScope has no tier or ratio for is refused", (videoConfig) => {
+    const client = new AutoLLMClient({
+      model: "happywan",
+      clientType: "dashscope-video",
+      apiKey: "sk-PROBE",
+    });
+
+    expect(() =>
+      client.transformUniConfigToModelConfig({
+        video_config: videoConfig,
+      } as UniConfig),
+    ).toThrow(UnsupportedParameterError);
+  });
+
+  test("a TokenDance video task is created, read until it succeeds and its video downloaded", async () => {
+    const client = videoClient(
+      "https://tokendance.space/gateway/alibaba/happywan/v1",
+    );
+
+    const events = await collect(client, [text("A paper plane")], {
+      video_config: { resolution: "360p", duration: 2 },
+    });
+
+    assertStreamGrammar(events);
+    const [create, ...rest] = requests;
+    const download = rest[rest.length - 1];
+    const reads = rest.slice(0, -1);
+    expect(create.path).toBe("/v1/video-synthesis");
+    expect(create.headers.authorization).toBe("Bearer sk-PROBE");
+    expect(create.headers["x-dashscope-async"]).toBe("enable");
+    expect(create.body).toEqual({
+      model: "happywan",
+      input: { prompt: "A paper plane" },
+      parameters: { resolution: "480P", duration: 2 },
+    });
+    expect(reads.map((read) => read.path)).toEqual([
+      `/v1/tasks/${TASK_ID}`,
+      `/v1/tasks/${TASK_ID}`,
+    ]);
+    // the link points at object storage: no credential goes there
+    expect(download.path.startsWith("/storage/video.mp4?")).toBe(true);
+    expect(download.headers.authorization).toBeUndefined();
+    expect(done(events, "inline_data.done")).toEqual([
+      { type: "inline_data.done", data: MP4, mime_type: "video/mp4" },
+    ]);
+    const usage = events[events.length - 1].usage_metadata!;
+    expect(usage).toEqual({
+      cached_tokens: null,
+      prompt_tokens: emptyModalityCounts(),
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), video: 2000 },
+    });
+    expect(events[events.length - 1].finish_reason).toBe("stop");
+    // TokenDance bills ¥0.828 a second at 1080P, the rate the row stores
+    const row = listSupportedModels("CNY").find(
+      (model) => model.model === "happywan",
+    )!;
+    expect(computeCost(usage, row.pricing)).toBeCloseTo(2 * 0.828, 5);
+  });
+
+  test("a video task on DashScope itself is created on DashScope's path", async () => {
+    await collect(videoClient(), [text("A paper plane")]);
+
+    expect(requests[0].path).toBe(
+      "/v1/services/aigc/video-generation/video-synthesis",
+    );
+    expect((requests[0].body as { parameters: unknown }).parameters).toEqual(
+      {},
+    );
+  });
+
+  test("the images and audio of a message are its reference media", async () => {
+    const message: UniMessage = {
+      role: "user",
+      content_items: [
+        { type: "text.done", text: "The ball in image 1 bounces to audio 1" },
+        { type: "image_url.done", image_url: "https://example.com/ball.png" },
+        { type: "inline_data.done", data: PNG, mime_type: "image/png" },
+        {
+          type: "inline_data.done",
+          data: Buffer.from("RIFF", "latin1"),
+          mime_type: "audio/wav",
+        },
+      ],
+    };
+
+    await collect(videoClient(), [message]);
+
+    const body = requests[0].body as {
+      input: unknown;
+      parameters: Record<string, unknown>;
+    };
+    expect(body.input).toEqual({
+      prompt: "The ball in image 1 bounces to audio 1",
+      media: [
+        { type: "reference_image", url: "https://example.com/ball.png" },
+        {
+          type: "reference_image",
+          url: `data:image/png;base64,${PNG.toString("base64")}`,
+        },
+        {
+          type: "reference_audio",
+          url: `data:audio/wav;base64,${Buffer.from("RIFF", "latin1").toString("base64")}`,
+        },
+      ],
+    });
+    expect(body.parameters.reference_task_type).toBeUndefined();
+  });
+
+  test("a video reference is refused before any request", async () => {
+    const video: UniMessage = {
+      role: "user",
+      content_items: [
+        { type: "inline_data.done", data: MP4, mime_type: "video/mp4" },
+      ],
+    };
+
+    expect(await failure(videoClient(), [video])).toBeInstanceOf(
+      UnsupportedContentError,
+    );
+    expect(requests).toEqual([]);
+  });
+
+  test("a failed video task raises with its code and message", async () => {
+    const error = await failure(videoClient(), [text("fail")]);
+
+    expect(error).toBeInstanceOf(ProviderStreamError);
+    expect((error as ProviderStreamError).code).toBe("InvalidParameter");
+    expect((error as Error).message).toContain(
+      "FAILED: The two modes are mutually exclusive",
+    );
+  });
+
+  test("a video task still running after the timeout raises", async () => {
+    const client = videoClient();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (client as any)._client.pollTimeout = 0.05;
+
+    const error = await failure(client, [text("slow")]);
+
+    expect(error).toBeInstanceOf(ProviderStreamError);
+    expect((error as ProviderStreamError).code).toBe("RUNNING");
+    expect((error as Error).message).toContain("still RUNNING");
+  });
+
+  test("an abort stops reading a video task", async () => {
+    const client = videoClient();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (client as any)._client.pollInterval = 30;
+    const controller = new AbortController();
+
+    const reading = client
+      .streamingResponse({
+        messages: [text("slow")],
+        config: {},
+        signal: controller.signal,
+      })
+      .next();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    controller.abort("stop");
+
+    await expect(reading).rejects.toBeDefined();
+    expect(requests.map((request) => request.method)).toEqual(["POST"]);
+  });
+
+  test("dashscope-video refuses fast mode and lists no models", async () => {
+    const client = videoClient();
+
+    expect(
+      await failure(client, [text("x")], { fast_mode: true }),
+    ).toBeInstanceOf(UnsupportedParameterError);
+    await expect(client.listModels()).rejects.toBeInstanceOf(
+      UnsupportedOperationError,
+    );
+    expect(requests).toEqual([]);
+  });
 });
