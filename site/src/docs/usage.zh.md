@@ -53,27 +53,38 @@ tool_calls    = response_tokens.tool
 
 ## 多模态与非 Token 计费
 
-非对话端点（图像生成、视频生成、语音合成、语音识别、向量生成、网页搜索与抓取）同样通过 `usage_metadata` 的四个字段报告计费单位，`list_supported_models`（TypeScript 中为 `listSupportedModels`）中的 `pricing` 也按相同的百万计费单位存储单价。对于注册表中任意带有 `pricing` 的模型，单轮调用成本可直接按统一公式计算：
+非对话端点（图像生成、视频生成、语音合成、语音识别、向量生成、网页搜索与抓取）同样通过 `usage_metadata` 的各分桶报告计费单位，`list_supported_models`（TypeScript 中为 `listSupportedModels`）为每个条目给出定价。`pricing` 分三组：`prompt_tokens`、`response_tokens` 与可选的 `cached_tokens`，每组是一个 `ModalityPrices`：`text`、`image`、`video`、`audio` 为每百万 token 的价格，`tool` 为每次调用的价格。思考没有单列价格，按 `response_tokens` 计费。
+
+`price_of(pricing, set, modality)`（TypeScript 中为 `priceOf`）按下列规则查价：
 
 ```text
-cost = (
-  (cached_tokens   * (pricing.cached_tokens or 0))
-  + (prompt_tokens   * pricing.prompt_tokens)
-  + (output_tokens   * pricing.response_tokens)
-) / 1_000_000
+P(set, m)       = pricing[set][m] ?? pricing[set].text           # m: text, image, video, audio
+P(cached, m)    = cached[m] ?? cached.text ?? P(prompt_tokens, m)
+P(set, tool)    = pricing[set].tool                              # 不回退
 ```
 
-思考没有单独的价格：`output_tokens`，即思考与回答之和（见[总计](#总计)），在每一行都按输出单价 `pricing.response_tokens` 计费。
+`compute_cost(usage, pricing)`（`computeCost`）给出单轮调用的成本：
+
+```text
+cost = sum over m in (text, image, video, audio) of (
+         cached_tokens[m]                         * P(cached, m)
+       + prompt_tokens[m]                         * P(prompt_tokens, m)
+       + (thoughts_tokens[m] + response_tokens[m]) * P(response_tokens, m)
+       ) / 1_000_000
+     + response_tokens.tool * P(response_tokens, tool)
+```
+
+为 null 的分桶、条目中没有的价格均按零计。
 
 | 模态与客户端 | `usage_metadata` 计数规则 | `list_supported_models` 中的 `pricing` |
 | --- | --- | --- |
-| 文本、视觉与推理（`openai-official`、`anthropic-official`、`google-official`、`deepseek-official`、`moonshot-official`、`zai-official`、`minimax-official`、`openai-responses`、`openai-chat`、`ant-messages`、`google-genai`） | `cached_tokens`、`prompt_tokens`、`thoughts_tokens` 和 `response_tokens` 报告服务商返回的 token 数。 | `pricing.response_tokens` 为输出 token 单价，`thoughts_tokens` 也按此计费。 |
-| 图像生成（`google-official`、`google-genai`、`openai-image`，以及 `gpt-image-*` 下的 `openai-official`） | `prompt_tokens` 和 `response_tokens` 报告输入 token 与图像输出 token（Gemini 图像模型在思考时还会报告 `thoughts_tokens`）。 | `gemini-nano-banana-2.1` 的 `pricing.response_tokens` 为图像输出单价（$30/1M），其思考也按此计费。按张计费的 `seedream-*` 模型（OpenRouter、TokenDance）在 `response_tokens` 中报告网关对该尺寸返回的完成 token 数（1K 为 4,096，2K 为 16,384）。`pricing.response_tokens` 只在一个尺寸上算出单张价格：OpenRouter 为 1K，TokenDance 为 2048x2048；更大的图片按公式算出的成本高于网关按张收取的固定价格。 |
-| 视频生成（`google-official` 上的 `gemini-omni-1.2-flash`） | `prompt_tokens`、`thoughts_tokens` 和 `response_tokens` 分别报告输入、思考和视频输出 token（默认 720p 下每秒 5,792 个视频 token）。 | `pricing.response_tokens` 为视频输出单价（$12/1M），其思考也按此计费。 |
-| 语音合成（`openai-speech`） | `/audio/speech` 直接流式返回原始音频字节、不带用量头：MMSP 将输入文本的 UTF-8 字节数记入 `prompt_tokens`，`response_tokens` 记为 `0`。 | `pricing.prompt_tokens` 为每百万 UTF-8 字节的价格（如 `fish-audio/drama-3`）。`openai-speech` 上的 Gemini TTS 模型（`google/gemini-3.8-flash-tts`、`google/gemini-3.8-flash-lite-tts`）按 `/audio/speech` 不报告的音频输出 token 计费，因此这些行省略 `pricing`。 |
-| 语音合成（`deepseek-speech`，以及 `deepseek-tts` 下的 `deepseek-official`） | DeepSeek 按字符计费，每个汉字（CJK 统一表意文字与兼容表意文字、扩展 A–J）计为 2 个字符，其余字符计为 1 个字符：MMSP 将计费字符数记入 `prompt_tokens`，`response_tokens` 记为 `0`。 | `pricing.prompt_tokens` 为每百万计费字符的价格（¥300/1M = 每万字符 ¥3）。 |
-| 语音合成（`google-official` 与 `google-genai` 上的 Gemini TTS） | `prompt_tokens` 和 `response_tokens` 报告 Interactions 或 generateContent 返回的文本输入与音频输出 token。 | 注册表中省略 `pricing`。 |
-| 语音识别（`openai-transcription`、`deepseek-transcription`、`gpt-transcribe` 下的 `openai-official`、`deepseek-asr` 下的 `deepseek-official`） | 按向上取整的音频整秒数计费（`openai-transcription` 为 `ceil(seconds)`，`deepseek-transcription` 为 `ceil(duration_ms / 1000)`）：MMSP 将计费秒数记入 `prompt_tokens`，`response_tokens` 记为 `0`。 | `pricing.prompt_tokens` 为每百万秒的价格（即 `每秒单价 * 1_000_000`，例如 `gpt-transcribe` 为 $75/1M = $0.0045/分钟，`fish-audio/transcribe-1` 为 $100/1M = $0.0001/秒，DeepSeek `deepseek-asr` 为 ¥216.67/1M = ¥0.78/小时，TokenDance `deepseek-asr` 为 ¥110/1M = ¥0.00011/秒）。 |
-| 向量生成（`openai-embedding`、`google-official`、`google-genai`，以及 `text-embedding-*` 下的 `openai-official`） | `prompt_tokens` 报告输入 token 数（`response_tokens` 为 `0` 或 null）。 | `pricing.prompt_tokens` 为每百万输入 token 的价格。 |
-| 网页搜索与网页抓取（`jina-webtool`） | `prompt_tokens` 报告 Jina 对该次请求计费的 token 数（搜索固定 10,000，抓取为页面 token 数），`response_tokens` 为 null。 | `pricing.prompt_tokens` 为 Jina 每百万 token 的价格（$0.05/1M）。 |
-| 网页搜索与网页抓取（`deepseek-webtool`，以及 `deepseek-search` 和 `deepseek-fetch` 下的 `deepseek-official`） | 按请求次数而非 token 计费：MMSP 将每次请求在 `prompt_tokens` 中记为 `1,000`（`response_tokens` 为 null）。 | `pricing.prompt_tokens`（每百万 prompt tokens 的价格）等于每 1,000 次请求的价格（¥5/1M = 每千次请求 ¥5）。 |
+| 文本、视觉与推理（`openai-official`、`anthropic-official`、`google-official`、`deepseek-official`、`moonshot-official`、`zai-official`、`minimax-official`、`openai-responses`、`openai-chat`、`ant-messages`、`google-genai`） | 服务商返回的 token 数；服务商按模态拆分时各媒体计入各自的键，思考计入 `thoughts_tokens.text`，服务商计费的服务端工具调用计入 `response_tokens.tool`。 | 输入与输出 token 单价在 `text` 上；厂商为某媒体单列的价格在对应键上（`gemini-3.1-flash-lite` 的音频输入为 $0.50/1M），按次计费的工具价格在 `response_tokens.tool` 上。 |
+| 图像生成（`google-official`、`google-genai`、`openai-image`，以及 `gpt-image-*` 下的 `openai-official`） | `prompt_tokens` 报告输入。输出中的图像 token 计入 `response_tokens.image`，文本计入 `response_tokens.text`，思考计入 `thoughts_tokens.text`。按张计费的模型（TokenDance 上的 `openai-image`，以及 OpenRouter 的 `bytedance-seed/seedream-*`）每生成一张图在 `response_tokens.image` 中计 `1,000`。 | `gemini-nano-banana-2.1` 的 `response_tokens` 为 `{"text": 7.5, "image": 30}`。按张计费的模型，`response_tokens.image` 为单张价格 × 1,000（TokenDance 的 `seedream-5.0-lite` 为 ¥0.22 → ¥220/1M）。 |
+| 视频生成（`google-official` 上的 `gemini-omni-1.2-flash`） | `prompt_tokens` 报告输入，`thoughts_tokens.text` 报告思考，`response_tokens.video` 报告视频输出 token（默认 720p 下每秒 5,792 个）。 | `response_tokens` 为 `{"text": 9, "video": 12}`。 |
+| 语音合成（`openai-speech`） | `/audio/speech` 直接流式返回原始音频字节、不带用量头：MMSP 将输入文本的 UTF-8 字节数记入 `prompt_tokens.text`。`response_tokens.audio` 记为 `0`，Gemini TTS 模型（`google/gemini-3.8-flash-tts`、`google/gemini-3.8-flash-lite-tts`）除外，按 Google 公布的每秒 25 个音频 token 记为 `ceil(音频秒数 * 25)`。 | `prompt_tokens.text` 为每百万 UTF-8 字节的价格（如 `fish-audio/drama-3`）；在 Gemini TTS 上为文本输入 token 单价，音频输出单价在 `response_tokens.audio` 上（`google/gemini-3.8-flash-tts` 为 $18/1M）。 |
+| 语音合成（`deepseek-speech`，以及 `deepseek-tts` 下的 `deepseek-official`） | DeepSeek 按字符计费，每个汉字（CJK 统一表意文字与兼容表意文字、扩展 A–J）计为 2 个字符，其余字符计为 1 个字符：MMSP 将计费字符数记入 `prompt_tokens.text`。 | `prompt_tokens.text` 为每百万计费字符的价格（¥300/1M = 每万字符 ¥3）。 |
+| 语音合成（`google-official` 与 `google-genai` 上的 Gemini TTS） | `prompt_tokens.text` 和 `response_tokens.audio` 报告 Interactions 或 generateContent 返回的文本输入与音频输出 token。 | `prompt_tokens.text` 为文本输入单价，`response_tokens.audio` 为音频输出单价（`gemini-3.8-flash-tts` 为 $18/1M）。 |
+| 语音识别（`openai-transcription`、`deepseek-transcription`、`gpt-transcribe` 下的 `openai-official`、`deepseek-asr` 下的 `deepseek-official`） | 按向上取整的音频整秒数计费（`openai-transcription` 为 `ceil(seconds)`，`deepseek-transcription` 为 `ceil(duration_ms / 1000)`）：MMSP 将计费秒数记入 `prompt_tokens.audio`。 | `prompt_tokens.audio` 为每百万秒的价格（即 `每秒单价 * 1_000_000`，例如 `gpt-transcribe` 为 $75/1M = $0.0045/分钟，`fish-audio/transcribe-1` 为 $100/1M = $0.0001/秒，DeepSeek `deepseek-asr` 为 ¥216.67/1M = ¥0.78/小时，TokenDance `deepseek-asr` 为 ¥110/1M = ¥0.00011/秒）。 |
+| 向量生成（`openai-embedding`、`google-official`、`google-genai`，以及 `text-embedding-*` 下的 `openai-official`） | `prompt_tokens.text` 报告输入 token 数（`response_tokens` 为 null 或零）。 | `prompt_tokens.text` 为每百万输入 token 的价格；`response_tokens` 为 `{"text": 0}`。 |
+| 网页搜索与网页抓取（`jina-webtool`） | `prompt_tokens.text` 报告 Jina 对该次请求计费的 token 数（搜索固定 10,000，抓取为页面 token 数），`response_tokens` 为 null。 | `prompt_tokens.text` 为 Jina 每百万 token 的价格（$0.05/1M）。 |
+| 网页搜索与网页抓取（`deepseek-webtool`，以及 `deepseek-search` 和 `deepseek-fetch` 下的 `deepseek-official`） | 按请求次数而非 token 计费：MMSP 将每次计费请求记为一个 `response_tokens.tool`。 | `response_tokens.tool` 为单次请求的价格（¥0.005 = 每千次请求 ¥5）。 |
