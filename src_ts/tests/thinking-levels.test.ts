@@ -104,6 +104,8 @@ const FAMILY_CASES: Array<[string, string, string[], string | undefined]> = [
   ["glm-5.1", "zai-official", ["none", "low"], "low"],
   ["kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max"],
   ["kimi-k2.6", "moonshot-official", ["none", "low"], "low"],
+  // Kimi K2.7 Code always thinks, so no level changes what it is sent
+  ["kimi-k2.7-code", "moonshot-official", [], undefined],
   ["MiniMax-M3", "minimax-official", ["none", "low", "medium", "high"], "none"],
   [
     "MiniMax-M4",

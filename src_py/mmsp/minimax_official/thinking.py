@@ -32,7 +32,7 @@ def _is_m3(model: str) -> bool:
 def convert_thinking_level_to_effort(model: str, thinking_level: ThinkingLevel) -> str:
     """Map MMSP thinking levels to the MiniMax reasoning effort vocabulary."""
     if _is_m3(model):
-        # Older MiniMax-M3 (3.0) accepts "none" and stops at "high".
+        # Older MiniMax-M3 (3.0) accepts "none" (verified live 2026-12-13) and stops at "high".
         mapping = {
             ThinkingLevel.NONE: "none",
             ThinkingLevel.LOW: "low",

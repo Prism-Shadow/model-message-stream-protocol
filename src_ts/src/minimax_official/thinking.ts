@@ -39,7 +39,7 @@ export function convertThinkingLevelToEffort(
 ): MiniMaxReasoningEffort {
   let mapping: Record<ThinkingLevel, MiniMaxReasoningEffort>;
   if (isM3(model)) {
-    // Older MiniMax-M3 (3.0) accepts "none" and stops at "high".
+    // Older MiniMax-M3 (3.0) accepts "none" (verified live 2026-12-13) and stops at "high".
     mapping = {
       [ThinkingLevel.NONE]: "none",
       [ThinkingLevel.LOW]: "low",

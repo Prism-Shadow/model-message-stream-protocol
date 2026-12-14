@@ -20,12 +20,11 @@
 import { ThinkingLevel } from "../types";
 
 // What a request without a thinking setting runs at: the K3 series reasons at reasoning_effort
-// "max" (llmsdk_docs/kimi_k3_1/docs/thinking-effort.md), K2.6 and K2.7 Code think
-// (kimi_k3_1/docs/thinking-models.md); K2.5 is not documented.
+// "max" (llmsdk_docs/kimi_k3_1/docs/thinking-effort.md) and K2.6 thinks
+// (kimi_k3_1/docs/thinking-models.md); K2.5 is not documented, and K2.7 Code has no level to state.
 const DEFAULT_THINKING: readonly (readonly [string, ThinkingLevel])[] = [
   ["k3", ThinkingLevel.MAX],
   ["k2.6", ThinkingLevel.LOW],
-  ["k2.7", ThinkingLevel.LOW],
 ];
 
 /**
@@ -36,16 +35,28 @@ export function isK2(model: string): boolean {
   return model.toLowerCase().includes("k2.");
 }
 
+// Kimi K2.7 Code always thinks: {"type": "disabled"} is an error (llmsdk_docs/kimi_k3/docs/
+// models-overview.md; verified live 2026-12-13: "invalid thinking: only type=enabled is allowed for
+// this model"), so NONE runs as every other level there.
+const ALWAYS_THINKING = ["k2.7-code"];
+
 /**
  * Convert ThinkingLevel enum to the K2-generation thinking configuration.
  */
 export function convertThinkingLevelToThinkingConfig(
+  model: string,
   thinkingLevel: ThinkingLevel,
 ): {
   [key: string]: string;
 } {
+  if (
+    thinkingLevel === ThinkingLevel.NONE &&
+    !ALWAYS_THINKING.some((version) => model.toLowerCase().includes(version))
+  ) {
+    return { type: "disabled" };
+  }
   const mapping: { [key: string]: { [key: string]: string } } = {
-    [ThinkingLevel.NONE]: { type: "disabled" },
+    [ThinkingLevel.NONE]: { type: "enabled", keep: "all" },
     [ThinkingLevel.LOW]: { type: "enabled", keep: "all" },
     [ThinkingLevel.MEDIUM]: { type: "enabled", keep: "all" },
     [ThinkingLevel.HIGH]: { type: "enabled", keep: "all" },
@@ -79,7 +90,7 @@ export function convertThinkingLevelToReasoningEffort(
  */
 export function thinkingParams(model: string, level: ThinkingLevel): object {
   return isK2(model)
-    ? { thinking: convertThinkingLevelToThinkingConfig(level) }
+    ? { thinking: convertThinkingLevelToThinkingConfig(model, level) }
     : { reasoning_effort: convertThinkingLevelToReasoningEffort(level) };
 }
 

@@ -87,7 +87,7 @@ class MoonshotOfficialClient(LLMClient):
 
     def _convert_thinking_level_to_thinking_config(self, thinking_level: ThinkingLevel) -> dict[str, str]:
         """Convert ThinkingLevel enum to the K2-generation thinking configuration."""
-        return moonshot_thinking.convert_thinking_level_to_thinking_config(thinking_level)
+        return moonshot_thinking.convert_thinking_level_to_thinking_config(self._model, thinking_level)
 
     def _convert_thinking_level_to_reasoning_effort(self, thinking_level: ThinkingLevel) -> str:
         """Convert ThinkingLevel enum to Kimi K3's reasoning_effort."""

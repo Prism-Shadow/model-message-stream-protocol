@@ -24,12 +24,11 @@ from ..types import ThinkingLevel
 
 
 # What a request without a thinking setting runs at: the K3 series reasons at reasoning_effort "max"
-# (llmsdk_docs/kimi_k3_1/docs/thinking-effort.md), K2.6 and K2.7 Code think
-# (kimi_k3_1/docs/thinking-models.md); K2.5 is not documented.
+# (llmsdk_docs/kimi_k3_1/docs/thinking-effort.md) and K2.6 thinks (kimi_k3_1/docs/thinking-models.md);
+# K2.5 is not documented, and K2.7 Code has no level to state.
 _DEFAULT_THINKING: tuple[tuple[str, ThinkingLevel], ...] = (
     ("k3", ThinkingLevel.MAX),
     ("k2.6", ThinkingLevel.LOW),
-    ("k2.7", ThinkingLevel.LOW),
 )
 
 
@@ -39,10 +38,18 @@ def is_k2(model: str) -> bool:
     return "k2." in model.lower()
 
 
-def convert_thinking_level_to_thinking_config(thinking_level: ThinkingLevel) -> dict[str, str]:
+# Kimi K2.7 Code always thinks: {"type": "disabled"} is an error (llmsdk_docs/kimi_k3/docs/models-overview.md;
+# verified live 2026-12-13: "invalid thinking: only type=enabled is allowed for this model"), so NONE runs as
+# every other level there.
+_ALWAYS_THINKING = ("k2.7-code",)
+
+
+def convert_thinking_level_to_thinking_config(model: str, thinking_level: ThinkingLevel) -> dict[str, str]:
     """Convert ThinkingLevel enum to the K2-generation thinking configuration."""
+    if thinking_level == ThinkingLevel.NONE and not any(version in model.lower() for version in _ALWAYS_THINKING):
+        return {"type": "disabled"}
     mapping = {
-        ThinkingLevel.NONE: {"type": "disabled"},
+        ThinkingLevel.NONE: {"type": "enabled", "keep": "all"},
         ThinkingLevel.LOW: {"type": "enabled", "keep": "all"},
         ThinkingLevel.MEDIUM: {"type": "enabled", "keep": "all"},
         ThinkingLevel.HIGH: {"type": "enabled", "keep": "all"},
@@ -69,7 +76,7 @@ def convert_thinking_level_to_reasoning_effort(thinking_level: ThinkingLevel) ->
 def thinking_params(model: str, level: ThinkingLevel) -> dict[str, Any]:
     """The thinking switch (K2) or reasoning effort (K3) a request at this level sends."""
     if is_k2(model):
-        return {"thinking": convert_thinking_level_to_thinking_config(level)}
+        return {"thinking": convert_thinking_level_to_thinking_config(model, level)}
     return {"reasoning_effort": convert_thinking_level_to_reasoning_effort(level)}
 
 

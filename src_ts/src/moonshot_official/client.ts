@@ -140,7 +140,10 @@ export class MoonshotOfficialClient extends LLMClient {
   private _convertThinkingLevelToThinkingConfig(thinkingLevel: ThinkingLevel): {
     [key: string]: string;
   } {
-    return moonshotThinking.convertThinkingLevelToThinkingConfig(thinkingLevel);
+    return moonshotThinking.convertThinkingLevelToThinkingConfig(
+      this._model,
+      thinkingLevel,
+    );
   }
 
   /**

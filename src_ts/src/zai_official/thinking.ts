@@ -19,11 +19,12 @@
 
 import { ThinkingLevel } from "../types";
 
-// The GLM generations before 5.3, which take {"type": "disabled"}. GLM-5.3 forces thinking and
-// takes only low/high/max, and a generation matched by no row is sent what 5.3 takes, so a new one
-// inherits the newest generation's contract. "glm-4" covers GLM-4.x and the undotted GLM-4 ids
-// (glm-4-32b-0414-128k); GLM-5 itself is a "glm-5" no ".<minor>" follows, so its variants and a
-// gateway's suffixes (glm-5-turbo, glm-5v-turbo, z-ai/glm-5:exacto) count too.
+// The GLM generations before 5.3, which take {"type": "disabled"} (GLM-4.7 and GLM-4.5-Air verified
+// live 2026-12-13). GLM-5.3 forces thinking and takes only low/high/max, and a generation matched by
+// no row is sent what 5.3 takes, so a new one inherits the newest generation's contract. "glm-4"
+// covers GLM-4.x and the undotted GLM-4 ids (glm-4-32b-0414-128k); GLM-5 itself is a "glm-5" no
+// ".<minor>" follows, so its variants and a gateway's suffixes (glm-5-turbo, glm-5v-turbo,
+// z-ai/glm-5:exacto) count too.
 const LEGACY_THINKING_GLM = ["glm-4", "glm-5.1", "glm-5.2"];
 
 /**

@@ -67,6 +67,8 @@ FAMILY_CASES = [
     ("glm-5.1", "zai-official", ["none", "low"], "low"),
     ("kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max"),
     ("kimi-k2.6", "moonshot-official", ["none", "low"], "low"),
+    # Kimi K2.7 Code always thinks, so no level changes what it is sent
+    ("kimi-k2.7-code", "moonshot-official", [], None),
     ("MiniMax-M3", "minimax-official", ["none", "low", "medium", "high"], "none"),
     ("MiniMax-M4", "minimax-official", ["low", "medium", "high", "xhigh", "max"], "max"),
     ("Qwen/Qwen3.8-27B", "openai-chat-vllm-adapter", ["none", "low", "medium", "xhigh"], "xhigh"),
