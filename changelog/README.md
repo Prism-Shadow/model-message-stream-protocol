@@ -20,7 +20,7 @@ Copy this template:
 - **Date:** YYYY-MM-DD
 - **Type:** feature
 - **Scope:** `module`, `module`
-- **PR:** [#N](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/N)
+- **PR:** [#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382)
 - **Issue:** [#N](https://github.com/Prism-Shadow/model-message-stream-protocol/issues/N)
 - **Breaking:** yes — <what breaks, in one line>
 
@@ -83,7 +83,7 @@ Bespoke headings are translated naturally, keeping the same order and count as t
 One line per change, newest first:
 
 ```markdown
-- [YYYY-MM-DD] One-sentence description. ([details](YYYY-MM-DD-slug.md), [#N](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/N))
+- [YYYY-MM-DD] One-sentence description. ([details](YYYY-MM-DD-slug.md), [#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382))
 ```
 
 The PR link is repeated here on purpose: the release summary should answer "which PR shipped this" without opening the detail file.

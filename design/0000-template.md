@@ -2,7 +2,7 @@
 
 - Feature Name: `snake_case_name`
 - Start Date: YYYY-MM-DD
-- RFC PR: [#N](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/N)
+- RFC PR: [#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382)
 - Kind: spec | change | process
 - Supersedes: [MMSP-RFC-NNNN](MMSP-RFC-NNNN-<slug>.md) (delete the line when none)
 
