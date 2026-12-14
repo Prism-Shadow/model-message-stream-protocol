@@ -13,6 +13,7 @@
 # limitations under the License.
 
 import os
+from collections.abc import Callable
 from contextlib import aclosing
 from typing import Any, AsyncIterator
 
@@ -24,7 +25,7 @@ from .credentials import (
     client_type_for_model,
     routed_client_type,
 )
-from .errors import RoutingError, UnsupportedOperationError
+from .errors import RoutingError, UnknownEventError, UnsupportedOperationError
 from .types import UniConfig, UniEvent, UniMessage
 
 
@@ -156,6 +157,7 @@ class AutoLLMClient(LLMClient):
         base_url: str | None = None,
         client_type: str | None = None,
         default_headers: dict[str, str] | None = None,
+        on_unknown_event: Callable[[UnknownEventError], None] | None = None,
     ):
         """
         Initialize AutoLLMClient with a model and, unless the model id names it, a client type.
@@ -166,6 +168,8 @@ class AutoLLMClient(LLMClient):
             base_url: Optional base URL for API requests
             client_type: The client to use; deduced from the model id when omitted
             default_headers: Optional headers sent with every request, for endpoints that demand their own
+            on_unknown_event: Called without MMSP_DEBUG with an unraised UnknownEventError for every event
+                the client skips because it does not recognize it (MMSP-RFC-0013)
         """
         named = client_type or os.getenv("CLIENT_TYPE")
         routed = routed_client_type(model, named)
@@ -184,6 +188,7 @@ class AutoLLMClient(LLMClient):
         self._named = bool(named)
         client_class = _client_class(routed, model)
         self._client = client_class(model=model, api_key=api_key, base_url=base_url, default_headers=default_headers)
+        self._client._on_unknown_event = on_unknown_event
 
     def transform_uni_config_to_model_config(self, config: UniConfig) -> Any:
         """Delegate to underlying client's transform_uni_config_to_model_config."""

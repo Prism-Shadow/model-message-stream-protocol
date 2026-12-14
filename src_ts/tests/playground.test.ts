@@ -459,6 +459,7 @@ describe("Playground", () => {
       apiKey: "test-key",
       baseUrl: "https://example.test/v1",
       defaultHeaders: { "X-Title": "MMSP" },
+      onUnknownEvent: expect.any(Function),
     });
     expect(mockLastStreamingOptions?.config).toEqual({
       thinking_level: "low",
@@ -699,6 +700,7 @@ describe("Playground", () => {
       apiKey: "sk-test",
       baseUrl: "http://127.0.0.1:1/v1",
       clientType: "openai-chat",
+      onUnknownEvent: expect.any(Function),
     });
     expect(mockLastStreamOptions?.messages).toEqual([
       {

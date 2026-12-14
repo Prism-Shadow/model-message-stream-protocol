@@ -63,6 +63,7 @@ client = AutoLLMClient(
 | Key | `api_key` | `apiKey` | 默认使用客户端的 `<P>_API_KEY`，但只用于环境变量指定的端点或客户端的默认端点。 |
 | 端点 | `base_url` | `baseUrl` | 默认使用客户端的 `<P>_BASE_URL`，否则使用其默认端点。 |
 | 请求头 | `default_headers` | `defaultHeaders` | 随每个请求发送，用于需要自定义请求头的端点。 |
+| 未知事件 | `on_unknown_event` | `onUnknownEvent` | 客户端因不认识而跳过某个事件时调用。见[MMSP 不认识的输出](/zh/docs/errors/#mmsp-不认识的输出)。 |
 
 API key 只会发送到它被指定的地方。所有客户端遵循同一条规则，其中 `<P>` 是客户端的环境变量前缀（`deepseek-official` 为 `DEEPSEEK`，`openai-chat` 为 `OPENAI`，详见[模型与端点](/zh/docs/models/)）：
 

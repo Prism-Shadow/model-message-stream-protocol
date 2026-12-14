@@ -45,3 +45,9 @@ Check the planner without API access:
 python3 -m unittest discover -s .github/ci -p 'test_*.py'
 CHANGED_FILES='["src_py/mmsp/deepseek_official/client.py"]' python3 .github/ci/plan.py
 ```
+
+## Stream fixtures
+
+`stream-fixtures.json` is the offline corpus of upstream streams, shared by both test suites. Each fixture names its `protocol` (`responses`, `chat` or `messages`), the `base_url` and `model` it came from, the `client_types` that replay it, its `events`, and the `expected` done items, finish reason and usage. `source` says whether the stream was captured (with the `api_captures/` path), taken from the documentation, or synthesized. `test_unknown_events.py` and `unknown-events.test.ts` replay every fixture through each listed client with `MMSP_DEBUG` set, so an event, item, block or delta field the client neither maps nor lists as ignored fails the test.
+
+A capture of a new endpoint adds a fixture here: trim the lifecycle events' `response` objects to `id`, `model`, `status` and `usage`, and keep every other event as the wire sent it.
