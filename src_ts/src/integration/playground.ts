@@ -58,6 +58,11 @@ import {
   tps,
 } from "./server";
 import { Tracer } from "./tracer";
+import { UnknownEventLog } from "./unknownEventLog";
+
+// a line in the playground's log for each event a client skips while MMSP_DEBUG is off; with it on
+// the client throws and the chat shows the error (MMSP-RFC-0013 §3.3)
+const UNKNOWN_EVENTS = new UnknownEventLog();
 
 const sessionClients: Map<string, AutoLLMClient> = new Map();
 const sessionClientOptions: Map<string, PlaygroundClientOptions> = new Map();
@@ -397,6 +402,7 @@ export async function testUpstream(
       apiKey: resolved.api_key,
       baseUrl: resolved.base_url || undefined,
       clientType: resolved.client_type || undefined,
+      onUnknownEvent: UNKNOWN_EVENTS.reporter(resolved.model_id),
     });
   } catch (error) {
     return { ok: false, error: describeError(error) };
@@ -4494,7 +4500,10 @@ export function createChatApp(): Express {
         !previous ||
         clientOptionsChanged(sessionClientOptions.get(sessionId), clientOptions)
       ) {
-        const client = new AutoLLMClient(clientOptions);
+        const client = new AutoLLMClient({
+          ...clientOptions,
+          onUnknownEvent: UNKNOWN_EVENTS.reporter(clientOptions.model),
+        });
         // the session is the conversation: a key or headers edit rebuilds the client and keeps the
         // history; only /api/clear ends it
         if (previous) {

@@ -90,6 +90,12 @@ Serving models: claude, gpt-5.5, qwen3.8
 
 `--config` 默认取 `MMSP_SERVER_CONFIG`；`--host`、`--port` 默认 `127.0.0.1:25752`，因此调用方的 base URL 是 `http://127.0.0.1:25752/v1`。`--metrics FILE`（代码中为 `metricsPath` / `metrics_path`）把[指标历史](#指标)保存在该文件里，下次启动接着记录；一个文件只供一个服务端使用。不传则不写文件。`createServerApp({ models, apiKeys })` / `create_server_app(models, api_keys)` 返回 Express / Flask 应用，但不启动它；`startServer` 返回 `http.Server`。上面几行由 `announceServer` / `announce_server` 打印，服务端开放时还会多一行 `Open server: api_keys is empty, every request is accepted`。
 
+上游发来其客户端不认识的事件时，服务端会向标准错误输出写一行，写明客户端、事件类型与上游模型，从不写事件本身；一分钟内的重复计入下一行。设置 `MMSP_DEBUG` 时改为抛出，错误交给调用方。
+
+```text
+MMSP skipped an unknown event: client OpenaiChatClient, event chat.completion.chunk/images, model glm-5.2
+```
+
 ## 接口
 
 | 接口 | 请求 | 响应 |

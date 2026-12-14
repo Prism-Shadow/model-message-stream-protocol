@@ -228,10 +228,13 @@ class UnknownEventError(MMSPError):
     Without MMSP_DEBUG the event is skipped (MMSP-RFC-0003).
     """
 
-    def __init__(self, client: str, event: str) -> None:
+    def __init__(self, client: str, event: str, event_type: str | None = None) -> None:
         self.client = client
         # a preview, cut as tool call arguments are: an unknown frame may carry a whole image
         self.event = _preview_tool_call_arguments(event)
+        # the wire event's type, then the unknown item, block or delta type, or delta field, inside it:
+        # "response.output_item.added/web_search_call"; an identifier, never content (MMSP-RFC-0013 §3.1)
+        self.event_type = event_type
         super().__init__(f"{client} does not recognize the event {self.event}")
 
 

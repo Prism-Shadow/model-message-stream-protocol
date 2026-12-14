@@ -26,7 +26,7 @@ from google.genai import types
 from google.oauth2 import service_account
 
 from ..base_client import LLMClient
-from ..errors import InvalidMessageError, UnknownEventError, UnsupportedContentError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnsupportedContentError, UnsupportedParameterError
 from ..types import (
     EventContentItem,
     EventType,
@@ -40,7 +40,7 @@ from ..types import (
     UsageMetadata,
     text_counts,
 )
-from ..utils import is_debug_enabled, resolve_credentials, speaker_turns, split_modality_counts
+from ..utils import resolve_credentials, speaker_turns, split_modality_counts
 
 
 # generate_content_stream reads its HTTP response under nested async generators, the innermost in a
@@ -566,8 +566,18 @@ class GoogleGenaiClient(LLMClient):
                         content_items.append(
                             {"type": "text.delta", "text": part.text, "fidelity": {"item_id": "text", **fidelity}}
                         )
-                elif is_debug_enabled():
-                    raise UnknownEventError(self.__class__.__name__, str(part))
+                else:
+                    # a part has no type: the first field it carries names its kind
+                    fields = getattr(type(part), "model_fields", None) or vars(part)
+                    kind = next(
+                        (
+                            key
+                            for key in fields
+                            if key not in ("thought", "thought_signature") and getattr(part, key, None) is not None
+                        ),
+                        None,
+                    )
+                    self._skip_unrecognized(part, kind)
 
             if candidate.finish_reason:
                 event_type = "stop"
@@ -578,7 +588,8 @@ class GoogleGenaiClient(LLMClient):
                 finish_reason = stop_reason_mapping.get(candidate.finish_reason, "unknown")
 
         # Vertex AI puts a usage object carrying only its traffic type on every chunk; the counts arrive with
-        # the last one
+        # the last one. tool_use_prompt_token_count counts the prompts of built-in tools, which no request
+        # enables
         usage = model_output.usage_metadata
         if usage is not None and usage.prompt_token_count is not None:
             event_type = "stop"

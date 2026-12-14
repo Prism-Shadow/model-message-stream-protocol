@@ -14,7 +14,7 @@
 - `price_of(pricing, set, modality)` / `priceOf` resolved one price: a token modality a prompt or response set did not list cost the set's `text` price; a cache hit cost the cached set's price for the modality, else the cached `text` price, else the prompt price; `tool` never fell back. `compute_cost(usage, pricing)` / `computeCost` priced a turn: for `text`, `image`, `video` and `audio`, `cached × P(cached) + prompt × P(prompt) + (thoughts + response) × P(response)`, summed and divided by 1,000,000, plus `response_tokens.tool × P(response, tool)`; a null bucket and a missing price counted as 0. Both were exported from both package roots.
 - The registry's `_usd` / `_cny` (`usd` / `cny`) helpers took the text input and output prices positionally, `None` / `null` where the platform listed none, and as extras the cached text price, the `image`, `video` and `audio` prices of each set, and the per-call `tool` price. `_cny` converted a per-call price at 9 decimals, a per-million price at 6.
 - Every row was re-expressed: a single input, output and cache-hit price became the `text` price of its set, and the rows whose vendor listed modality prices stored them (table below). A test checked that every row priced each modality in its `input_modalities` through the prompt set and each in its `output_modalities` through the response set, `Embed` as text and `Web` as `tool`.
-- The 14 rows without a price were priced, and 16 rows joined from the PenguinHarness catalog: TokenDance's `hy4-flash` and `deepseek-tts`, six OpenCode Go rows and eight Penguin Go rows (tables below). The registry went from 397 to 413 rows.
+- The 14 rows without a price were priced, and 15 rows joined from the PenguinHarness catalog: TokenDance's `deepseek-tts`, six OpenCode Go rows and eight Penguin Go rows (tables below). The registry went from 399 to 414 rows.
 - The status probe recorded usage by bucket and modality and costed it with `compute_cost`.
 - `/models.json` wrote the three sets of every row as stored, and its `pricing` note gave the lookup and the cost formula.
 - The Model Index showed three sortable price columns, Cached / Input / Output (缓存 / 输入 / 输出), each the text price of its set, in USD or CNY. A set without a text price showed its image, video, audio or per-call price behind a modality tag (「图 30.00」/ "img 30.00"), and a set priced by modality listed every price in its tooltip, the kit dialog and the agent prompt. The rows' markup dropped the per-row price attributes and the per-cell labels and units: `/models/` went from 1,348,721 to 1,240,853 bytes (61,258 to 57,672 by `gzip -9`), `/zh/models/` from 1,362,943 to 1,255,422 (62,197 to 58,563), and `/models.json` from 130,774 to 147,608 (7,665 to 8,549).
@@ -60,7 +60,6 @@ Rows added, per 1M (text prices unless named):
 
 | Model | Platform | Client | Input | Context | Prompt | Response | Cached |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `hy4-flash` | TokenDance | `openai-responses` | Text, Image | 1,000,000 | ¥0.25 | ¥1 | ¥0.01 |
 | `deepseek-tts` | TokenDance (`/gateway/deepseek`) | `deepseek-speech` | Text | – | ¥150 | audio 0 | – |
 | `longcat-2.5` | OpenCode Go | `openai-chat` | Text, Image | 1,000,000 | $0.30 | $1.20 | $0.006 |
 | `qwen4-max` | OpenCode Go (`/anthropic`) | `ant-messages` | Text, Image | 1,000,000 | $1.50 | $4.50 | $0.075 |

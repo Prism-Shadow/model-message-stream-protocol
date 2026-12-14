@@ -66,6 +66,7 @@ from .server import (
     resolve_server_config,
 )
 from .tracer import Tracer
+from .unknown_event_log import UnknownEventLog
 
 
 # Global event loop and lock for thread-safe async operations
@@ -74,6 +75,9 @@ _loop_lock = threading.Lock()
 _session_clients: dict[str, AutoLLMClient] = {}
 _session_client_options: dict[str, tuple[str, str | None, str | None, str | None, dict[str, str] | None]] = {}
 _session_abort_signals: dict[str, AbortSignal] = {}
+# a line in the playground's log for each event a client skips while MMSP_DEBUG is off; with it on the client raises
+# and the chat shows the error (MMSP-RFC-0013 §3.3)
+_unknown_events = UnknownEventLog()
 
 
 @dataclass
@@ -458,6 +462,7 @@ def _test_upstream(row: dict[str, Any], timeout_s: float = TEST_TIMEOUT_S) -> di
             api_key=resolved["api_key"],
             base_url=resolved.get("base_url") or None,
             client_type=resolved.get("client_type") or None,
+            on_unknown_event=_unknown_events.reporter(resolved["model_id"]),
         )
     except Exception as exc:  # an unknown client type, a model no client serves, a key the client refuses
         return {"ok": False, "error": str(exc) or type(exc).__name__}
@@ -4351,6 +4356,7 @@ def create_chat_app() -> Flask:
                         base_url=base_url,
                         client_type=client_type,
                         default_headers=default_headers,
+                        on_unknown_event=_unknown_events.reporter(model),
                     )
                     # the session is the conversation: a key or headers edit rebuilds the client and keeps the
                     # history; only /api/clear ends it
