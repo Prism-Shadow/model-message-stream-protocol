@@ -2,6 +2,7 @@
 
 [English](README.md)
 
+- [2026-12-14] TypeScript 锁文件更新至 `ws` 8.23.2、`cross-spawn` 7.1.2 与 `minimatch` 11.0.13，这些版本不再受 GHSA-37g9-w4hg-h9qr、GHSA-ghv9-86vm-4v8m、GHSA-m6qr-m48x-3xhh、GHSA-w3gc-668g-rf8f 与 GHSA-3924-r96c-gp9w 影响。([详情](2026-12-14-dependabot-src-ts.zh.md), [#384](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/384))
 - [2026-12-13] 每个模型列出其能区分的思考级别：`thinkingInfo` / `thinking_info` 对任意模型 id 由客户端映射推导出 `{levels, default, applies_as}`，只有 `none` 能关闭思考时才列出 `none`，默认级别有文档依据则取之，否则取中位数；注册表每个条目与 MMSP 服务器的 `/v1/models` 以 `thinking` 携带它；Penguin Go 与网关各行取厂商模型的级别与默认级别；无法关闭思考时网关以 `low` 代替 `none`；`openai-chat` 按请求发送 `reasoning_effort`（对拒绝该字段的端点为破坏性变更）；`MMSP_DEBUG` 记录按其他级别运行的级别；GLM、Kimi K2.7 Code 与 GPT-5.4/5.5 的请求得到修正。([详情](2026-12-13-thinking-levels-per-model.zh.md), [#383](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/383))
 - [2026-12-13] MMSP-RFC-0014 提出在注册表各行上增加 `thinking`，即由各客户端的等级映射推导出的等级、默认等级与生效等级，并提供 `thinkingInfo` / `thinking_info`，适用于任意模型 id 与客户端类型。([详情](2026-12-13-rfc-0014-thinking-levels-per-model.zh.md), [#382](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/382))
 - [2026-12-11] 新增 `dashscope-video` 客户端，通过 DashScope 的异步视频生成为每条消息生成一段视频（创建任务、读到任务结束、下载视频），按每秒 1,000 个 `response_tokens.video` 计量；注册表新增 TokenDance 的 `happywan`、`happywan-prime`、`wan3.0-video`、`wan3.0-video-prime`、`happyhorse-1.1-t2v` 与 `happyhorse-1.1-r2v`。([详情](2026-12-11-dashscope-video.zh.md), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381))
