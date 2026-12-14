@@ -51,6 +51,8 @@ _CREDENTIAL_ENV = [
     "MINIMAX_BASE_URL",
     "JINA_API_KEY",
     "JINA_BASE_URL",
+    "DASHSCOPE_API_KEY",
+    "DASHSCOPE_BASE_URL",
     "ANTHROPIC_API_KEY",
     "ANTHROPIC_AUTH_TOKEN",
     "ANTHROPIC_BASE_URL",
@@ -212,6 +214,7 @@ CLIENT_CASES = {
     "deepseek-webtool": ClientCase("deepseek-search", _openai_held),
     "deepseek-speech": ClientCase("deepseek-tts", _openai_held),
     "deepseek-transcription": ClientCase("deepseek-asr", _openai_held),
+    "dashscope-video": ClientCase("happywan", _openai_held),
     "mmsp": ClientCase("gpt-5.5", _mmsp_held),
 }
 CLIENT_TYPES = list(CLIENT_CREDENTIALS)

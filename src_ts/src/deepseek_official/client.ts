@@ -23,7 +23,6 @@ import { CLIENT_CREDENTIALS } from "../credentials";
 import {
   ApiKeyRequiredError,
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
@@ -32,6 +31,7 @@ import {
   EventType,
   FinishReason,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -39,11 +39,7 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import {
-  isDebugEnabled,
-  openaiClientOptions,
-  resolveCredentials,
-} from "../utils";
+import { openaiClientOptions, resolveCredentials } from "../utils";
 
 /**
  * The DeepSeek ids that read no image: the current V4 Flash and V4 Pro, bare or with a
@@ -373,7 +369,11 @@ export class DeepSeekOfficialClient extends LLMClient {
     let finishReason: FinishReason | null = null;
 
     const deepseekEventType = modelOutput.type;
-    if (deepseekEventType === "response.output_text.delta") {
+    if (
+      deepseekEventType === "response.output_text.delta" ||
+      deepseekEventType === "response.refusal.delta"
+    ) {
+      // a refusal is the answer, streamed on its own content part of the message item
       contentItems.push({
         type: "text.delta",
         text: modelOutput.delta,
@@ -416,6 +416,9 @@ export class DeepSeekOfficialClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: item.id },
         });
+      } else {
+        // an item of another type (a built-in tool's call, say) would carry output no item maps
+        this._skipUnrecognized(modelOutput, modelOutput.item?.type);
       }
     } else if (deepseekEventType === "response.function_call_arguments.delta") {
       contentItems.push({
@@ -444,12 +447,18 @@ export class DeepSeekOfficialClient extends LLMClient {
         const reasoningTokens =
           response.usage.output_tokens_details?.reasoning_tokens ?? null;
 
+        // the details split the input by cache and the output by reasoning, never by modality
         usageMetadata = {
-          cached_tokens: cachedTokens,
-          prompt_tokens: response.usage.input_tokens - (cachedTokens ?? 0),
-          thoughts_tokens: reasoningTokens,
-          response_tokens:
+          cached_tokens:
+            cachedTokens !== null ? textCounts(cachedTokens) : null,
+          prompt_tokens: textCounts(
+            response.usage.input_tokens - (cachedTokens ?? 0),
+          ),
+          thoughts_tokens:
+            reasoningTokens !== null ? textCounts(reasoningTokens) : null,
+          response_tokens: textCounts(
             response.usage.output_tokens - (reasoningTokens ?? 0),
+          ),
         };
       }
     } else if (
@@ -458,6 +467,7 @@ export class DeepSeekOfficialClient extends LLMClient {
         "response.in_progress",
         "response.output_item.done",
         "response.output_text.done",
+        "response.refusal.done",
         "response.reasoning_text.done",
         "response.reasoning_summary_part.added",
         "response.reasoning_summary_part.done",
@@ -470,14 +480,10 @@ export class DeepSeekOfficialClient extends LLMClient {
       ].includes(deepseekEventType)
     ) {
       // lifecycle events, and repeats of what the deltas carry
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
     } else {
       // a gateway injects its own events (heartbeats, cost tickers) into the stream, and
       // killing a long generation over one costs more than dropping it
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

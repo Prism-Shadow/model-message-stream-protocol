@@ -21,7 +21,7 @@ import {
   testUpstream,
 } from "../src/integration/playground";
 import { listSupportedModels } from "../src/registry";
-import { UniConfig, UniEvent, UniMessage } from "../src/types";
+import { textCounts, UniConfig, UniEvent, UniMessage } from "../src/types";
 
 let mockLastStreamingOptions: {
   message: UniMessage;
@@ -60,9 +60,9 @@ const mockEvents: UniEvent[] = [
     content_items: [],
     usage_metadata: {
       cached_tokens: null,
-      prompt_tokens: 3,
+      prompt_tokens: textCounts(3),
       thoughts_tokens: null,
-      response_tokens: 1,
+      response_tokens: textCounts(1),
     },
     finish_reason: "stop",
     created_at: 0,
@@ -459,6 +459,7 @@ describe("Playground", () => {
       apiKey: "test-key",
       baseUrl: "https://example.test/v1",
       defaultHeaders: { "X-Title": "MMSP" },
+      onUnknownEvent: expect.any(Function),
     });
     expect(mockLastStreamingOptions?.config).toEqual({
       thinking_level: "low",
@@ -699,6 +700,7 @@ describe("Playground", () => {
       apiKey: "sk-test",
       baseUrl: "http://127.0.0.1:1/v1",
       clientType: "openai-chat",
+      onUnknownEvent: expect.any(Function),
     });
     expect(mockLastStreamOptions?.messages).toEqual([
       {

@@ -30,7 +30,7 @@ To add a target, copy the triple of a registry entry and name its key variable. 
   - `tool_args`: exactly one call of `tool` came back, and its arguments parse as JSON that fits the tool's schema (`type`, `enum`, `properties`, `required`, `additionalProperties: false`, `minLength`, `items`); else `no_tool_call`, `many_tool_calls` or `bad_arguments`.
   An answer that did not complete is judged on `completion` only.
 - **Status**: `up` when the answer completed and passed every check judged, `degraded` when it completed but failed a check, `down` when it failed or the client could not be built, `nokey` when the key variable is empty (configuration, not an outage). Runs before 2026-12-10 asked three times: `up` when every answer completed, `degraded` when some did.
-- **Cost**: the usage at the registry's USD list price per million tokens, both answers of a retried request included. Cached input is billed at the cache-hit price, or at the input price where the platform publishes none, and thinking at the output price. Promotions and peak-hour rates are not counted.
+- **Cost**: the usage at the registry's USD list price, both answers of a retried request included, by mmsp's `compute_cost` (MMSP-RFC-0012): for each of `text`, `image`, `video` and `audio`, `cached_tokens × cached price + prompt_tokens × prompt price + (thoughts_tokens + response_tokens) × response price`, summed and divided by 1,000,000, plus `response_tokens.tool × the response set's per-call tool price`. A modality a price set does not list costs that set's `text` price, a cache hit without a cached price the prompt price, and a null bucket or an unpriced call 0. Promotions and peak-hour rates are not counted.
 - **Errors**: `Class: message` on one line, at most 200 characters. Every `*_API_KEY` value in the environment, every `key=` URL parameter and every masked key tail a provider quotes (`****cdef`) is replaced by `***`.
 
 ## Data files
@@ -44,7 +44,9 @@ The key of every target is `<client>+<base_url>+<model>`, the registry triple jo
    "model": "...", "client": "...", "base_url": "...",
    "status": "up",                       // "up" | "degraded" | "down" | "nokey"
    "ok": 1, "ttft_ms": 412, "tps": 87.3, // answers that completed; their medians, null when none did
-   "usage": {"cached_tokens": 0, "prompt_tokens": 60, "thoughts_tokens": 40, "response_tokens": 1230}, // summed
+   "usage": {"cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+             "prompt_tokens": {"text": 60, "...": 0}, "thoughts_tokens": {"text": 40, "...": 0},
+             "response_tokens": {"text": 1230, "...": 0}}, // summed by bucket and modality; files written before 2026-12-09 hold one number a bucket
    "cost_usd": 0.00031,                  // null when the registry has no price for the key
    "error": null,                        // the last error when a sample failed
    "checks": {                           // null without a key; a check the target is not judged on is null

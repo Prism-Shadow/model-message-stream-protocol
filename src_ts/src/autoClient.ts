@@ -30,6 +30,7 @@ import { DeepSeekOfficialClient } from "./deepseek_official";
 import { MiniMaxOfficialClient } from "./minimax_official";
 import { JinaWebtoolClient } from "./jina_webtool";
 import { DeepSeekWebtoolClient } from "./deepseek_webtool";
+import { DashscopeVideoClient } from "./dashscope_video";
 import { DeepSeekSpeechClient } from "./deepseek_speech";
 import { DeepSeekTranscriptionClient } from "./deepseek_transcription";
 import { OpenaiChatVllmAdapterClient } from "./openai_chat_vllm_adapter";
@@ -40,7 +41,11 @@ import {
   clientTypeForModel,
   routedClientType,
 } from "./credentials";
-import { RoutingError, UnsupportedOperationError } from "./errors";
+import {
+  RoutingError,
+  UnknownEventError,
+  UnsupportedOperationError,
+} from "./errors";
 import { UniConfig, UniEvent, UniMessage } from "./types";
 
 type LLMClientConstructor = new (options: {
@@ -105,6 +110,8 @@ function clientClass(clientType: string, model: string): LLMClientConstructor {
       return DeepSeekSpeechClient;
     case "deepseek-transcription":
       return DeepSeekTranscriptionClient;
+    case "dashscope-video":
+      return DashscopeVideoClient;
     case "mmsp":
       return MmspClient;
     default:
@@ -138,7 +145,9 @@ export class AutoLLMClient extends LLMClient {
   /**
    * Initialize AutoLLMClient with a model and, unless the model id names it, a client type.
    *
-   * @param options - Configuration object with model, apiKey, baseUrl, clientType and defaultHeaders
+   * @param options - Configuration object with model, apiKey, baseUrl, clientType and defaultHeaders,
+   *   and onUnknownEvent, called without MMSP_DEBUG with an unraised UnknownEventError for every
+   *   event the client skips because it does not recognize it (MMSP-RFC-0013)
    */
   constructor(options: {
     model: string;
@@ -146,6 +155,7 @@ export class AutoLLMClient extends LLMClient {
     baseUrl?: string | null;
     clientType?: string | null;
     defaultHeaders?: Record<string, string>;
+    onUnknownEvent?: (report: UnknownEventError) => void;
   }) {
     super();
     const named = options.clientType || process.env.CLIENT_TYPE;
@@ -169,6 +179,7 @@ export class AutoLLMClient extends LLMClient {
       baseUrl: options.baseUrl,
       defaultHeaders: options.defaultHeaders,
     });
+    this._client._onUnknownEvent = options.onUnknownEvent;
   }
 
   /**

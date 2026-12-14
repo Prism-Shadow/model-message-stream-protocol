@@ -23,6 +23,7 @@ import pytest
 from stream_grammar import assert_stream_grammar
 
 from mmsp import AutoLLMClient, UnsupportedContentError, UnsupportedOperationError, UnsupportedParameterError
+from mmsp.types import empty_modality_counts, text_counts
 
 
 # Answers in the shape the live endpoints returned them (api_captures/webtool/), trimmed to one page.
@@ -139,8 +140,13 @@ async def test_deepseek_search_sends_one_request_per_message_and_reads_each_resu
     assert _ToolServer.requests[0]["headers"]["authorization"] == "Bearer sk-PROBE"
     page = {"title": "DeepSeek V4", "content": "The long summary.", "url": "https://example.com/v4"}
     assert _webdata(events) == [[page], [page]]
-    # DeepSeek bills each search that found results, counted as 1,000 tokens
-    assert events[-1]["usage_metadata"]["prompt_tokens"] == 2000
+    # DeepSeek bills each search that found results, counted as one tool call
+    assert events[-1]["usage_metadata"] == {
+        "cached_tokens": None,
+        "prompt_tokens": None,
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "tool": 2},
+    }
     assert events[-1]["finish_reason"] == "stop"
 
 
@@ -156,7 +162,7 @@ async def test_deepseek_fetch_sends_the_url_alone_and_the_page_takes_the_url_sen
     assert _webdata(events) == [
         [{"title": "Example Domain", "content": "# Example Domain", "url": "https://example.com"}]
     ]
-    assert events[-1]["usage_metadata"]["prompt_tokens"] == 1000
+    assert events[-1]["usage_metadata"]["response_tokens"] == {**empty_modality_counts(), "tool": 1}
 
 
 @pytest.mark.asyncio
@@ -172,10 +178,10 @@ async def test_deepseek_keeps_empty_answers_but_meters_only_billable_ones(
 ):
     events = await _run(model, tool_server, [_text(empty)], {})
     assert len(_webdata(events)) == 1
-    assert events[-1]["usage_metadata"]["prompt_tokens"] == 0
+    assert events[-1]["usage_metadata"]["response_tokens"] == empty_modality_counts()
     events = await _run(model, tool_server, [_text(empty), _text(full)], {})
     assert len(_webdata(events)) == 2
-    assert events[-1]["usage_metadata"]["prompt_tokens"] == 1000
+    assert events[-1]["usage_metadata"]["response_tokens"] == {**empty_modality_counts(), "tool": 1}
 
 
 @pytest.mark.asyncio
@@ -190,7 +196,8 @@ async def test_jina_search_asks_for_the_descriptions_only_and_counts_the_tokens_
     assert (headers["x-respond-with"], headers["accept"]) == ("no-content", "application/json")
     page = {"title": "Jina", "content": "A description.", "url": "https://jina.ai/"}
     assert _webdata(events) == [[page], [page]]
-    assert events[-1]["usage_metadata"]["prompt_tokens"] == 20000
+    # Jina bills a search by its tokens, 10,000 a request, never per call
+    assert events[-1]["usage_metadata"]["prompt_tokens"] == text_counts(20000)
 
 
 @pytest.mark.asyncio
@@ -204,7 +211,7 @@ async def test_jina_fetch_reads_the_page_with_its_body(tool_server: str):
     assert _webdata(events) == [
         [{"title": "Example Domain", "content": "This domain is for use in examples.", "url": "https://example.com/"}]
     ]
-    assert events[-1]["usage_metadata"]["prompt_tokens"] == 28
+    assert events[-1]["usage_metadata"]["prompt_tokens"] == text_counts(28)
 
 
 @pytest.mark.parametrize("model", ["deepseek-search", "jina-fetch"])

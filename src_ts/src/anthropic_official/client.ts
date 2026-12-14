@@ -22,7 +22,6 @@ import { Stream } from "@anthropic-ai/sdk/core/streaming";
 import { LLMClient } from "../baseClient";
 import {
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedOperationError,
   UnsupportedParameterError,
 } from "../errors";
@@ -32,13 +31,14 @@ import {
   FinishReason,
   PromptCaching,
   ThinkingLevel,
+  textCounts,
   ToolChoice,
   UniConfig,
   UniEvent,
   UniMessage,
   UsageMetadata,
 } from "../types";
-import { isDebugEnabled, resolveCredentials } from "../utils";
+import { resolveCredentials } from "../utils";
 
 const REDACTED_THINKING = "_REDACTED_THINKING";
 
@@ -510,6 +510,10 @@ export class AnthropicOfficialClient extends LLMClient {
           thinking: REDACTED_THINKING,
           fidelity: { item_id: itemId, signature: block.data },
         });
+      } else if (block.type !== "text" && block.type !== "thinking") {
+        // a text or thinking block opens empty and streams its content as deltas; a block of
+        // another type (a server tool's call or result, say) carries content no item maps
+        this._skipUnrecognized(modelOutput, block.type);
       }
     } else if (claudeEventType === "content_block_delta") {
       const itemId = String(modelOutput.index);
@@ -541,6 +545,9 @@ export class AnthropicOfficialClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: itemId, signature: delta.signature },
         });
+      } else {
+        // a delta of another type (citations_delta, say) carries content no item maps
+        this._skipUnrecognized(modelOutput, delta.type);
       }
     } else if (claudeEventType === "message_start") {
       eventType = "stop";
@@ -548,8 +555,11 @@ export class AnthropicOfficialClient extends LLMClient {
       if (usage) {
         const cacheCreationTokens = usage.cache_creation_input_tokens || 0;
         usageMetadata = {
-          cached_tokens: usage.cache_read_input_tokens ?? null,
-          prompt_tokens: usage.input_tokens + cacheCreationTokens,
+          cached_tokens:
+            usage.cache_read_input_tokens != null
+              ? textCounts(usage.cache_read_input_tokens)
+              : null,
+          prompt_tokens: textCounts(usage.input_tokens + cacheCreationTokens),
           thoughts_tokens: null,
           response_tokens: null,
         };
@@ -568,12 +578,17 @@ export class AnthropicOfficialClient extends LLMClient {
       }
 
       if (modelOutput.usage) {
-        // message_delta reports the output tokens; the input side came with message_start
+        // message_delta reports the output tokens, thinking included, and the server tool calls of
+        // the turn; the input side came with message_start. A web search is billed per call, a web
+        // fetch only by its tokens
         usageMetadata = {
           cached_tokens: null,
           prompt_tokens: null,
           thoughts_tokens: null,
-          response_tokens: modelOutput.usage.output_tokens,
+          response_tokens: {
+            ...textCounts(modelOutput.usage.output_tokens),
+            tool: modelOutput.usage.server_tool_use?.web_search_requests ?? 0,
+          },
         };
       }
     } else if (
@@ -590,14 +605,10 @@ export class AnthropicOfficialClient extends LLMClient {
       // a block needs no stop: it is done when the next one begins or the stream ends. The SDK
       // drops the "ping" heartbeat at the SSE layer; it reaches here only from gateways that
       // relabel it onto another event
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
     } else {
       // a gateway injects its own events (heartbeats, cost tickers) into the stream, and
       // killing a long generation over one costs more than dropping it
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

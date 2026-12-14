@@ -26,6 +26,8 @@ import {
 } from "@jest/globals";
 import {
   AutoLLMClient,
+  emptyModalityCounts,
+  textCounts,
   UnsupportedContentError,
   UnsupportedOperationError,
   UnsupportedParameterError,
@@ -172,8 +174,13 @@ describe("web tools", () => {
       url: "https://example.com/v4",
     };
     expect(webdata(events)).toEqual([[page], [page]]);
-    // DeepSeek bills each search that found results, counted as 1,000 tokens
-    expect(events[events.length - 1].usage_metadata?.prompt_tokens).toBe(2000);
+    // DeepSeek bills each search that found results, counted as one tool call
+    expect(events[events.length - 1].usage_metadata).toEqual({
+      cached_tokens: null,
+      prompt_tokens: null,
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), tool: 2 },
+    });
     expect(events[events.length - 1].finish_reason).toBe("stop");
   });
 
@@ -194,7 +201,10 @@ describe("web tools", () => {
         },
       ],
     ]);
-    expect(events[events.length - 1].usage_metadata?.prompt_tokens).toBe(1000);
+    expect(events[events.length - 1].usage_metadata?.response_tokens).toEqual({
+      ...emptyModalityCounts(),
+      tool: 1,
+    });
   });
 
   test.each([
@@ -206,13 +216,13 @@ describe("web tools", () => {
       const emptyEvents = await run(model, [text(empty)], {});
       expect(webdata(emptyEvents)).toHaveLength(1);
       expect(
-        emptyEvents[emptyEvents.length - 1]?.usage_metadata?.prompt_tokens,
-      ).toBe(0);
+        emptyEvents[emptyEvents.length - 1]?.usage_metadata?.response_tokens,
+      ).toEqual(emptyModalityCounts());
       const mixedEvents = await run(model, [text(empty), text(full)], {});
       expect(webdata(mixedEvents)).toHaveLength(2);
       expect(
-        mixedEvents[mixedEvents.length - 1]?.usage_metadata?.prompt_tokens,
-      ).toBe(1000);
+        mixedEvents[mixedEvents.length - 1]?.usage_metadata?.response_tokens,
+      ).toEqual({ ...emptyModalityCounts(), tool: 1 });
     },
   );
 
@@ -236,7 +246,10 @@ describe("web tools", () => {
       url: "https://jina.ai/",
     };
     expect(webdata(events)).toEqual([[page], [page]]);
-    expect(events[events.length - 1].usage_metadata?.prompt_tokens).toBe(20000);
+    // Jina bills a search by its tokens, 10,000 a request, never per call
+    expect(events[events.length - 1].usage_metadata?.prompt_tokens).toEqual(
+      textCounts(20000),
+    );
   });
 
   test("a Jina fetch reads the page with its body", async () => {
@@ -255,7 +268,9 @@ describe("web tools", () => {
         },
       ],
     ]);
-    expect(events[events.length - 1].usage_metadata?.prompt_tokens).toBe(28);
+    expect(events[events.length - 1].usage_metadata?.prompt_tokens).toEqual(
+      textCounts(28),
+    );
   });
 
   test.each(["deepseek-search", "jina-fetch"])(

@@ -25,7 +25,7 @@ Python 将这些字段命名为 `tool_name`、`tool_call_id`、`raw_arguments_le
 | 错误 | 何时抛出 | 携带 |
 | --- | --- | --- |
 | `UnsupportedParameterError` | 模型拒绝某个 `UniConfig` 值，比如给固定温度的模型传 `temperature`。 | `client`、`parameter` |
-| `UnsupportedContentError` | 格式正确、但模型无法接收的内容项：发给纯文本模型的图片，发给嵌入、语音、图像生成模型或网页工具的非文本内容项，发给转写模型的音频文件以外的内容项。 | `client`、`item_type` |
+| `UnsupportedContentError` | 格式正确、但模型无法接收的内容项：发给纯文本模型的图片，发给嵌入、语音模型或网页工具的非文本内容项，发给图像生成模型的文本和图片以外的内容项，发给转写模型的音频文件以外的内容项。 | `client`、`item_type` |
 | `InvalidMessageError` | 消息无法按原样发送：未知类型的内容项、没有 `tool_call_id` 的工具结果、不是合法 base64 或无法获取的图片、缺少说话人标签的 TTS 脚本，含两个音频内容项或未写明采样率的 PCM 的转写消息，或者一条在线路上没有任何可发送内容的消息。 | `client`、`item_type`、`message_index` |
 | `UnsupportedOperationError` | 端点无法提供的调用，比如在 Amazon Bedrock 或网页工具上列出模型。 | `client`、`operation` |
 | `ConcurrentCallError` | 同一个客户端上一次有状态调用尚未结束时，又调用了 `streaming_response_stateful`。一份历史记录不能同时记录两轮对话：请等第一次调用的 `stop` 事件或它的错误。 | `client` |
@@ -51,3 +51,16 @@ Python 将这些字段命名为 `tool_name`、`tool_call_id`、`raw_arguments_le
 网关会往流里插入自己的帧，比如心跳、计费提示。MMSP 会跳过它不认识的内容，因此这类帧不会中断一次长生成。
 
 将环境变量 `MMSP_DEBUG` 设为 `0`、`false`、`no`、`off` 之外的任何值，遇到不认识的帧就会抛出 `UnknownEventError`，携带 `client` 和 `event`（该帧的预览）。接入新服务商时，你会需要这个功能。
+
+要在生产环境中看到客户端跳过了什么，可以向 `AutoLLMClient` 传入 `on_unknown_event`（TypeScript 为 `onUnknownEvent`）。未设置 `MMSP_DEBUG` 时，每跳过一个事件，它就以一个不抛出的 `UnknownEventError` 被调用一次，流照常继续；回调抛出的错误会终止该流。Python 还会在 `mmsp` logger 上为每个事件记一条 `DEBUG` 日志，配置日志之前不会打印任何内容。错误的 `event_type`（TypeScript 为 `eventType`）说明跳过的是什么，但不含其内容，例如 `chat.completion.chunk/images`。MMSP 服务端与 playground 会把它连同客户端与模型写成标准错误输出中的一行。
+
+```python
+client = AutoLLMClient(model="gpt-5.5", on_unknown_event=lambda report: print(report))
+```
+
+```typescript
+const client = new AutoLLMClient({
+  model: "gpt-5.5",
+  onUnknownEvent: (report) => console.debug(report.message),
+});
+```

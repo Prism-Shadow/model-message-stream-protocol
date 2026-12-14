@@ -23,7 +23,7 @@ from anthropic import AsyncAnthropic, AsyncAnthropicBedrock
 from anthropic.types.beta import BetaMessageParam, BetaRawMessageStreamEvent
 
 from ..base_client import LLMClient
-from ..errors import InvalidMessageError, UnknownEventError, UnsupportedOperationError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnsupportedOperationError, UnsupportedParameterError
 from ..types import (
     EventContentItem,
     EventType,
@@ -35,8 +35,9 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import is_debug_enabled, resolve_credentials
+from ..utils import resolve_credentials
 
 
 REDACTED_THINKING = "_REDACTED_THINKING"
@@ -391,6 +392,10 @@ class AnthropicOfficialClient(LLMClient):
                         "fidelity": {"item_id": item_id, "signature": block.data},
                     }
                 )
+            elif block.type not in ("text", "thinking"):
+                # a text or thinking block opens empty and streams its content as deltas; a block of
+                # another type (a server tool's call or result, say) carries content no item maps
+                self._skip_unrecognized(model_output, block.type)
 
         elif claude_event_type == "content_block_delta":
             item_id = str(model_output.index)
@@ -420,6 +425,9 @@ class AnthropicOfficialClient(LLMClient):
                         "fidelity": {"item_id": item_id, "signature": delta.signature},
                     }
                 )
+            else:
+                # a delta of another type (citations_delta, say) carries content no item maps
+                self._skip_unrecognized(model_output, delta.type)
 
         elif claude_event_type == "message_start":
             event_type = "stop"
@@ -427,8 +435,10 @@ class AnthropicOfficialClient(LLMClient):
             if usage:
                 cache_creation_tokens = usage.cache_creation_input_tokens or 0
                 usage_metadata = {
-                    "cached_tokens": usage.cache_read_input_tokens,
-                    "prompt_tokens": usage.input_tokens + cache_creation_tokens,
+                    "cached_tokens": text_counts(usage.cache_read_input_tokens)
+                    if usage.cache_read_input_tokens is not None
+                    else None,
+                    "prompt_tokens": text_counts(usage.input_tokens + cache_creation_tokens),
                     "thoughts_tokens": None,
                     "response_tokens": None,
                 }
@@ -446,12 +456,18 @@ class AnthropicOfficialClient(LLMClient):
                 finish_reason = stop_reason_mapping.get(stop_reason, "unknown")
 
             if getattr(model_output, "usage", None):
-                # message_delta reports the output tokens; the input side came with message_start
+                # message_delta reports the output tokens, thinking included, and the server tool calls of the
+                # turn; the input side came with message_start. A web search is billed per call, a web fetch only
+                # by its tokens
+                server_tool_use = getattr(model_output.usage, "server_tool_use", None)
                 usage_metadata = {
                     "cached_tokens": None,
                     "prompt_tokens": None,
                     "thoughts_tokens": None,
-                    "response_tokens": model_output.usage.output_tokens,
+                    "response_tokens": {
+                        **text_counts(model_output.usage.output_tokens),
+                        "tool": (server_tool_use.web_search_requests or 0) if server_tool_use else 0,
+                    },
                 }
 
         elif claude_event_type in [
@@ -468,13 +484,10 @@ class AnthropicOfficialClient(LLMClient):
             # relabel it onto another event
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
-
         else:
             # a gateway injects its own events (heartbeats, cost tickers) into the stream, and
             # killing a long generation over one costs more than dropping it
-            pass
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",

@@ -23,7 +23,6 @@ from ..credentials import CLIENT_CREDENTIALS
 from ..errors import (
     ApiKeyRequiredError,
     InvalidMessageError,
-    UnknownEventError,
     UnsupportedContentError,
     UnsupportedParameterError,
 )
@@ -38,8 +37,9 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import is_debug_enabled, openai_client_options, resolve_credentials
+from ..utils import openai_client_options, resolve_credentials
 
 
 # The DeepSeek ids that read no image: the current V4 Flash and V4 Pro, bare or with a dated
@@ -283,7 +283,8 @@ class DeepSeekOfficialClient(LLMClient):
         finish_reason: FinishReason | None = None
 
         deepseek_event_type = model_output.type
-        if deepseek_event_type == "response.output_text.delta":
+        if deepseek_event_type in ("response.output_text.delta", "response.refusal.delta"):
+            # a refusal is the answer, streamed on its own content part of the message item
             content_items.append(
                 {
                     "type": "text.delta",
@@ -327,6 +328,9 @@ class DeepSeekOfficialClient(LLMClient):
                 content_items.append(
                     {"type": "thinking.delta", "thinking": "", "fidelity": {"item_id": getattr(item, "id", None)}}
                 )
+            else:
+                # an item of another type (a built-in tool's call, say) would carry output no item maps
+                self._skip_unrecognized(model_output, model_output.item.type)
 
         elif deepseek_event_type == "response.function_call_arguments.delta":
             content_items.append(
@@ -353,11 +357,14 @@ class DeepSeekOfficialClient(LLMClient):
                 output_details = model_output.response.usage.output_tokens_details
                 cached_tokens = input_details.cached_tokens if input_details else None
                 reasoning_tokens = output_details.reasoning_tokens if output_details else None
+                # the details split the input by cache and the output by reasoning, never by modality
                 usage_metadata = {
-                    "cached_tokens": cached_tokens,
-                    "prompt_tokens": model_output.response.usage.input_tokens - (cached_tokens or 0),
-                    "thoughts_tokens": reasoning_tokens,
-                    "response_tokens": model_output.response.usage.output_tokens - (reasoning_tokens or 0),
+                    "cached_tokens": text_counts(cached_tokens) if cached_tokens is not None else None,
+                    "prompt_tokens": text_counts(model_output.response.usage.input_tokens - (cached_tokens or 0)),
+                    "thoughts_tokens": text_counts(reasoning_tokens) if reasoning_tokens is not None else None,
+                    "response_tokens": text_counts(
+                        model_output.response.usage.output_tokens - (reasoning_tokens or 0)
+                    ),
                 }
 
         elif deepseek_event_type in (
@@ -365,6 +372,7 @@ class DeepSeekOfficialClient(LLMClient):
             "response.in_progress",
             "response.output_item.done",
             "response.output_text.done",
+            "response.refusal.done",
             "response.reasoning_text.done",
             "response.reasoning_summary_part.added",
             "response.reasoning_summary_part.done",
@@ -377,13 +385,10 @@ class DeepSeekOfficialClient(LLMClient):
             # lifecycle events, and repeats of what the deltas carry
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
-
         else:
             # a gateway injects its own events (heartbeats, cost tickers) into the stream, and
             # killing a long generation over one costs more than dropping it
-            pass
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",

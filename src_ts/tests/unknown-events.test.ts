@@ -13,6 +13,8 @@
 // limitations under the License.
 
 import { expect, describe, test, afterEach } from "@jest/globals";
+import { readFileSync } from "fs";
+import { resolve } from "path";
 import {
   AutoLLMClient,
   EventContentItem,
@@ -26,6 +28,7 @@ import {
   UnknownEventError,
   UsageMetadata,
 } from "../src";
+import { ModalityCounts, textCounts } from "../src/types";
 import { assertStreamGrammar } from "./streamGrammar";
 
 type StreamClient = {
@@ -234,10 +237,10 @@ function responsesCompletedEvent(): unknown {
 
 // the usage every Responses client reads from responsesCompletedEvent
 const COMPLETED_USAGE: UsageMetadata = {
-  cached_tokens: 0,
-  prompt_tokens: 2,
-  thoughts_tokens: 1,
-  response_tokens: 2,
+  cached_tokens: textCounts(0),
+  prompt_tokens: textCounts(2),
+  thoughts_tokens: textCounts(1),
+  response_tokens: textCounts(2),
 };
 
 function chatKeepaliveChunk(sequenceNumber: number): unknown {
@@ -1145,10 +1148,10 @@ function generateContentStreamReporting(usage: unknown): unknown[] {
 }
 
 const ZERO_USAGE: UsageMetadata = {
-  cached_tokens: 0,
-  prompt_tokens: 0,
-  thoughts_tokens: 0,
-  response_tokens: 0,
+  cached_tokens: textCounts(0),
+  prompt_tokens: textCounts(0),
+  thoughts_tokens: textCounts(0),
+  response_tokens: textCounts(0),
 };
 
 // Every client over a stream whose usage sends each count as 0, then over one leaving out
@@ -1185,9 +1188,9 @@ const USAGE_CASES: Array<{
         responsesStreamReporting({ input_tokens: 2, output_tokens: 3 }),
       usageMetadata: {
         cached_tokens: null,
-        prompt_tokens: 2,
+        prompt_tokens: textCounts(2),
         thoughts_tokens: null,
-        response_tokens: 3,
+        response_tokens: textCounts(3),
       },
     })),
   ...CHAT_STREAM_CASES.map((testCase) => ({
@@ -1211,9 +1214,9 @@ const USAGE_CASES: Array<{
       chatStreamReporting({ prompt_tokens: 2, completion_tokens: 3 }),
     usageMetadata: {
       cached_tokens: null,
-      prompt_tokens: 2,
+      prompt_tokens: textCounts(2),
       thoughts_tokens: null,
-      response_tokens: 3,
+      response_tokens: textCounts(3),
     },
   })),
   ...MESSAGES_STREAM_CASES.map((testCase) => ({
@@ -1236,10 +1239,10 @@ const USAGE_CASES: Array<{
       ),
     // the Messages usage carries no thinking count
     usageMetadata: {
-      cached_tokens: 0,
-      prompt_tokens: 0,
+      cached_tokens: textCounts(0),
+      prompt_tokens: textCounts(0),
       thoughts_tokens: null,
-      response_tokens: 0,
+      response_tokens: textCounts(0),
     },
   })),
   ...MESSAGES_STREAM_CASES.map((testCase) => ({
@@ -1253,9 +1256,9 @@ const USAGE_CASES: Array<{
       ),
     usageMetadata: {
       cached_tokens: null,
-      prompt_tokens: 2,
+      prompt_tokens: textCounts(2),
       thoughts_tokens: null,
-      response_tokens: 3,
+      response_tokens: textCounts(3),
     },
   })),
   ...GEMINI_STREAM_CASES.map((testCase) => ({
@@ -1303,7 +1306,7 @@ const USAGE_CASES: Array<{
     stream: () => generateContentStreamReporting({ promptTokenCount: 2 }),
     usageMetadata: {
       cached_tokens: null,
-      prompt_tokens: 2,
+      prompt_tokens: textCounts(2),
       thoughts_tokens: null,
       response_tokens: null,
     },
@@ -1322,6 +1325,737 @@ describe.each(USAGE_CASES)(
       );
       assertStreamGrammar(events);
       expect(events[events.length - 1].usage_metadata).toEqual(usageMetadata);
+    });
+  },
+);
+
+// A content-bearing shape inside each protocol that no client maps: an item of a built-in tool, a
+// block of a server tool, a citations delta, an image field
+const UNMAPPED_CONTENT: [string, StreamCase[], unknown][] = [
+  [
+    "a Responses item of another type",
+    RESPONSES_STREAM_CASES,
+    {
+      type: "response.output_item.added",
+      output_index: 0,
+      item: { id: "ws_1", type: "web_search_call", status: "in_progress" },
+    },
+  ],
+  [
+    "a Chat Completions delta field of another name",
+    CHAT_STREAM_CASES,
+    {
+      id: "chatcmpl-1",
+      object: "chat.completion.chunk",
+      choices: [
+        {
+          index: 0,
+          // OpenRouter's image output, as llmsdk_docs/openrouter_media records it
+          delta: {
+            role: "assistant",
+            content: "",
+            images: [
+              {
+                type: "image_url",
+                image_url: { url: "data:image/png;base64,iVBORw0KGgo=" },
+              },
+            ],
+          },
+          finish_reason: null,
+        },
+      ],
+    },
+  ],
+  [
+    "a Messages block of another type",
+    MESSAGES_STREAM_CASES,
+    {
+      type: "content_block_start",
+      index: 0,
+      content_block: {
+        type: "server_tool_use",
+        id: "srvtoolu_1",
+        name: "web_search",
+        input: {},
+      },
+    },
+  ],
+  [
+    "a Messages delta of another type",
+    MESSAGES_STREAM_CASES,
+    {
+      type: "content_block_delta",
+      index: 0,
+      delta: {
+        type: "citations_delta",
+        citation: { type: "char_location", cited_text: "Paris" },
+      },
+    },
+  ],
+];
+
+const UNMAPPED_CONTENT_CASES = UNMAPPED_CONTENT.flatMap(
+  ([label, cases, wireEvent]) =>
+    cases.map((testCase) => ({ label, testCase, wireEvent })),
+);
+
+describe("Unmapped content inside a known event", () => {
+  test.each(UNMAPPED_CONTENT_CASES)(
+    "$testCase.clientType skips $label",
+    ({ testCase, wireEvent }) => {
+      const client = createAutoClient(testCase);
+      expect(
+        client.transformModelOutputToUniEvent(structuredClone(wireEvent)),
+      ).toEqual(EMPTY_EVENT);
+    },
+  );
+
+  test.each(UNMAPPED_CONTENT_CASES)(
+    "$testCase.clientType rejects $label with MMSP_DEBUG set",
+    ({ testCase, wireEvent }) => {
+      process.env.MMSP_DEBUG = "1";
+      const client = createAutoClient(testCase);
+      expect(() =>
+        client.transformModelOutputToUniEvent(structuredClone(wireEvent)),
+      ).toThrow(UnknownEventError);
+    },
+  );
+});
+
+interface StreamFixture {
+  name: string;
+  protocol: "responses" | "chat" | "messages";
+  source: string;
+  base_url: string;
+  model: string;
+  client_types: string[];
+  events: unknown[];
+  expected: {
+    items: string[][];
+    finish_reason: FinishReason;
+    usage_metadata: UsageMetadata;
+  };
+}
+
+// The streams each endpoint a registry row routes to was seen sending, every one replayed through
+// each client that reads that endpoint's protocol; a fixture's source says whether it was captured,
+// documented or synthesized
+const STREAM_FIXTURES: StreamFixture[] = JSON.parse(
+  readFileSync(
+    resolve(__dirname, "../../.github/ci/stream-fixtures.json"),
+    "utf8",
+  ),
+).fixtures;
+
+const STREAM_FIXTURE_CASES = STREAM_FIXTURES.flatMap((fixture) =>
+  fixture.client_types.map((clientType) => ({
+    name: fixture.name,
+    clientType,
+    fixture,
+  })),
+);
+
+function doneItemSummary(events: UniEvent[]): string[][] {
+  return events
+    .flatMap((event): EventContentItem[] => event.content_items)
+    .flatMap((item): string[][] => {
+      if (item.type === "thinking.done") return [["thinking", item.thinking]];
+      if (item.type === "text.done") return [["text", item.text]];
+      if (item.type === "tool_call.done") {
+        return [["tool_call", item.name, item.arguments]];
+      }
+      return [];
+    });
+}
+
+function installFixtureStream(
+  client: StreamClient,
+  fixture: StreamFixture,
+): void {
+  // a plugin may rewrite a wire event in place
+  const events = structuredClone(fixture.events);
+  if (fixture.protocol === "responses") {
+    installFakeResponsesStream(client, events);
+  } else if (fixture.protocol === "chat") {
+    installFakeStream(client, {
+      baseURL: fixture.base_url,
+      chat: {
+        completions: { create: async () => streamFromEvents(events) },
+      },
+    });
+  } else {
+    installFakeStream(client, {
+      baseURL: fixture.base_url,
+      beta: { messages: { create: async () => streamFromEvents(events) } },
+    });
+  }
+}
+
+describe("Recorded upstream streams", () => {
+  test.each(STREAM_FIXTURE_CASES)(
+    "$clientType maps or deliberately ignores every event of $name",
+    async ({ clientType, fixture }) => {
+      // a debug run raises on any event, item or field the client neither maps nor lists as ignored
+      process.env.MMSP_DEBUG = "1";
+      const client = new AutoLLMClient({
+        model: fixture.model,
+        apiKey: "test-key",
+        clientType,
+        baseUrl: fixture.base_url,
+      });
+      installFixtureStream(client, fixture);
+
+      const streamed = await collectEvents(
+        client.streamingResponse({ messages, config: {} }),
+      );
+
+      assertStreamGrammar(streamed);
+      expect(doneItemSummary(streamed)).toEqual(fixture.expected.items);
+      const stop = streamed[streamed.length - 1];
+      expect(stop.finish_reason).toBe(fixture.expected.finish_reason);
+      expect(stop.usage_metadata).toEqual(fixture.expected.usage_metadata);
+    },
+  );
+});
+
+// MMSP-RFC-0013: without MMSP_DEBUG a skipped unknown event is reported, not thrown
+
+// the wire type, then the unknown item, block or delta type, or field, each case names
+const UNMAPPED_CONTENT_EVENT_TYPES: Record<string, string> = {
+  "a Responses item of another type":
+    "response.output_item.added/web_search_call",
+  "a Chat Completions delta field of another name":
+    "chat.completion.chunk/images",
+  "a Messages block of another type": "content_block_start/server_tool_use",
+  "a Messages delta of another type": "content_block_delta/citations_delta",
+};
+function reportingClient(
+  testCase: StreamCase,
+  reports: UnknownEventError[],
+): AutoLLMClient {
+  return new AutoLLMClient({
+    model: testCase.model,
+    apiKey: "test-key",
+    clientType: testCase.clientType,
+    onUnknownEvent: (report) => reports.push(report),
+  });
+}
+
+describe("Unknown event reports", () => {
+  test.each(UNMAPPED_CONTENT_CASES)(
+    "$testCase.clientType reports $label it skips to onUnknownEvent",
+    ({ label, testCase, wireEvent }) => {
+      const reports: UnknownEventError[] = [];
+      const client = reportingClient(testCase, reports);
+
+      expect(
+        client.transformModelOutputToUniEvent(structuredClone(wireEvent)),
+      ).toEqual(EMPTY_EVENT);
+      expect(reports).toHaveLength(1);
+      expect(reports[0]).toBeInstanceOf(UnknownEventError);
+      expect(reports[0].client).toBe(testCase.expectedClient);
+      expect(reports[0].eventType).toBe(UNMAPPED_CONTENT_EVENT_TYPES[label]);
+      expect(reports[0].message).toContain("does not recognize the event");
+    },
+  );
+
+  test.each(UNMAPPED_CONTENT_CASES)(
+    "$testCase.clientType throws instead of reporting $label with MMSP_DEBUG set",
+    ({ testCase, wireEvent }) => {
+      process.env.MMSP_DEBUG = "1";
+      const reports: UnknownEventError[] = [];
+      const client = reportingClient(testCase, reports);
+
+      expect(() =>
+        client.transformModelOutputToUniEvent(structuredClone(wireEvent)),
+      ).toThrow(UnknownEventError);
+      expect(reports).toEqual([]);
+    },
+  );
+
+  test.each(STREAM_FIXTURE_CASES)(
+    "$clientType reports nothing for $name",
+    async ({ clientType, fixture }) => {
+      const reports: UnknownEventError[] = [];
+      const client = new AutoLLMClient({
+        model: fixture.model,
+        apiKey: "test-key",
+        clientType,
+        baseUrl: fixture.base_url,
+        onUnknownEvent: (report) => reports.push(report),
+      });
+      installFixtureStream(client, fixture);
+
+      const streamed = await collectEvents(
+        client.streamingResponse({ messages, config: {} }),
+      );
+
+      expect(reports).toEqual([]);
+      expect(doneItemSummary(streamed)).toEqual(fixture.expected.items);
+    },
+  );
+
+  test("a stream keeps its output when an unknown event is reported", async () => {
+    const testCase = RESPONSES_STREAM_CASES[0];
+    const reports: UnknownEventError[] = [];
+    const client = reportingClient(testCase, reports);
+    installFakeResponsesStream(client, [
+      { type: "response.mystery_event" },
+      responsesTextDeltaEvent("Here is"),
+      responsesCompletedEvent(),
+    ]);
+
+    const events = await collectEvents(
+      client.streamingResponse({ messages, config: {} }),
+    );
+
+    assertStreamGrammar(events);
+    expect(collectedTexts(events)).toEqual(["Here is"]);
+    expect(events[events.length - 1].finish_reason).toBe("stop");
+    expect(reports.map((report) => report.client)).toEqual([
+      testCase.expectedClient,
+    ]);
+  });
+
+  test("an error thrown by onUnknownEvent reaches the stream consumer", async () => {
+    const testCase = RESPONSES_STREAM_CASES[0];
+    const client = new AutoLLMClient({
+      model: testCase.model,
+      apiKey: "test-key",
+      clientType: testCase.clientType,
+      onUnknownEvent: (report) => {
+        throw new Error(`stopped on ${report.client}`);
+      },
+    });
+    installFakeResponsesStream(client, [
+      { type: "response.mystery_event" },
+      responsesTextDeltaEvent("Here is"),
+      responsesCompletedEvent(),
+    ]);
+
+    await expect(
+      collectEvents(client.streamingResponse({ messages, config: {} })),
+    ).rejects.toThrow(`stopped on ${testCase.expectedClient}`);
+  });
+});
+
+/** One usage bucket: text plus the named modalities, every other key 0. */
+function counts(text: number, others: Partial<ModalityCounts> = {}) {
+  return { ...textCounts(text), ...others };
+}
+
+function modalityTokens(entries: Array<[string, number]>) {
+  return entries.map(([modality, tokens]) => ({ modality, tokens }));
+}
+
+function modalityTokenCounts(entries: Array<[string, number]>) {
+  return entries.map(([modality, tokenCount]) => ({ modality, tokenCount }));
+}
+
+// The usage of media answers as the live APIs reported it (api_captures/, 2026-11-06 and
+// 2026-11-28), and of input served partly from cache, with each count split by the modality
+// details beside it (MMSP-RFC-0012 §3): the image, video or audio tokens in their own keys,
+// the rest in text, the thoughts as text, and each grounding query a tool call.
+const MODALITY_USAGE_CASES: Array<{
+  testCase: StreamCase;
+  name: string;
+  install: (client: StreamClient, events: unknown[]) => void;
+  stream: () => unknown[];
+  expected: UsageMetadata;
+}> = [
+  ...GEMINI_STREAM_CASES.flatMap((testCase) =>
+    (
+      [
+        // Nano Banana streamed with thought summaries: total_output_tokens leaves the image out
+        [
+          "image-left-out",
+          {
+            total_input_tokens: 25,
+            total_cached_tokens: 0,
+            total_thought_tokens: 898,
+            total_output_tokens: 193,
+            output_tokens_by_modality: modalityTokens([["image", 1120]]),
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(25),
+            thoughts_tokens: counts(898),
+            response_tokens: counts(193, { image: 1120 }),
+          },
+        ],
+        [
+          "image",
+          {
+            total_input_tokens: 25,
+            total_cached_tokens: 0,
+            total_thought_tokens: 0,
+            total_output_tokens: 1253,
+            output_tokens_by_modality: modalityTokens([["image", 1120]]),
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(25),
+            thoughts_tokens: counts(0),
+            response_tokens: counts(133, { image: 1120 }),
+          },
+        ],
+        [
+          "video",
+          {
+            total_input_tokens: 25,
+            total_cached_tokens: 0,
+            total_thought_tokens: 586,
+            total_output_tokens: 57920,
+            output_tokens_by_modality: modalityTokens([["video", 57920]]),
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(25),
+            thoughts_tokens: counts(586),
+            response_tokens: counts(0, { video: 57920 }),
+          },
+        ],
+        [
+          "audio",
+          {
+            total_input_tokens: 25,
+            total_cached_tokens: 0,
+            total_thought_tokens: 0,
+            total_output_tokens: 68,
+            output_tokens_by_modality: modalityTokens([["audio", 68]]),
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(25),
+            thoughts_tokens: counts(0),
+            response_tokens: counts(0, { audio: 68 }),
+          },
+        ],
+        [
+          "text",
+          {
+            total_input_tokens: 25,
+            total_cached_tokens: 0,
+            total_thought_tokens: 230,
+            total_output_tokens: 27,
+            output_tokens_by_modality: modalityTokens([["text", 27]]),
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(25),
+            thoughts_tokens: counts(230),
+            response_tokens: counts(27),
+          },
+        ],
+        // an image read partly from cache: the input and cached lists both count the cached image
+        [
+          "cached-image-input",
+          {
+            total_input_tokens: 1300,
+            total_cached_tokens: 1150,
+            total_thought_tokens: 40,
+            total_output_tokens: 12,
+            input_tokens_by_modality: modalityTokens([
+              ["text", 180],
+              ["image", 1120],
+            ]),
+            cached_tokens_by_modality: modalityTokens([
+              ["text", 30],
+              ["image", 1120],
+            ]),
+          },
+          {
+            cached_tokens: counts(30, { image: 1120 }),
+            prompt_tokens: counts(150),
+            thoughts_tokens: counts(40),
+            response_tokens: counts(12),
+          },
+        ],
+        [
+          "audio-and-video-input",
+          {
+            total_input_tokens: 900,
+            total_cached_tokens: 0,
+            total_thought_tokens: 0,
+            total_output_tokens: 20,
+            input_tokens_by_modality: modalityTokens([
+              ["text", 10],
+              ["audio", 290],
+              ["video", 600],
+            ]),
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(10, { audio: 290, video: 600 }),
+            thoughts_tokens: counts(0),
+            response_tokens: counts(20),
+          },
+        ],
+        [
+          "grounding",
+          {
+            total_input_tokens: 25,
+            total_cached_tokens: 0,
+            total_thought_tokens: 0,
+            total_output_tokens: 27,
+            grounding_tool_count: [
+              { type: "google_search", count: 2 },
+              { type: "google_maps", count: 1 },
+            ],
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(25),
+            thoughts_tokens: counts(0),
+            response_tokens: counts(27, { tool: 3 }),
+          },
+        ],
+      ] as Array<[string, unknown, UsageMetadata]>
+    ).map(([name, usage, expected]) => ({
+      testCase,
+      name,
+      install: installFakeGeminiStream,
+      stream: () => geminiStreamReporting(usage),
+      expected,
+    })),
+  ),
+  ...GENERATE_CONTENT_STREAM_CASES.flatMap((testCase) =>
+    (
+      [
+        [
+          "image",
+          {
+            promptTokenCount: 25,
+            cachedContentTokenCount: 0,
+            thoughtsTokenCount: 633,
+            candidatesTokenCount: 1154,
+            candidatesTokensDetails: modalityTokenCounts([
+              ["TEXT", 34],
+              ["IMAGE", 1120],
+            ]),
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(25),
+            thoughts_tokens: counts(633),
+            response_tokens: counts(34, { image: 1120 }),
+          },
+        ],
+        [
+          "audio",
+          {
+            promptTokenCount: 25,
+            cachedContentTokenCount: 0,
+            candidatesTokenCount: 76,
+            candidatesTokensDetails: modalityTokenCounts([["AUDIO", 76]]),
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(25),
+            thoughts_tokens: null,
+            response_tokens: counts(0, { audio: 76 }),
+          },
+        ],
+        [
+          "text",
+          {
+            promptTokenCount: 25,
+            cachedContentTokenCount: 0,
+            thoughtsTokenCount: 230,
+            candidatesTokenCount: 27,
+            candidatesTokensDetails: modalityTokenCounts([["TEXT", 27]]),
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(25),
+            thoughts_tokens: counts(230),
+            response_tokens: counts(27),
+          },
+        ],
+        [
+          "cached-image-input",
+          {
+            promptTokenCount: 1300,
+            cachedContentTokenCount: 1150,
+            thoughtsTokenCount: 40,
+            candidatesTokenCount: 12,
+            promptTokensDetails: modalityTokenCounts([
+              ["TEXT", 180],
+              ["IMAGE", 1120],
+            ]),
+            cacheTokensDetails: modalityTokenCounts([
+              ["TEXT", 30],
+              ["IMAGE", 1120],
+            ]),
+          },
+          {
+            cached_tokens: counts(30, { image: 1120 }),
+            prompt_tokens: counts(150),
+            thoughts_tokens: counts(40),
+            response_tokens: counts(12),
+          },
+        ],
+        [
+          "audio-and-video-input",
+          {
+            promptTokenCount: 900,
+            cachedContentTokenCount: 0,
+            candidatesTokenCount: 20,
+            promptTokensDetails: modalityTokenCounts([
+              ["TEXT", 10],
+              ["AUDIO", 290],
+              ["VIDEO", 600],
+            ]),
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(10, { audio: 290, video: 600 }),
+            thoughts_tokens: null,
+            response_tokens: counts(20),
+          },
+        ],
+      ] as Array<[string, unknown, UsageMetadata]>
+    ).map(([name, usage, expected]) => ({
+      testCase,
+      name,
+      install: installFakeGenerateContentStream,
+      stream: () => generateContentStreamReporting(usage),
+      expected,
+    })),
+  ),
+  // OpenAI details the audio of either side; OpenRouter the video of the prompt and the images
+  // of the completion. The cached tokens come with no modality, so they are text.
+  ...CHAT_STREAM_CASES.filter(
+    (testCase) => testCase.clientType === "openai-chat",
+  ).flatMap((testCase) =>
+    (
+      [
+        [
+          "cached-and-audio",
+          {
+            prompt_tokens: 400,
+            completion_tokens: 120,
+            prompt_tokens_details: { cached_tokens: 100, audio_tokens: 50 },
+            completion_tokens_details: {
+              reasoning_tokens: 10,
+              audio_tokens: 80,
+            },
+          },
+          {
+            cached_tokens: counts(100),
+            prompt_tokens: counts(250, { audio: 50 }),
+            thoughts_tokens: counts(10),
+            response_tokens: counts(30, { audio: 80 }),
+          },
+        ],
+        [
+          "image-output-and-video-input",
+          {
+            prompt_tokens: 3010,
+            completion_tokens: 1400,
+            prompt_tokens_details: { cached_tokens: 0, video_tokens: 3000 },
+            completion_tokens_details: {
+              reasoning_tokens: 100,
+              image_tokens: 1290,
+            },
+          },
+          {
+            cached_tokens: counts(0),
+            prompt_tokens: counts(10, { video: 3000 }),
+            thoughts_tokens: counts(100),
+            response_tokens: counts(10, { image: 1290 }),
+          },
+        ],
+      ] as Array<[string, unknown, UsageMetadata]>
+    ).map(([name, usage, expected]) => ({
+      testCase,
+      name,
+      install: installFakeChatStream,
+      stream: () => chatStreamReporting(usage),
+      expected,
+    })),
+  ),
+  // Z.AI and Moonshot report totals only: every count is text
+  ...CHAT_STREAM_CASES.filter(
+    (testCase) => testCase.clientType !== "openai-chat",
+  ).map((testCase) => ({
+    testCase,
+    name: "totals-only",
+    install: installFakeChatStream,
+    stream: () =>
+      chatStreamReporting({
+        prompt_tokens: 400,
+        completion_tokens: 120,
+        prompt_tokens_details: { cached_tokens: 100 },
+        completion_tokens_details: { reasoning_tokens: 70 },
+      }),
+    expected: {
+      cached_tokens: counts(100),
+      prompt_tokens: counts(300),
+      thoughts_tokens: counts(70),
+      response_tokens: counts(50),
+    },
+  })),
+  // the Responses details split the input by cache and the output by reasoning only
+  ...RESPONSES_STREAM_CASES.map((testCase) => ({
+    testCase,
+    name: "totals-only",
+    install: installFakeResponsesStream,
+    stream: () =>
+      responsesStreamReporting({
+        input_tokens: 400,
+        output_tokens: 120,
+        input_tokens_details: { cached_tokens: 100 },
+        output_tokens_details: { reasoning_tokens: 70 },
+      }),
+    expected: {
+      cached_tokens: counts(100),
+      prompt_tokens: counts(300),
+      thoughts_tokens: counts(70),
+      response_tokens: counts(50),
+    },
+  })),
+  // a web search is billed per call, a web fetch only by its tokens
+  ...MESSAGES_STREAM_CASES.map((testCase) => ({
+    testCase,
+    name: "server-tools",
+    install: installFakeMessagesStream,
+    stream: () =>
+      messagesStreamReporting(
+        {
+          input_tokens: 40,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+        },
+        {
+          input_tokens: 40,
+          cache_creation_input_tokens: 0,
+          cache_read_input_tokens: 0,
+          output_tokens: 90,
+          server_tool_use: { web_search_requests: 2, web_fetch_requests: 1 },
+        },
+      ),
+    expected: {
+      cached_tokens: counts(0),
+      prompt_tokens: counts(40),
+      thoughts_tokens: null,
+      response_tokens: counts(90, { tool: 2 }),
+    },
+  })),
+];
+
+describe.each(MODALITY_USAGE_CASES)(
+  "Usage by modality for $testCase.clientType ($name)",
+  ({ testCase, install, stream, expected }) => {
+    test("splits each count by the modality details beside it", async () => {
+      const client = createAutoClient(testCase);
+      install(client, stream());
+
+      const events = await collectEvents(
+        client.streamingResponse({ messages, config: {} }),
+      );
+      assertStreamGrammar(events);
+      expect(events[events.length - 1].usage_metadata).toEqual(expected);
     });
   },
 );

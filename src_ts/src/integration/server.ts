@@ -39,7 +39,13 @@ import { performance } from "perf_hooks";
 import { parseArgs } from "util";
 import { AutoLLMClient } from "../autoClient";
 import { LLMClient } from "../baseClient";
-import { UniConfig, UniMessage, UsageMetadata } from "../types";
+import {
+  sumModalityCounts,
+  UniConfig,
+  UniMessage,
+  UsageMetadata,
+} from "../types";
+import { UnknownEventLog } from "./unknownEventLog";
 import {
   DEFAULT_HOST,
   DEFAULT_PORT,
@@ -1025,8 +1031,9 @@ export class ServerMetrics {
       // ratio defined
       const generationMs = Math.max(totalMs - (firstEventMs ?? 0), 1);
       const usage = options.usage;
-      const thoughts = usage?.thoughts_tokens ?? 0;
-      const response = usage?.response_tokens ?? 0;
+      // the dashboard counts tokens, every modality together; tool calls are not tokens
+      const thoughts = sumModalityCounts(usage?.thoughts_tokens);
+      const response = sumModalityCounts(usage?.response_tokens);
       for (const counters of [model, this.total]) {
         counters.successes += 1;
         counters.totalMs.push(totalMs);
@@ -1045,9 +1052,9 @@ export class ServerMetrics {
             ["thoughts", "thoughts_tokens"],
             ["response", "response_tokens"],
           ] as const) {
-            const tokens = usage[field];
-            if (tokens != null) {
-              counters.tokens[bucket] += tokens;
+            const counts = usage[field];
+            if (counts != null) {
+              counters.tokens[bucket] += sumModalityCounts(counts);
             }
           }
         }
@@ -1494,6 +1501,8 @@ export function createServerApp(options: {
   }
 
   const upstreams = new Map<string, LLMClient>();
+  // a line in the server's log for each event an upstream skips (MMSP-RFC-0013 §3.3)
+  const unknownEvents = new UnknownEventLog();
   for (const [i, row] of (models as ModelRow[]).entries()) {
     try {
       upstreams.set(
@@ -1503,6 +1512,7 @@ export function createServerApp(options: {
           apiKey: row.api_key,
           baseUrl: row.base_url || undefined,
           clientType: row.client_type || undefined,
+          onUnknownEvent: unknownEvents.reporter(row.model_id),
         }),
       );
     } catch (error) {
@@ -4035,6 +4045,7 @@ export const SERVER_TEMPLATE = `<!DOCTYPE html>
             'deepseek-webtool': 'DeepSeek Search and Fetch',
             'deepseek-speech': 'DeepSeek Text to Speech',
             'deepseek-transcription': 'DeepSeek Speech to Text',
+            'dashscope-video': 'DashScope Video Synthesis',
             'mmsp': 'MMSP server'
         };
         const DRAFT_KEY = 'mmsp.playground.server';

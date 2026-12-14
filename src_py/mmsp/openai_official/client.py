@@ -18,25 +18,28 @@ from openai import AsyncOpenAI
 from openai.types.responses import ResponseInputParam, ResponseStreamEvent
 
 from ..base_client import LLMClient
-from ..errors import InvalidMessageError, UnknownEventError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnsupportedContentError, UnsupportedParameterError
 from ..types import (
     EventContentItem,
     EventType,
     FinishReason,
     PromptCaching,
+    Role,
     ThinkingLevel,
     ToolChoice,
     UniConfig,
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
 from ..utils import (
-    is_debug_enabled,
+    openai_audio_part,
     openai_client_options,
     openai_image_detail,
     prompt_cache_key,
     resolve_credentials,
+    split_modality_counts,
 )
 
 
@@ -45,12 +48,18 @@ from ..utils import (
 # reject both "none" and "minimal" with a 400 (verified live 2026-09-09 and 2026-11-18: "Unsupported
 # value: 'none' is not supported with the 'gpt-6-astra' model. Supported values are: 'low', 'medium',
 # 'high', 'xhigh', and 'max'."), so every other model runs NONE at "low", which a new generation
-# inherits. GPT-5 itself refuses "none" too ("Supported values are: 'minimal', 'low', 'medium', and
-# 'high'.", gpt-5-mini verified live 2026-11-19), hence the dot in "gpt-5.".
+# inherits. GPT-6.3 Astra documents the same five efforts, "low" to "max" (its model page and
+# OpenRouter's supported_efforts, read 2026-12-11; not probed live). GPT-5 itself refuses "none" too
+# ("Supported values are: 'minimal', 'low', 'medium', and 'high'.", gpt-5-mini verified live
+# 2026-11-19), hence the dot in "gpt-5.".
 _NONE_EFFORT_MODELS = ("gpt-5.", "gpt-6-luna", "gpt-6.1-terra")
 # The generations that take prompt_cache_options; GPT-5.5 answers 400 "prompt_cache_options is not
 # supported on this model" (verified live 2026-11-02).
 _PROMPT_CACHE_OPTIONS = ("gpt-5.6", "gpt-6")
+# The models that read audio: "Only GPT-6.3 Astra currently supports audio understanding in the Responses
+# API" (developers.openai.com/api/docs/guides/audio-understanding, read 2026-12-11). Audio for any other
+# model is refused before the request goes out.
+_AUDIO_INPUT_MODELS = ("gpt-6.3-astra",)
 
 
 class OpenAIOfficialClient(LLMClient):
@@ -109,6 +118,27 @@ class OpenAIOfficialClient(LLMClient):
             item["detail"] = detail
 
         return item
+
+    def _convert_audio(self, role: Role, data: bytes, mime_type: str) -> dict[str, str]:
+        """Convert an audio inline_data item to an input_audio part, which the API takes in a user message
+        only and in the container types it reads."""
+        if not any(version in self._model.lower() for version in _AUDIO_INPUT_MODELS):
+            raise UnsupportedContentError(
+                self.__class__.__name__, "inline_data", f"{self._model} does not support audio inputs."
+            )
+        if role != "user":
+            raise UnsupportedContentError(
+                self.__class__.__name__, "inline_data", "OpenAI does not support audio in assistant messages."
+            )
+
+        part = openai_audio_part(data, mime_type)
+        if part is None:
+            raise UnsupportedContentError(
+                self.__class__.__name__,
+                "inline_data",
+                f"OpenAI does not support {mime_type} audio; send WAV, MP3, M4A, WebM or Ogg.",
+            )
+        return part
 
     def transform_uni_config_to_model_config(self, config: UniConfig) -> dict[str, Any]:
         """
@@ -194,7 +224,7 @@ class OpenAIOfficialClient(LLMClient):
             for item in msg["content_items"]:
                 # anything that is not message content becomes an input item of its own, so the
                 # text collected so far is flushed first to keep the order the model produced
-                if item["type"] not in ("text.done", "image_url.done") and content_items:
+                if item["type"] not in ("text.done", "image_url.done", "inline_data.done") and content_items:
                     # Every turn goes back as a typed message item — the Responses API's EasyInputMessage
                     # shape, where type "message" is valid for any role. A vLLM-style Responses server
                     # answers a bare {"role": "assistant", "content": [...]} item with a 400 on the turn that
@@ -224,6 +254,8 @@ class OpenAIOfficialClient(LLMClient):
                         content_items.append({"type": "output_text", "text": item["text"]})
                 elif item["type"] == "image_url.done":
                     content_items.append(self._convert_image_url(item["image_url"]))
+                elif item["type"] == "inline_data.done" and item["mime_type"].lower().startswith("audio/"):
+                    content_items.append(self._convert_audio(msg["role"], item["data"], item["mime_type"]))
                 elif item["type"] == "thinking.done":
                     # rebuild the reasoning item from the recorded wire fields: the thinking
                     # text goes back through the channel that carried it (histories recorded
@@ -312,7 +344,8 @@ class OpenAIOfficialClient(LLMClient):
         finish_reason: FinishReason | None = None
 
         openai_event_type = model_output.type
-        if openai_event_type == "response.output_text.delta":
+        if openai_event_type in ("response.output_text.delta", "response.refusal.delta"):
+            # a refusal is the answer, streamed on its own content part of the message item
             content_items.append(
                 {
                     "type": "text.delta",
@@ -361,6 +394,9 @@ class OpenAIOfficialClient(LLMClient):
                 content_items.append(
                     {"type": "thinking.delta", "thinking": "", "fidelity": {"item_id": getattr(item, "id", None)}}
                 )
+            else:
+                # an item of another type (a built-in tool's call, say) would carry output no item maps
+                self._skip_unrecognized(model_output, model_output.item.type)
 
         elif openai_event_type == "response.output_item.done":
             item = model_output.item
@@ -409,20 +445,27 @@ class OpenAIOfficialClient(LLMClient):
                 input_tokens = model_output.response.usage.input_tokens
                 output_tokens = model_output.response.usage.output_tokens
 
-                cached_tokens = model_output.response.usage.input_tokens_details.cached_tokens
+                input_details = model_output.response.usage.input_tokens_details
+                cached_tokens = input_details.cached_tokens
                 reasoning_tokens = model_output.response.usage.output_tokens_details.reasoning_tokens
 
+                # the details split the input by cache and the output by reasoning; the Responses
+                # reference lists no audio count (read 2026-12-11), so an audio_tokens a server reports
+                # is the one modality read, the rest of the input being text
                 usage_metadata = {
-                    "cached_tokens": cached_tokens,
-                    "prompt_tokens": input_tokens - cached_tokens,
-                    "thoughts_tokens": reasoning_tokens,
-                    "response_tokens": output_tokens - reasoning_tokens,
+                    "cached_tokens": text_counts(cached_tokens),
+                    "prompt_tokens": split_modality_counts(
+                        input_tokens - cached_tokens, audio=getattr(input_details, "audio_tokens", None)
+                    ),
+                    "thoughts_tokens": text_counts(reasoning_tokens),
+                    "response_tokens": text_counts(output_tokens - reasoning_tokens),
                 }
 
         elif openai_event_type in [
             "response.created",
             "response.in_progress",
             "response.output_text.done",
+            "response.refusal.done",
             "response.function_call_arguments.done",
             "response.reasoning_summary_part.added",
             "response.reasoning_summary_part.done",
@@ -435,13 +478,10 @@ class OpenAIOfficialClient(LLMClient):
             # lifecycle events, and repeats of what the deltas carry
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
-
         else:
             # a gateway injects its own events (heartbeats, cost tickers) into the stream, and
             # killing a long generation over one costs more than dropping it
-            pass
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",

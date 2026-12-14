@@ -65,6 +65,7 @@ import {
   ContentItem,
   EventContentItem,
   FinishReason,
+  textCounts,
   UniConfig,
   UniEvent,
   UniMessage,
@@ -83,12 +84,14 @@ const autoLLMClient = AutoLLMClient as unknown as jest.Mock<
     apiKey?: string;
     baseUrl?: string | null;
     clientType?: string | null;
+    onUnknownEvent?: (report: UnknownEventError) => void;
   }) => LLMClient
 >;
 
 // Every upstream the server builds here is a scripted client, so nothing reaches a vendor; the
 // table decides what is served and which keys open it.
 const SERVER_ENV = [
+  "MMSP_DEBUG",
   "MMSP_SERVER_CONFIG",
   "PROBE_UPSTREAM_KEY",
   "PROBE_SERVER_KEY",
@@ -99,9 +102,9 @@ const REQUIRED_COLUMNS = ["model_id", "api_key", "server_model_id"] as const;
 
 const USAGE: UsageMetadata = {
   cached_tokens: null,
-  prompt_tokens: 3,
+  prompt_tokens: textCounts(3),
   thoughts_tokens: null,
-  response_tokens: 5,
+  response_tokens: textCounts(5),
 };
 
 // the signature and header of a 1x1 PNG
@@ -185,6 +188,25 @@ class ScriptedClient extends LLMClient {
 
   async listModels(): Promise<string[]> {
     return [`${this._model}-a`, `${this._model}-b`];
+  }
+}
+
+/**
+ * Skips the same unknown gateway event, carrying user text, three times before its script.
+ */
+class UnknownEventScriptedClient extends ScriptedClient {
+  async *_streamingResponseInternal(options: {
+    messages: UniMessage[];
+    config: UniConfig;
+    signal?: AbortSignal;
+  }): AsyncGenerator<UniEvent> {
+    for (let i = 0; i < 3; i += 1) {
+      this._skipUnrecognized({
+        type: "gateway.cost",
+        note: "the user's secret text",
+      });
+    }
+    yield* super._streamingResponseInternal(options);
   }
 }
 
@@ -866,6 +888,31 @@ describe("MMSP server stream", () => {
       assertStreamGrammar(actual);
     },
   );
+
+  test("the server logs an unknown event once and streams on unaffected", async () => {
+    const script = STREAM_CASES[0].script;
+    autoLLMClient.mockImplementation((options) => {
+      const client = new UnknownEventScriptedClient(script, options.model);
+      client._onUnknownEvent = options.onUnknownEvent;
+      return client;
+    });
+    const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const url = await serve(serverApp());
+
+      const expected = await collect(new ScriptedClient(script));
+      const actual = await collect(mmspClient(url));
+
+      expect(strip(actual)).toEqual(strip(expected));
+      expect(warn.mock.calls).toEqual([
+        [
+          "MMSP skipped an unknown event: client UnknownEventScriptedClient, event gateway.cost, model gpt-5.5",
+        ],
+      ]);
+    } finally {
+      warn.mockRestore();
+    }
+  });
 
   test("the client yields the server's events as sent", async () => {
     const [testCase] = STREAM_CASES;
@@ -2115,14 +2162,17 @@ describe("MMSP server metrics", () => {
     metrics.firstEvent(first);
     moment = 2.5;
     metrics.finish(first, "success", {
-      usage: usage({ thoughts_tokens: 20, response_tokens: 80 }),
+      usage: usage({
+        thoughts_tokens: textCounts(20),
+        response_tokens: textCounts(80),
+      }),
     });
     moment = 3.0;
     const second = metrics.begin("m");
     moment = 3.2;
     metrics.firstEvent(second);
     metrics.finish(second, "success", {
-      usage: usage({ response_tokens: 5 }),
+      usage: usage({ response_tokens: textCounts(5) }),
     });
 
     const snapshot = metrics.snapshot() as Metrics;
@@ -2174,7 +2224,7 @@ describe("MMSP server metrics", () => {
     wall = 1790000017;
     metrics.firstEvent(sample);
     metrics.finish(sample, "success", {
-      usage: usage({ response_tokens: 7 }),
+      usage: usage({ response_tokens: textCounts(7) }),
     });
 
     const windowed = metrics.window(60) as Metrics;
