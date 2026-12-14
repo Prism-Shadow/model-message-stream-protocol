@@ -24,7 +24,38 @@ from openai import Omit
 
 from .credentials import CLIENT_CREDENTIALS, environment_credential
 from .errors import ApiKeyRequiredError, InvalidMessageError
-from .types import UsageMetadata
+from .types import ModalityCounts, UsageMetadata, sum_modality_counts
+
+
+def split_modality_counts(
+    total: int, *, image: int | None = None, video: int | None = None, audio: int | None = None
+) -> ModalityCounts:
+    """
+    One usage bucket from a vendor's total and the media tokens its details list (MMSP-RFC-0012 §3).
+
+    Each medium goes in its own key and the rest of the total, the text, in ``text``. A total below the media it
+    should hold left them out, so it is the text alone.
+
+    Args:
+        total (int): The bucket's total as the vendor reports it.
+        image (int | None): The image tokens of the vendor's breakdown; None is 0.
+        video (int | None): The video tokens of the vendor's breakdown; None is 0.
+        audio (int | None): The audio tokens of the vendor's breakdown; None is 0.
+
+    Returns:
+        ModalityCounts: The bucket split by modality, with no tool calls.
+    """
+    image = image or 0
+    video = video or 0
+    audio = audio or 0
+    media_tokens = image + video + audio
+    return {
+        "text": total - media_tokens if total >= media_tokens else total,
+        "image": image,
+        "video": video,
+        "audio": audio,
+        "tool": 0,
+    }
 
 
 def fix_openrouter_usage_metadata(usage_metadata: UsageMetadata, base_url: str) -> UsageMetadata:
@@ -41,8 +72,14 @@ def fix_openrouter_usage_metadata(usage_metadata: UsageMetadata, base_url: str) 
         UsageMetadata: The fixed usage metadata.
     """
     fixed_usage_metadata = usage_metadata.copy()
-    if "openrouter.ai" in base_url and fixed_usage_metadata["response_tokens"] < 0:
-        fixed_usage_metadata["response_tokens"] += fixed_usage_metadata["thoughts_tokens"] or 0
+    # the response's text is what remains of the completion tokens after the reasoning (and any media), so it
+    # falls below zero when the reasoning was left out of them
+    response = fixed_usage_metadata["response_tokens"]
+    if "openrouter.ai" in base_url and response and response["text"] < 0:
+        fixed_usage_metadata["response_tokens"] = {
+            **response,
+            "text": response["text"] + sum_modality_counts(fixed_usage_metadata["thoughts_tokens"]),
+        }
 
     return fixed_usage_metadata
 

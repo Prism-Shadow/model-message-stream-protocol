@@ -20,7 +20,13 @@ import {
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
-import { UniConfig, UniEvent, UniMessage } from "../types";
+import {
+  emptyModalityCounts,
+  textCounts,
+  UniConfig,
+  UniEvent,
+  UniMessage,
+} from "../types";
 import { openaiClientOptions, resolveCredentials } from "../utils";
 
 /** One image an answer lists, as far as the client reads it. */
@@ -280,9 +286,13 @@ export class OpenaiImageClient extends LLMClient {
       content_items: [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: promptTokens,
+        prompt_tokens: promptTokens === null ? null : textCounts(promptTokens),
         thoughts_tokens: null,
-        response_tokens: responseTokens,
+        // the output of an image endpoint is its images
+        response_tokens:
+          responseTokens === null
+            ? null
+            : { ...emptyModalityCounts(), image: responseTokens },
       },
       finish_reason: "stop",
     };

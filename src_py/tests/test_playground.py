@@ -21,6 +21,7 @@ from mmsp import list_supported_models
 from mmsp.abort_signal import AbortSignal
 from mmsp.integration import playground
 from mmsp.integration.playground import create_chat_app
+from mmsp.types import text_counts
 
 
 EVENTS = [
@@ -44,7 +45,12 @@ EVENTS = [
         "role": "assistant",
         "event_type": "stop",
         "content_items": [],
-        "usage_metadata": {"cached_tokens": None, "prompt_tokens": 3, "thoughts_tokens": None, "response_tokens": 1},
+        "usage_metadata": {
+            "cached_tokens": None,
+            "prompt_tokens": text_counts(3),
+            "thoughts_tokens": None,
+            "response_tokens": text_counts(1),
+        },
         "finish_reason": "stop",
         "created_at": 0,
     },

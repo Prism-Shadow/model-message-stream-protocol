@@ -42,6 +42,7 @@ from mmsp import (
     UnsupportedParameterError,
 )
 from mmsp.abort_signal import AbortSignal
+from mmsp.types import empty_modality_counts, text_counts
 
 
 _PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
@@ -293,9 +294,9 @@ async def test_an_image_request_carries_the_model_prompt_and_size_alone(media_se
     # OpenAI's input and output tokens, summed over the requests
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 36,
+        "prompt_tokens": text_counts(36),
         "thoughts_tokens": None,
-        "response_tokens": 392,
+        "response_tokens": {**empty_modality_counts(), "image": 392},
     }
     assert events[-1]["finish_reason"] == "stop"
 
@@ -307,8 +308,8 @@ async def test_an_image_takes_its_media_type_and_openrouters_prompt_and_completi
     assert "size" not in _MediaServer.requests[0]["body"]
     assert [(item["data"], item["mime_type"]) for item in _done(events, "inline_data.done")] == [(_JPEG, "image/jpeg")]
     assert (events[-1]["usage_metadata"]["prompt_tokens"], events[-1]["usage_metadata"]["response_tokens"]) == (
-        15,
-        4096,
+        text_counts(15),
+        {**empty_modality_counts(), "image": 4096},
     )
 
 
@@ -332,7 +333,7 @@ async def test_a_linked_image_is_downloaded_without_any_credential_and_typed_by_
     # TokenDance reports its output tokens alone
     assert (events[-1]["usage_metadata"]["prompt_tokens"], events[-1]["usage_metadata"]["response_tokens"]) == (
         None,
-        16384,
+        {**empty_modality_counts(), "image": 16384},
     )
 
 
@@ -382,9 +383,9 @@ async def test_speech_streams_its_pcm_as_one_item_per_message_and_counts_the_inp
     # 15 + 18 UTF-8 bytes, as Fish Audio bills them
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 33,
+        "prompt_tokens": text_counts(33),
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
 
 
@@ -453,6 +454,22 @@ async def test_gemini_speech_on_an_openai_compatible_endpoint_defaults_its_voice
         {"model": "google/gemini-3.8-flash-tts", "input": "Hi", "voice": "Kore"},
         {"model": "google/gemini-3.8-flash-tts", "input": "Hi", "voice": "Puck"},
     ]
+
+
+@pytest.mark.asyncio
+async def test_gemini_speech_counts_25_audio_tokens_a_second_of_each_answer_rounded_up(media_server: str):
+    events = await _run(
+        "google/gemini-3.8-flash-tts", "openai-speech", media_server, [_text("Hi"), _text("Héllo")], {}
+    )
+
+    # each answer is 2,048 bytes of 16-bit PCM at 24 kHz mono, 0.043 s or 1.07 audio tokens, which counts 2; the
+    # input is still counted in UTF-8 bytes, 2 + 6
+    assert events[-1]["usage_metadata"] == {
+        "cached_tokens": None,
+        "prompt_tokens": text_counts(8),
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "audio": 4},
+    }
 
 
 @pytest.mark.parametrize("config", [{}, {"tts_config": None}, {"tts_config": []}], ids=["absent", "none", "empty"])
@@ -615,9 +632,9 @@ async def test_a_transcription_uploads_the_audio_as_it_is_and_counts_its_seconds
     assert [item["text"] for item in _done(events, "text.done")] == ["Hello.", "Hello."]
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 16,
+        "prompt_tokens": {**empty_modality_counts(), "audio": 16},
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
 
 
@@ -729,9 +746,9 @@ async def test_deepseek_speech_streams_its_pcm_as_one_item_per_message_and_count
     # 13 characters, then 4 Han characters and 2 others, then 4 Han characters and a space
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 13 + 10 + 9,
+        "prompt_tokens": text_counts(13 + 10 + 9),
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
     assert events[-1]["finish_reason"] == "stop"
 
@@ -793,9 +810,9 @@ async def test_deepseek_transcription_uploads_the_file_alone_and_counts_its_seco
     # 5,720 ms is billed as 6 seconds, for each request
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 12,
+        "prompt_tokens": {**empty_modality_counts(), "audio": 12},
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
     assert events[-1]["finish_reason"] == "stop"
 

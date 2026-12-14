@@ -26,7 +26,7 @@ from ..errors import (
     UnsupportedContentError,
     UnsupportedParameterError,
 )
-from ..types import UniConfig, UniEvent, UniMessage
+from ..types import UniConfig, UniEvent, UniMessage, empty_modality_counts, text_counts
 from ..utils import openai_client_options, resolve_credentials
 
 
@@ -207,9 +207,12 @@ class OpenaiImageClient(LLMClient):
             "content_items": [],
             "usage_metadata": {
                 "cached_tokens": None,
-                "prompt_tokens": prompt_tokens,
+                "prompt_tokens": None if prompt_tokens is None else text_counts(prompt_tokens),
                 "thoughts_tokens": None,
-                "response_tokens": response_tokens,
+                # the output of an image endpoint is its images
+                "response_tokens": None
+                if response_tokens is None
+                else {**empty_modality_counts(), "image": response_tokens},
             },
             "finish_reason": "stop",
         }

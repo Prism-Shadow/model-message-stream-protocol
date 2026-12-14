@@ -1,29 +1,47 @@
 ---
-description: The four token counts of a response, and how they add up.
+description: The four usage buckets of a response, each counted by modality, and how they add up.
 ---
 
-The `stop` event, the last event of every stream, carries the token counts of the request in `usage_metadata`.
+The `stop` event, the last event of every stream, carries the billed counts of the request in `usage_metadata`: four buckets, each counted by modality.
 
 ```json
-{"cached_tokens": 120, "prompt_tokens": 412, "thoughts_tokens": 31, "response_tokens": 27}
+{
+  "cached_tokens":   {"text": 120, "image": 0,   "video": 0, "audio": 0, "tool": 0},
+  "prompt_tokens":   {"text": 412, "image": 258, "video": 0, "audio": 0, "tool": 0},
+  "thoughts_tokens": {"text": 31,  "image": 0,   "video": 0, "audio": 0, "tool": 0},
+  "response_tokens": {"text": 27,  "image": 0,   "video": 0, "audio": 0, "tool": 1}
+}
 ```
 
-| Field | Counts |
+| Bucket | Counts |
 | --- | --- |
-| `cached_tokens` | Input tokens read from the provider's cache |
-| `prompt_tokens` | Input tokens that were not cached |
-| `thoughts_tokens` | Output tokens spent on thinking |
-| `response_tokens` | Output tokens of the answer |
+| `cached_tokens` | Input read from the provider's cache |
+| `prompt_tokens` | Input that was not cached |
+| `thoughts_tokens` | Output spent on thinking |
+| `response_tokens` | Output of the answer, and the tool calls the provider bills |
+
+Each bucket is a `ModalityCounts` whose five keys are always present:
+
+| Key | Counts |
+| --- | --- |
+| `text` | Text tokens, documents included, and the whole count when the provider reports no breakdown |
+| `image`, `video`, `audio` | Tokens of that medium, as the provider's breakdown reports them |
+| `tool` | Calls the provider bills one by one: server-side tool calls (Anthropic web search, Gemini grounding queries) and per-request endpoints (`deepseek-search`, `deepseek-fetch`). Only `response_tokens` holds them. |
+
+Where the provider breaks a count down by modality, each medium goes in its own key and the rest of the count in `text`. Thinking is counted in `thoughts_tokens.text`.
 
 ## Totals
 
+`sum_modality_counts` (`sumModalityCounts` in TypeScript) gives the tokens of a bucket: `text + image + video + audio`, without `tool`, and `0` for a null bucket.
+
 ```text
-input_tokens  = cached_tokens + prompt_tokens
-output_tokens = thoughts_tokens + response_tokens
+input_tokens  = sum(cached_tokens) + sum(prompt_tokens)
+output_tokens = sum(thoughts_tokens) + sum(response_tokens)
 total_tokens  = input_tokens + output_tokens
+tool_calls    = response_tokens.tool
 ```
 
-A count the provider does not report is null. Treat it as zero.
+A bucket the provider does not report is null. `add_modality_counts` (`addModalityCounts`) adds two buckets key by key, treating null as zeros, to sum the usage of several turns.
 
 ## Where to read it
 

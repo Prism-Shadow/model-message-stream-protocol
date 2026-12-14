@@ -191,7 +191,7 @@ asyncio.run(main())
 # {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.delta', 'text': ' World'}], 'usage_metadata': None, 'finish_reason': None}
 # {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.delta', 'text': '!'}], 'usage_metadata': None, 'finish_reason': None}
 # {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.done', 'text': 'Hello, World!'}], 'usage_metadata': None, 'finish_reason': None}
-# {'role': 'assistant', 'event_type': 'stop', 'content_items': [], 'usage_metadata': {'cached_tokens': 0, 'prompt_tokens': 12, 'thoughts_tokens': 0, 'response_tokens': 8}, 'finish_reason': 'stop'}
+# {'role': 'assistant', 'event_type': 'stop', 'content_items': [], 'usage_metadata': {'cached_tokens': {'text': 0, ...}, 'prompt_tokens': {'text': 12, ...}, 'thoughts_tokens': {'text': 0, ...}, 'response_tokens': {'text': 8, ...}}, 'finish_reason': 'stop'}
 ```
 
 TypeScript Example:
@@ -220,7 +220,7 @@ main().catch(console.error);
 // {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.delta', 'text': ' World'}], 'usage_metadata': null, 'finish_reason': null}
 // {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.delta', 'text': '!'}], 'usage_metadata': null, 'finish_reason': null}
 // {'role': 'assistant', 'event_type': 'delta', 'content_items': [{'type': 'text.done', 'text': 'Hello, World!'}], 'usage_metadata': null, 'finish_reason': null}
-// {'role': 'assistant', 'event_type': 'stop', 'content_items': [], 'usage_metadata': {'cached_tokens': 0, 'prompt_tokens': 12, 'thoughts_tokens': 0, 'response_tokens': 8}, 'finish_reason': 'stop'}
+// {'role': 'assistant', 'event_type': 'stop', 'content_items': [], 'usage_metadata': {'cached_tokens': {'text': 0, ...}, 'prompt_tokens': {'text': 12, ...}, 'thoughts_tokens': {'text': 0, ...}, 'response_tokens': {'text': 8, ...}}, 'finish_reason': 'stop'}
 ```
 
 ### Anthropic Claude Opus 5
@@ -577,7 +577,7 @@ Example UniEvents for a tool call:
 {"role": "assistant", "event_type": "delta", "content_items": [{"type": "tool_call.delta", "name": "math", "arguments": "{\"expression\": ", "tool_call_id": "123"}], "usage_metadata": null, "finish_reason": null, "created_at": 1694502400000}
 {"role": "assistant", "event_type": "delta", "content_items": [{"type": "tool_call.delta", "name": "", "arguments": "\"2 + 3\"}", "tool_call_id": ""}], "usage_metadata": null, "finish_reason": null, "created_at": 1694502400010}
 {"role": "assistant", "event_type": "delta", "content_items": [{"type": "tool_call.done", "name": "math", "arguments": "{\"expression\": \"2 + 3\"}", "tool_call_id": "123"}], "usage_metadata": null, "finish_reason": null, "created_at": 1694502400010}
-{"role": "assistant", "event_type": "stop", "content_items": [], "usage_metadata": {"cached_tokens": null, "prompt_tokens": 10, "thoughts_tokens": null, "response_tokens": 12}, "finish_reason": "tool_call", "created_at": 1694502400020}
+{"role": "assistant", "event_type": "stop", "content_items": [], "usage_metadata": {"cached_tokens": null, "prompt_tokens": {"text": 10, "image": 0, "video": 0, "audio": 0, "tool": 0}, "thoughts_tokens": null, "response_tokens": {"text": 12, "image": 0, "video": 0, "audio": 0, "tool": 0}}, "finish_reason": "tool_call", "created_at": 1694502400020}
 ```
 
 Read complete items, such as tool calls, from the `.done` items, and the usage from the `stop` event.
@@ -586,15 +586,17 @@ Read complete items, such as tool calls, from the `.done` items, and the usage f
 
 MMSP provides detailed token usage information through the `usage_metadata` field of the `stop` event, the last event of every stream.
 
-The `usage_metadata` object contains four fields:
-- `cached_tokens`: Cached input tokens
-- `prompt_tokens`: Non-cached input tokens
-- `thoughts_tokens`: Chain-of-thought output tokens
-- `response_tokens`: Non-chain-of-thought output tokens
+The `usage_metadata` object contains four buckets:
+- `cached_tokens`: Input served from cache
+- `prompt_tokens`: Input not served from cache
+- `thoughts_tokens`: Thinking output
+- `response_tokens`: The answer, in every modality, plus billed tool calls
 
-You can calculate the total token usage as follows:
-- `input_tokens = cached_tokens + prompt_tokens`
-- `output_tokens = thoughts_tokens + response_tokens`
+Each bucket is a `ModalityCounts` with five keys, always present: `text`, `image`, `video` and `audio` count tokens, and `tool` counts the server-side tool calls or per-request endpoint calls the vendor bills, which only `response_tokens` holds. Where a vendor reports only a total, it is in `text`. A bucket is `null` when the endpoint reports nothing for it.
+
+`sum_modality_counts` / `sumModalityCounts` gives a bucket's tokens (`tool` excluded, `null` as 0):
+- `input_tokens = sum(cached_tokens) + sum(prompt_tokens)`
+- `output_tokens = sum(thoughts_tokens) + sum(response_tokens)`
 - `total_tokens = input_tokens + output_tokens`
 
 ```
