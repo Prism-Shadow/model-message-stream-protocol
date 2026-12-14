@@ -338,7 +338,8 @@
         "name": "gpt-image-2.6-flare",
         "support_text": false,
         "support_image_understanding": false,
-        "support_image_generation": true
+        "support_image_generation": true,
+        "support_image_reference": true
       },
       {
         "api_key_env": "OPENROUTER_API_KEY",
@@ -346,6 +347,7 @@
         "support_text": false,
         "support_image_understanding": false,
         "support_image_generation": true,
+        "support_image_reference": true,
         "provider": "openrouter",
         "client_type": "openai-image",
         "slow": true
@@ -356,6 +358,17 @@
         "support_text": false,
         "support_image_understanding": false,
         "support_image_generation": true,
+        "provider": "tokendance",
+        "client_type": "openai-image",
+        "slow": true
+      },
+      {
+        "api_key_env": "TOKENDANCE_API_KEY",
+        "name": "qwen-image-2.1-turbo",
+        "support_text": false,
+        "support_image_understanding": false,
+        "support_image_generation": true,
+        "support_image_reference": true,
         "provider": "tokendance",
         "client_type": "openai-image",
         "slow": true

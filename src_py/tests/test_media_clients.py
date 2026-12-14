@@ -40,9 +40,14 @@ from mmsp import (
     UnsupportedContentError,
     UnsupportedOperationError,
     UnsupportedParameterError,
+    compute_cost,
+    empty_modality_counts,
+    list_supported_models,
+    text_counts,
 )
 from mmsp.abort_signal import AbortSignal
-from mmsp.types import empty_modality_counts, text_counts
+from mmsp.openai_image.plugins import PLUGINS as IMAGE_PLUGINS
+from mmsp.plugin import enabled_plugins
 
 
 _PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
@@ -69,10 +74,31 @@ _IMAGE_ANSWERS: dict[str, dict[str, Any]] = {
             "total_tokens": 214,
         },
     },
+    # the reference edit of 2026-11-28: a 512x512 reference image and a prompt that recolors it
+    "gpt-image-2.6-flare": {
+        "created": 1795890000,
+        "background": "opaque",
+        "data": [{"b64_json": base64.b64encode(_PNG).decode()}],
+        "output_format": "png",
+        "quality": "low",
+        "size": "1024x1024",
+        "usage": {
+            "input_tokens": 1071,
+            "input_tokens_details": {"image_tokens": 1024, "text_tokens": 47},
+            "output_tokens": 824,
+            "output_tokens_details": {"image_tokens": 824, "text_tokens": 0},
+            "total_tokens": 1895,
+        },
+    },
     "bytedance-seed/seedream-5-0-flash": {
         "created": 1793813712,
         "data": [{"b64_json": base64.b64encode(_JPEG).decode(), "media_type": "image/jpeg"}],
         "usage": {"prompt_tokens": 15, "completion_tokens": 4096, "total_tokens": 4111, "cost": 0.018},
+    },
+    "bytedance-seed/seedream-5-5": {
+        "created": 1795900000,
+        "data": [{"b64_json": base64.b64encode(_JPEG).decode(), "media_type": "image/jpeg"}],
+        "usage": {"prompt_tokens": 40, "completion_tokens": 4096, "total_tokens": 4136, "cost": 0.036},
     },
     "seedream-5.0-lite": {
         "model": "doubao-seedream-5-0-260128",
@@ -83,6 +109,25 @@ _IMAGE_ANSWERS: dict[str, dict[str, Any]] = {
     "expired-link": {
         "data": [{"url": "{origin}/storage/expired.jpeg"}],
         "usage": {"generated_images": 1, "output_tokens": 16384, "total_tokens": 16384},
+    },
+    # OpenRouter splits Nano Banana's completion tokens: 1,120 of them the image's, 55 its thinking
+    # and the rest its text; TokenDance reports a Qwen image's size alone
+    "google/gemini-nano-banana-2.1": {
+        "created": 0,
+        "data": [{"b64_json": base64.b64encode(_JPEG).decode(), "media_type": "image/jpeg"}],
+        "usage": {
+            "prompt_tokens": 1152,
+            "completion_tokens": 1290,
+            "total_tokens": 2442,
+            "cost": 0.036603,
+            "prompt_tokens_details": {"cached_tokens": 0},
+            "completion_tokens_details": {"reasoning_tokens": 55, "image_tokens": 1120},
+        },
+    },
+    "qwen-image-2.1-turbo": {
+        "created": 1795890959,
+        "data": [{"url": "{origin}/storage/image.jpeg?Signature=abc"}],
+        "usage": {"width": 2048, "height": 2048, "image_count": 1},
     },
 }
 
@@ -162,7 +207,7 @@ class _MediaServer(BaseHTTPRequestHandler):
 
         body = json.loads(raw)
         self._record(body)
-        if self.path == "/v1/images/generations":
+        if self.path in ("/v1/images/generations", "/v1/images/edits"):
             origin = f"http://127.0.0.1:{self.server.server_address[1]}"
             answer = json.dumps(_IMAGE_ANSWERS[body["model"]]).replace("{origin}", origin).encode()
             self._send(200, "application/json", answer)
@@ -291,7 +336,7 @@ async def test_an_image_request_carries_the_model_prompt_and_size_alone(media_se
         (_PNG, "image/png"),
         (_PNG, "image/png"),
     ]
-    # OpenAI's input and output tokens, summed over the requests
+    # OpenAI's input and output tokens split by modality, summed over the requests
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
         "prompt_tokens": text_counts(36),
@@ -307,6 +352,7 @@ async def test_an_image_takes_its_media_type_and_openrouters_prompt_and_completi
 
     assert "size" not in _MediaServer.requests[0]["body"]
     assert [(item["data"], item["mime_type"]) for item in _done(events, "inline_data.done")] == [(_JPEG, "image/jpeg")]
+    # an input total without a split is text, an output total the images'
     assert (events[-1]["usage_metadata"]["prompt_tokens"], events[-1]["usage_metadata"]["response_tokens"]) == (
         text_counts(15),
         {**empty_modality_counts(), "image": 4096},
@@ -335,6 +381,185 @@ async def test_a_linked_image_is_downloaded_without_any_credential_and_typed_by_
         None,
         {**empty_modality_counts(), "image": 16384},
     )
+
+
+@pytest.mark.asyncio
+async def test_the_images_of_a_message_are_its_references_on_openais_json_edit_request(media_server: str):
+    reference = {
+        "role": "user",
+        "content_items": [
+            {"type": "text.done", "text": "Swap "},
+            {"type": "image_url.done", "image_url": "https://example.com/a.png"},
+            {"type": "text.done", "text": "the colors"},
+            {"type": "inline_data.done", "data": _PNG, "mime_type": "image/png"},
+        ],
+    }
+    events = await _run("gpt-image-2.6-flare", "openai-official", media_server, [reference, _text("A boat")], {})
+
+    # a URL goes as it is and inline bytes as a data URL; a message without images is generated
+    png_url = "data:image/png;base64," + base64.b64encode(_PNG).decode()
+    assert [(request["path"], request["body"]) for request in _MediaServer.requests] == [
+        (
+            "/v1/images/edits",
+            {
+                "model": "gpt-image-2.6-flare",
+                "prompt": "Swap the colors",
+                "images": [{"image_url": "https://example.com/a.png"}, {"image_url": png_url}],
+            },
+        ),
+        ("/v1/images/generations", {"model": "gpt-image-2.6-flare", "prompt": "A boat"}),
+    ]
+    assert len(_done(events, "inline_data.done")) == 2
+    # the reference's tokens are the prompt's images, summed over the two requests
+    assert events[-1]["usage_metadata"] == {
+        "cached_tokens": None,
+        "prompt_tokens": {**empty_modality_counts(), "text": 94, "image": 2048},
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "image": 1648},
+    }
+
+
+@pytest.mark.parametrize(
+    ("content_items", "error"),
+    [
+        ([{"type": "image_url.done", "image_url": "https://example.com/a.png"}], InvalidMessageError),
+        (
+            [
+                {"type": "text.done", "text": "Draw it"},
+                {"type": "inline_data.done", "data": _MP3, "mime_type": "audio/mpeg"},
+            ],
+            UnsupportedContentError,
+        ),
+    ],
+    ids=["image-without-prompt", "audio-beside-text"],
+)
+@pytest.mark.asyncio
+async def test_an_image_request_refuses_a_message_without_a_prompt_or_with_other_media(
+    content_items: list[dict[str, Any]], error: type[Exception], media_server: str
+):
+    client = AutoLLMClient(model="gpt-image-2.5-flare", api_key="sk-PROBE", base_url=media_server)
+
+    with pytest.raises(error):
+        [
+            event
+            async for event in client.streaming_response(
+                messages=[{"role": "user", "content_items": content_items}], config={}
+            )
+        ]
+    assert _MediaServer.requests == []
+
+
+async def _run_with_plugins_of(endpoint: str, model: str, base_url: str, messages: list[dict[str, Any]]) -> list[Any]:
+    """Run openai-image against the local server with the plugins the given endpoint enables."""
+    client = AutoLLMClient(model=model, client_type="openai-image", api_key="sk-PROBE", base_url=base_url)
+    sdk = client._client._client  # noqa: SLF001
+    client._client._plugins = enabled_plugins(IMAGE_PLUGINS, model, endpoint, sdk)  # noqa: SLF001
+    assert client._client._plugins  # noqa: SLF001
+    events = [event async for event in client.streaming_response(messages=messages, config={})]
+    assert_stream_grammar(events)
+    return events
+
+
+_REFERENCE = {
+    "role": "user",
+    "content_items": [
+        {"type": "text.done", "text": "Swap the colors"},
+        {"type": "image_url.done", "image_url": "https://example.com/a.png"},
+    ],
+}
+
+
+@pytest.mark.asyncio
+async def test_openrouter_takes_the_references_as_input_references_and_counts_seedreams_images(media_server: str):
+    events = await _run_with_plugins_of(
+        "https://openrouter.ai/api/v1", "bytedance-seed/seedream-5-0-flash", media_server, [_REFERENCE]
+    )
+
+    assert [(request["path"], request["body"]) for request in _MediaServer.requests] == [
+        (
+            "/v1/images/generations",
+            {
+                "model": "bytedance-seed/seedream-5-0-flash",
+                "prompt": "Swap the colors",
+                "input_references": [{"type": "image_url", "image_url": {"url": "https://example.com/a.png"}}],
+            },
+        )
+    ]
+    # Seedream bills by the image, generated and referenced, whatever tokens are reported
+    assert events[-1]["usage_metadata"] == {
+        "cached_tokens": None,
+        "prompt_tokens": {**empty_modality_counts(), "image": 1000},
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "image": 1000},
+    }
+
+
+@pytest.mark.asyncio
+async def test_seedream_5_5s_reference_images_are_counted_and_priced_as_openrouter_bills_them(media_server: str):
+    two_references = {
+        "role": "user",
+        "content_items": [
+            *_REFERENCE["content_items"],
+            {"type": "image_url.done", "image_url": "https://example.com/b.png"},
+        ],
+    }
+    events = await _run_with_plugins_of(
+        "https://openrouter.ai/api/v1", "bytedance-seed/seedream-5-5", media_server, [two_references, _text("A boat")]
+    )
+
+    usage = events[-1]["usage_metadata"]
+    assert usage == {
+        "cached_tokens": None,
+        "prompt_tokens": {**empty_modality_counts(), "image": 2000},
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "image": 2000},
+    }
+    # $0.02 per generated image and $0.008 per reference
+    row = next(
+        model
+        for model in list_supported_models()
+        if model["model"] == "bytedance-seed/seedream-5-5" and model["client"] == "openai-image"
+    )
+    assert compute_cost(usage, row["pricing"]) == pytest.approx(2 * 0.02 + 2 * 0.008)
+
+
+@pytest.mark.asyncio
+async def test_openrouters_output_splits_into_the_responses_image_and_text_and_the_thoughts(media_server: str):
+    events = await _run_with_plugins_of(
+        "https://openrouter.ai/api/v1", "google/gemini-nano-banana-2.1", media_server, [_text("A boat")]
+    )
+
+    assert _MediaServer.requests[0]["path"] == "/v1/images/generations"
+    assert events[-1]["usage_metadata"] == {
+        "cached_tokens": text_counts(0),
+        "prompt_tokens": text_counts(1152),
+        "thoughts_tokens": text_counts(55),
+        "response_tokens": {**empty_modality_counts(), "text": 115, "image": 1120},
+    }
+
+
+@pytest.mark.asyncio
+async def test_tokendance_takes_the_references_as_image_and_counts_its_images(media_server: str):
+    events = await _run_with_plugins_of(
+        "https://tokendance.space/gateway/v1", "qwen-image-2.1-turbo", media_server, [_REFERENCE, _text("A boat")]
+    )
+
+    post_reference, _, post_text, _ = _MediaServer.requests
+    assert (post_reference["path"], post_reference["body"]) == (
+        "/v1/images/generations",
+        {"model": "qwen-image-2.1-turbo", "prompt": "Swap the colors", "image": ["https://example.com/a.png"]},
+    )
+    assert (post_text["path"], post_text["body"]) == (
+        "/v1/images/generations",
+        {"model": "qwen-image-2.1-turbo", "prompt": "A boat"},
+    )
+    # every image of TokenDance's is billed per image and its input not at all, summed over the requests
+    assert events[-1]["usage_metadata"] == {
+        "cached_tokens": None,
+        "prompt_tokens": empty_modality_counts(),
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "image": 2000},
+    }
 
 
 @pytest.mark.asyncio
@@ -874,10 +1099,13 @@ async def test_a_media_client_refuses_fast_mode_and_what_it_cannot_send_before_a
     model: str, client_type: str, media_server: str
 ):
     client = AutoLLMClient(model=model, client_type=client_type, api_key="sk-PROBE", base_url=media_server)
-    image = {"role": "user", "content_items": [{"type": "image_url.done", "image_url": "https://example.com/a.png"}]}
+    pdf = {
+        "role": "user",
+        "content_items": [{"type": "inline_data.done", "data": b"%PDF-", "mime_type": "application/pdf"}],
+    }
 
     with pytest.raises(UnsupportedContentError):
-        [event async for event in client.streaming_response(messages=[image], config={})]
+        [event async for event in client.streaming_response(messages=[pdf], config={})]
     with pytest.raises(UnsupportedParameterError):
         [event async for event in client.streaming_response(messages=[_text("x")], config={"fast_mode": True})]
     assert _MediaServer.requests == []
