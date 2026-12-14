@@ -62,7 +62,7 @@ class OpenaiResponsesClient(LLMClient):
 
     def _convert_thinking_level_to_effort(self, thinking_level: ThinkingLevel) -> str:
         """Convert ThinkingLevel enum to the Responses API reasoning effort."""
-        return responses_thinking.convert_thinking_level_to_effort(thinking_level)
+        return responses_thinking.convert_thinking_level_to_effort(self._model, thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str | dict[str, Any]:
         """Convert ToolChoice to the Responses API tool_choice format with allowed tools support."""

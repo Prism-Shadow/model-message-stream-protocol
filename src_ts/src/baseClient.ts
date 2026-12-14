@@ -28,6 +28,7 @@ import {
   ClientThinking,
   appliedThinkingLevelOf,
   defaultThinkingLevelOf,
+  thinkingCanDisableOf,
   thinkingLevelsOf,
 } from "./thinkingLevels";
 import {
@@ -117,11 +118,20 @@ export abstract class LLMClient {
   }
 
   /**
-   * The listed level a request without `thinking_level` runs at; undefined where it is not
-   * documented or the model has no listed levels (MMSP-RFC-0014 §3.3).
+   * The default level of this model: the one its vendor documents, else the median of its listed
+   * levels; undefined where it has no listed levels or the client sends nothing without a level
+   * (MMSP-RFC-0014 §3.3).
    */
   static defaultThinkingLevel(model: string): ThinkingLevel | undefined {
     return defaultThinkingLevelOf(this._thinking, model);
+  }
+
+  /**
+   * Whether thinking can be turned off on this model: true where `none` is listed and turns it
+   * off; undefined where it has no listed levels (MMSP-RFC-0014 §3.3).
+   */
+  static thinkingCanDisable(model: string): boolean | undefined {
+    return thinkingCanDisableOf(this._thinking, model);
   }
 
   /**

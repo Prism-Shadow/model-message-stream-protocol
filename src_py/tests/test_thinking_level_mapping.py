@@ -349,9 +349,26 @@ THINKING_EFFORT_CASES = [
     ("gpt-5.6", None, ThinkingLevel.XHIGH, "xhigh"),
     ("gpt-5.6", None, ThinkingLevel.MAX, "max"),
     ("gpt-5.6", "openai-responses", ThinkingLevel.MAX, "max"),
-    # the Chat Completions client keeps the request in its original form and sends no effort
-    ("gpt-5.6", "openai-chat", ThinkingLevel.NONE, None),
-    ("gpt-5.6", "openai-chat", ThinkingLevel.MAX, None),
+    # the Chat Completions client sends the level's own name as reasoning_effort to an endpoint with no
+    # registry row
+    ("gpt-5.6", "openai-chat", ThinkingLevel.NONE, "none"),
+    ("gpt-5.6", "openai-chat", ThinkingLevel.MAX, "max"),
+    # GPT-5.4 and GPT-5.5 stop at xhigh, and their Pro models take medium to xhigh only
+    ("gpt-5.4", None, ThinkingLevel.MAX, "xhigh"),
+    ("gpt-5.4-mini", None, ThinkingLevel.MAX, "xhigh"),
+    ("gpt-5.5", None, ThinkingLevel.MAX, "xhigh"),
+    ("gpt-5.5", None, ThinkingLevel.NONE, "none"),
+    ("gpt-5.4-pro", None, ThinkingLevel.NONE, "medium"),
+    ("gpt-5.4-pro", None, ThinkingLevel.LOW, "medium"),
+    ("gpt-5.5-pro", None, ThinkingLevel.HIGH, "high"),
+    ("gpt-5.5-pro", None, ThinkingLevel.MAX, "xhigh"),
+    # a gateway sends none only where the vendor can turn thinking off
+    ("openai/gpt-5.4-pro", "openai-responses", ThinkingLevel.NONE, "medium"),
+    ("anthropic/claude-opus-5.5", "openai-responses", ThinkingLevel.NONE, "low"),
+    ("anthropic/claude-sonnet-5.5", "openai-responses", ThinkingLevel.NONE, "low"),
+    ("anthropic/claude-opus-4.8", "openai-responses", ThinkingLevel.NONE, "none"),
+    ("google/gemini-3.6-flash", "openai-responses", ThinkingLevel.NONE, "low"),
+    ("x-ai/grok-4.7", "openai-responses", ThinkingLevel.NONE, "none"),
     ("claude-sonnet-5", None, ThinkingLevel.LOW, "low"),
     ("claude-sonnet-5", None, ThinkingLevel.MEDIUM, "medium"),
     ("claude-sonnet-5", None, ThinkingLevel.HIGH, "high"),
@@ -654,8 +671,8 @@ async def test_openai_chat_sends_mistral_no_reasoning_effort_where_the_model_doe
 
 
 @pytest.mark.asyncio
-async def test_openai_chat_sends_no_reasoning_effort_to_another_endpoint():
+async def test_openai_chat_sends_another_endpoint_the_level_s_own_reasoning_effort_with_no_model_list_read():
     client, models = _mistral_client(True, base_url="https://api.test.invalid/v1")
     assert client._client._plugins == ()  # noqa: SLF001
-    assert await _mistral_effort(client, ThinkingLevel.HIGH) is None
+    assert await _mistral_effort(client, ThinkingLevel.MEDIUM) == "medium"
     assert models.reads == 0

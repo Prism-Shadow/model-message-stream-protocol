@@ -19,14 +19,21 @@
  */
 
 import { ThinkingLevel } from "../types";
+import { upstreamNoneLevel, upstreamThinking } from "../upstreamThinking";
 import { PLUGINS } from "./plugins";
 
 /**
- * Convert ThinkingLevel enum to the Responses API reasoning effort.
+ * Convert ThinkingLevel enum to the Responses API reasoning effort. `none` runs at the level the
+ * model's vendor runs it at where that vendor cannot turn thinking off (MMSP-RFC-0014 §3.7).
  */
 export function convertThinkingLevelToEffort(
+  model: string,
   thinkingLevel: ThinkingLevel,
 ): string {
+  const level =
+    thinkingLevel === ThinkingLevel.NONE
+      ? upstreamNoneLevel(model)
+      : thinkingLevel;
   const mapping: { [key: string]: string } = {
     [ThinkingLevel.NONE]: "none",
     [ThinkingLevel.LOW]: "low",
@@ -35,7 +42,7 @@ export function convertThinkingLevelToEffort(
     [ThinkingLevel.XHIGH]: "xhigh",
     [ThinkingLevel.MAX]: "max",
   };
-  return mapping[thinkingLevel];
+  return mapping[level];
 }
 
 /**
@@ -43,7 +50,9 @@ export function convertThinkingLevelToEffort(
  * base URL is given.
  */
 export function thinkingParams(model: string, level: ThinkingLevel): object {
-  const params = { reasoning: { effort: convertThinkingLevelToEffort(level) } };
+  const params = {
+    reasoning: { effort: convertThinkingLevelToEffort(model, level) },
+  };
   for (const plugin of PLUGINS) {
     if (plugin.matches(model, "")) plugin.thinkingParams(model, level, params);
   }
@@ -56,4 +65,12 @@ export function thinkingParams(model: string, level: ThinkingLevel): object {
  */
 export function defaultThinkingLevel(): ThinkingLevel | undefined {
   return undefined;
+}
+
+/**
+ * Whether `none` turns thinking off: as on the model's vendor where its family is known.
+ */
+export function thinkingCanDisable(model: string): boolean {
+  const upstream = upstreamThinking(model);
+  return upstream?.thinking.thinkingCanDisable?.(upstream.model) ?? true;
 }

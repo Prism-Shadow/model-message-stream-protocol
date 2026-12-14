@@ -1549,8 +1549,10 @@ describe("MMSP server requests", () => {
 });
 
 describe("MMSP server models", () => {
-  // what an openai-responses upstream sends differs at every level
+  // what an openai-responses upstream sends differs at every level, except that it runs none at
+  // low where the vendor cannot turn thinking off
   const ALL_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"];
+  const ON_LEVELS = ["low", "medium", "high", "xhigh", "max"];
 
   test("lists every row in OpenAI format", async () => {
     useUpstream((model) => new ScriptedClient([], model));
@@ -1574,7 +1576,9 @@ describe("MMSP server models", () => {
           object: "model",
           created,
           owned_by: "mmsp",
-          thinking_levels: ALL_LEVELS,
+          thinking_levels: ON_LEVELS,
+          default_thinking_level: "high",
+          thinking_can_disable: false,
         },
         {
           id: "gpt-5.5",
@@ -1582,6 +1586,8 @@ describe("MMSP server models", () => {
           created,
           owned_by: "mmsp",
           thinking_levels: ALL_LEVELS,
+          default_thinking_level: "medium",
+          thinking_can_disable: true,
         },
       ],
     });
@@ -1618,15 +1624,19 @@ describe("MMSP server models", () => {
         // DeepSeek settles medium and xhigh on high, and thinks at high when asked nothing
         thinking_levels: ["none", "low", "high", "max"],
         default_thinking_level: "high",
+        thinking_can_disable: true,
       },
       {
         id: "astra",
         object: "model",
         owned_by: "mmsp",
-        // GPT-6 Astra has no off switch, so none runs at low
-        thinking_levels: ["low", "medium", "high", "xhigh", "max"],
+        // GPT-6 Astra has no off switch, so none runs at low; its default is the median
+        thinking_levels: ON_LEVELS,
+        default_thinking_level: "high",
+        thinking_can_disable: false,
       },
-      // Chat Completions sends no thinking parameter
+      // an openai-chat upstream is sent no reasoning_effort unless a request asks, and no level
+      // is listed for an endpoint that is not verified to take it
       { id: "qwen", object: "model", owned_by: "mmsp" },
     ]);
   });

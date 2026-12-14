@@ -26,6 +26,7 @@ import {
   appliedThinkingLevelFor,
   defaultThinkingLevelFor,
   listSupportedModels,
+  thinkingCanDisableFor,
   thinkingLevelsFor,
 } from "../src";
 import { CLIENT_CREDENTIALS, routedClientType } from "../src/credentials";
@@ -40,102 +41,134 @@ const LEVELS = [
 ];
 const ALL = ["none", "low", "medium", "high", "xhigh", "max"];
 
-// One model of each family and client type: its listed levels and its default level. Mirrored in
+const ON = ["low", "medium", "high", "xhigh", "max"];
+
+// One model of each family and client type: its listed levels, its default level (documented, or
+// else the median of the listed levels), and whether thinking can be turned off. Mirrored in
 // test_thinking_levels.py.
-const FAMILY_CASES: Array<[string, string, string[], string | undefined]> = [
-  ["gpt-6.1-terra", "openai-official", ALL, "medium"],
-  // GPT-6 Astra has no off switch, so none runs at low
+const FAMILY_CASES: Array<
+  [string, string, string[], string | undefined, boolean | undefined]
+> = [
+  ["gpt-6.1-terra", "openai-official", ALL, "medium", true],
+  // GPT-6 Astra has no off switch, so none runs at low; its default is the median
+  ["gpt-6-astra", "openai-official", ON, "high", false],
+  // GPT-5.4 stops at xhigh, so max runs as xhigh
   [
-    "gpt-6-astra",
+    "gpt-5.4",
     "openai-official",
-    ["low", "medium", "high", "xhigh", "max"],
-    undefined,
+    ["none", "low", "medium", "high", "xhigh"],
+    "medium",
+    true,
   ],
-  ["gpt-5.4", "openai-official", ALL, undefined],
+  // the Pro models take medium to xhigh only
+  [
+    "gpt-5.4-pro",
+    "openai-official",
+    ["medium", "high", "xhigh"],
+    "high",
+    false,
+  ],
   // Claude 4.6 has no xhigh, so it runs at high
   [
     "claude-opus-4-6",
     "anthropic-official",
     ["none", "low", "medium", "high", "max"],
     "none",
+    true,
   ],
-  // Sonnet 5.5's none is thinking between tools only
-  ["claude-sonnet-5-5", "anthropic-official", ALL, "high"],
-  [
-    "claude-opus-5-5",
-    "anthropic-official",
-    ["low", "medium", "high", "xhigh", "max"],
-    "medium",
-  ],
+  // Sonnet 5.5's none is thinking between tools only, so it does not turn thinking off
+  ["claude-sonnet-5-5", "anthropic-official", ALL, "high", false],
+  ["claude-opus-5-5", "anthropic-official", ON, "medium", false],
   [
     "gemini-3.1-pro-preview",
     "google-official",
     ["low", "medium", "high"],
     "high",
+    false,
   ],
   [
     "gemini-4-neon",
     "google-official",
     ["low", "medium", "high", "xhigh"],
     "high",
+    false,
   ],
-  // "minimal" is distinct from low, so none is listed
+  // "minimal" is distinct from low, so none is listed, but it still thinks
   [
     "gemini-3.1-flash-lite",
     "google-official",
     ["none", "low", "medium", "high"],
     "none",
+    false,
   ],
-  ["gemini-2.5-flash", "google-official", ["low", "high"], undefined],
+  ["gemini-2.5-flash", "google-official", ["low", "high"], "low", false],
   // generateContent takes no level on Gemini 2.5
-  ["gemini-2.5-flash", "google-genai", [], undefined],
-  ["gemini-3.1-pro-preview", "google-genai", ["low", "medium", "high"], "high"],
-  ["gemini-embedding-2", "google-official", [], undefined],
+  ["gemini-2.5-flash", "google-genai", [], undefined, undefined],
+  [
+    "gemini-3.1-pro-preview",
+    "google-genai",
+    ["low", "medium", "high"],
+    "high",
+    false,
+  ],
+  ["gemini-embedding-2", "google-official", [], undefined, undefined],
   [
     "deepseek-v4-flash",
     "deepseek-official",
     ["none", "low", "high", "max"],
     "high",
+    true,
   ],
   // served by deepseek-speech, which sends no thinking parameter
-  ["deepseek-tts", "deepseek-official", [], undefined],
-  ["glm-5.3", "zai-official", ["low", "high", "max"], "max"],
-  ["glm-5.2", "zai-official", ["none", "high", "max"], "max"],
-  ["glm-5.1", "zai-official", ["none", "low"], "low"],
-  ["kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max"],
-  ["kimi-k2.6", "moonshot-official", ["none", "low"], "low"],
+  ["deepseek-tts", "deepseek-official", [], undefined, undefined],
+  ["glm-5.3", "zai-official", ["low", "high", "max"], "max", false],
+  ["glm-5.2", "zai-official", ["none", "high", "max"], "max", true],
+  ["glm-5.1", "zai-official", ["none", "low"], "low", true],
+  ["kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max", true],
+  ["kimi-k2.6", "moonshot-official", ["none", "low"], "low", true],
   // Kimi K2.7 Code always thinks, so no level changes what it is sent
-  ["kimi-k2.7-code", "moonshot-official", [], undefined],
-  ["MiniMax-M3", "minimax-official", ["none", "low", "medium", "high"], "none"],
+  ["kimi-k2.7-code", "moonshot-official", [], undefined, undefined],
   [
-    "MiniMax-M4",
+    "MiniMax-M3",
     "minimax-official",
-    ["low", "medium", "high", "xhigh", "max"],
-    "max",
+    ["none", "low", "medium", "high"],
+    "none",
+    true,
   ],
+  ["MiniMax-M4", "minimax-official", ON, "max", false],
   [
     "Qwen/Qwen3.8-27B",
     "openai-chat-vllm-adapter",
     ["none", "low", "medium", "xhigh"],
     "xhigh",
+    true,
   ],
   [
     "deepseek-ai/DeepSeek-V4-Pro",
     "openai-chat-vllm-adapter",
     ["none", "high", "max"],
     "none",
+    true,
   ],
+  ["openai/gpt-6-astra", "openai-responses", ON, "high", false],
+  // a gateway runs none at low where the vendor cannot turn thinking off
+  ["anthropic/claude-opus-5.5", "openai-responses", ON, "high", false],
+  ["google/gemini-3.6-flash", "openai-responses", ON, "high", false],
+  // a model of no known family keeps the gateway's own levels
+  ["x-ai/grok-5", "openai-responses", ALL, "medium", true],
+  ["claude-sonnet-5-5", "ant-messages", ON, "high", false],
+  // any reasoning_effort, sent only when a level is asked for
+  ["qwen3.6-plus", "openai-chat", ALL, undefined, true],
+  // the server routes a model of a known family to its vendor's client
+  ["gpt-6.1-terra", "mmsp", ALL, "medium", true],
   [
-    "openai/gpt-6-astra",
-    "openai-responses",
-    ["low", "medium", "high", "xhigh", "max"],
-    undefined,
+    "gemini-3.6-flash",
+    "mmsp",
+    ["none", "low", "medium", "high"],
+    "medium",
+    false,
   ],
-  ["x-ai/grok-5", "openai-responses", ALL, undefined],
-  ["claude-sonnet-5-5", "ant-messages", ALL, undefined],
-  ["qwen3.6-plus", "openai-chat", [], undefined],
-  // the server applies its upstream's levels
-  ["gpt-6.1-terra", "mmsp", ALL, undefined],
+  ["no-such-family-1", "mmsp", ALL, "medium", true],
 ];
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -194,14 +227,22 @@ async function requestAt(
 /**
  * Where the derivation and the requests disagree: two levels must build the same request exactly
  * when they have the same applied level, and a listed level must be the lowest of its group or name
- * a value its request sends.
+ * a value its request sends. The mmsp client forwards the level to a server that routes a model of
+ * a known family to its vendor's client, so that client's requests are the ones compared.
  */
 async function disagreements(
   model: string,
   clientType: string,
   baseUrl?: string,
 ): Promise<string[]> {
-  const inner = client(model, clientType, baseUrl);
+  const upstream =
+    routedClientType(model, clientType) === "mmsp"
+      ? routedClientType(model, null)
+      : null;
+  const inner =
+    upstream === null
+      ? client(model, clientType, baseUrl)
+      : client(model, upstream);
   const requests = await Promise.all(
     LEVELS.map((level) => requestAt(inner, level)),
   );
@@ -233,14 +274,16 @@ async function disagreements(
 
 describe("thinking levels per model", () => {
   test.each(FAMILY_CASES)(
-    "%s through %s lists %j with default %s",
-    (model, clientType, levels, defaultLevel) => {
+    "%s through %s lists %j with default %s, off switch %s",
+    (model, clientType, levels, defaultLevel, canDisable) => {
       expect(thinkingLevelsFor(model, clientType)).toEqual(levels);
       expect(defaultThinkingLevelFor(model, clientType)).toBe(defaultLevel);
+      expect(thinkingCanDisableFor(model, clientType)).toBe(canDisable);
       // the client class answers the same as the module function
       const ClientClass = client(model, clientType).constructor;
       expect(ClientClass.thinkingLevels(model)).toEqual(levels);
       expect(ClientClass.defaultThinkingLevel(model)).toBe(defaultLevel);
+      expect(ClientClass.thinkingCanDisable(model)).toBe(canDisable);
     },
   );
 
@@ -272,8 +315,8 @@ describe("thinking levels per model", () => {
     // a model without listed levels applies none
     expect(
       appliedThinkingLevelFor(
-        "qwen3.6-plus",
-        "openai-chat",
+        "kimi-k2.7-code",
+        "moonshot-official",
         ThinkingLevel.HIGH,
       ),
     ).toBeUndefined();
@@ -309,36 +352,57 @@ describe("thinking levels per model", () => {
 
 describe("thinking levels of the catalog", () => {
   const rows = listSupportedModels();
+  // an openai-chat row states the levels its endpoint is verified to take
+  const isStated = (row: (typeof rows)[number]) =>
+    routedClientType(row.model, row.client) === "openai-chat";
 
-  test("every row lists a subset of what its client derives, low to high, with a listed default", () => {
+  test("every row lists a subset of what its client derives, low to high, with a default", () => {
     const wrong: string[] = [];
     for (const row of rows) {
+      const where = `${row.model} (${row.base_url})`;
       const derived = thinkingLevelsFor(row.model, row.client);
       const listed = row.thinking_levels ?? [];
       const ordered = derived.filter((level) => listed.includes(level));
       if (canonical(ordered) !== canonical(listed)) {
-        wrong.push(
-          `${row.model} (${row.base_url}): ${listed} not within ${derived}`,
-        );
+        wrong.push(`${where}: ${listed} not within ${derived}`);
       }
       if (
         row.thinking_levels !== undefined &&
         row.thinking_levels.length === 0
       ) {
-        wrong.push(`${row.model} (${row.base_url}): an empty list is omitted`);
+        wrong.push(`${where}: an empty list is omitted`);
+      }
+      if (listed.length === 0) {
+        if (
+          row.default_thinking_level !== undefined ||
+          row.thinking_can_disable !== undefined ||
+          row.thinking_omitted_by_default !== undefined
+        ) {
+          wrong.push(`${where}: thinking fields without levels`);
+        }
+        continue;
       }
       const defaultLevel = row.default_thinking_level;
-      if (defaultLevel !== undefined) {
-        if (!listed.includes(defaultLevel)) {
-          wrong.push(
-            `${row.model} (${row.base_url}): default ${defaultLevel} is not listed`,
-          );
-        }
-        if (defaultLevel !== defaultThinkingLevelFor(row.model, row.client)) {
-          wrong.push(
-            `${row.model} (${row.base_url}): default ${defaultLevel} is not derived`,
-          );
-        }
+      if (defaultLevel !== undefined && !listed.includes(defaultLevel)) {
+        wrong.push(`${where}: default ${defaultLevel} is not listed`);
+      }
+      if (
+        !isStated(row) &&
+        defaultLevel !== defaultThinkingLevelFor(row.model, row.client)
+      ) {
+        wrong.push(`${where}: default ${defaultLevel} is not derived`);
+      }
+      if (!isStated(row) && defaultLevel === undefined) {
+        wrong.push(`${where}: no default`);
+      }
+      const canDisable = isStated(row)
+        ? listed.includes(ThinkingLevel.NONE)
+        : thinkingCanDisableFor(row.model, row.client);
+      if (row.thinking_can_disable !== canDisable) {
+        wrong.push(`${where}: off switch ${row.thinking_can_disable}`);
+      }
+      if ((row.thinking_omitted_by_default === true) !== isStated(row)) {
+        wrong.push(`${where}: thinking_omitted_by_default`);
       }
     }
     expect(wrong).toEqual([]);
@@ -346,10 +410,55 @@ describe("thinking levels of the catalog", () => {
 
   test("every row's client builds a distinct request for each derived level", async () => {
     const found: string[] = [];
-    for (const row of rows) {
+    for (const row of rows.filter((entry) => !isStated(entry))) {
       found.push(...(await disagreements(row.model, row.client, row.base_url)));
     }
     expect(found).toEqual([]);
+  });
+
+  test("an openai-chat row is sent reasoning_effort for the levels it lists and nothing for any other", async () => {
+    const found: string[] = [];
+    for (const row of rows.filter(isStated)) {
+      const inner = client(row.model, row.client, row.base_url);
+      const unset = canonical({
+        ...inner.transformUniConfigToModelConfig({}),
+        input: [],
+        messages: [],
+      });
+      for (const level of LEVELS) {
+        const request = await requestAt(inner, level);
+        const listed = (row.thinking_levels ?? []).includes(level);
+        const sent = request.includes(`"reasoning_effort":"${level}"`);
+        if (listed !== sent || (!listed && request !== unset)) {
+          found.push(`${row.model} (${row.base_url}): ${level}`);
+        }
+      }
+    }
+    expect(found).toEqual([]);
+  });
+
+  test("a Penguin Go row lists the levels of the same model on its vendor's endpoint", () => {
+    const official = new Map(
+      rows
+        .filter((row) => !row.base_url.includes("go.penguin.ooo"))
+        .map((row) => [`${row.model}|${row.client}`, row]),
+    );
+    const wrong: string[] = [];
+    for (const row of rows.filter((entry) => entry.client === "mmsp")) {
+      const vendor = official.get(
+        `${row.model}|${routedClientType(row.model, null)}`,
+      );
+      const fields = (entry: typeof row | undefined) =>
+        canonical([
+          entry?.thinking_levels,
+          entry?.default_thinking_level,
+          entry?.thinking_can_disable,
+        ]);
+      if (vendor === undefined || fields(vendor) !== fields(row)) {
+        wrong.push(row.model);
+      }
+    }
+    expect(wrong).toEqual([]);
   });
 
   test("the rows and the family cases reach every client type", () => {
@@ -379,22 +488,27 @@ describe("thinking level debug line", () => {
   async function warnings(
     level: ThinkingLevel,
     debugEnabled: boolean,
+    model = "deepseek-v4-flash",
+    clientType = "deepseek-official",
+    baseUrl?: string,
   ): Promise<string[]> {
     if (debugEnabled) process.env.MMSP_DEBUG = "1";
     else delete process.env.MMSP_DEBUG;
+    jest.restoreAllMocks();
     const warn = jest.spyOn(console, "warn").mockImplementation(() => {});
     jest.spyOn(console, "log").mockImplementation(() => {});
     const auto = new AutoLLMClient({
-      model: "deepseek-v4-flash",
+      model,
       apiKey: "test-key",
-      clientType: "deepseek-official",
+      baseUrl,
+      clientType,
     });
+    const refuse = async () => {
+      throw new Error("no network in this test");
+    };
     (auto as unknown as { _client: InnerClient })._client._client = {
-      responses: {
-        create: async () => {
-          throw new Error("no network in this test");
-        },
-      },
+      responses: { create: refuse },
+      chat: { completions: { create: refuse } },
     };
     await expect(async () => {
       for await (const _event of auto.streamingResponse({
@@ -418,5 +532,29 @@ describe("thinking level debug line", () => {
   test("says nothing for a listed level, or without MMSP_DEBUG", async () => {
     expect(await warnings(ThinkingLevel.HIGH, true)).toEqual([]);
     expect(await warnings(ThinkingLevel.XHIGH, false)).toEqual([]);
+  });
+
+  test("names a level an openai-chat row does not list, which is sent nothing", async () => {
+    const row: [string, string, string] = [
+      "deepseek-ai/DeepSeek-V4-Flash",
+      "openai-chat",
+      "https://api.siliconflow.cn/v1",
+    ];
+    expect(await warnings(ThinkingLevel.LOW, true, ...row)).toEqual([
+      "MMSP thinking level low is not sent to deepseek-ai/DeepSeek-V4-Flash (OpenaiChatClient): its registry row lists high, max",
+    ]);
+    expect(await warnings(ThinkingLevel.HIGH, true, ...row)).toEqual([]);
+  });
+
+  test("says nothing of reasoning_effort on the vLLM adapter", async () => {
+    expect(
+      await warnings(
+        ThinkingLevel.LOW,
+        true,
+        "Qwen/Qwen3.8-27B",
+        "openai-chat-vllm-adapter",
+        "http://127.0.0.1:8000/v1",
+      ),
+    ).toEqual([]);
   });
 });

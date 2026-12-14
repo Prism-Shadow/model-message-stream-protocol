@@ -425,9 +425,31 @@ const THINKING_EFFORT_CASES: Array<
   ["gpt-5.6", undefined, ThinkingLevel.XHIGH, "xhigh"],
   ["gpt-5.6", undefined, ThinkingLevel.MAX, "max"],
   ["gpt-5.6", "openai-responses", ThinkingLevel.MAX, "max"],
-  // the Chat Completions client keeps the request in its original form and sends no effort
-  ["gpt-5.6", "openai-chat", ThinkingLevel.NONE, undefined],
-  ["gpt-5.6", "openai-chat", ThinkingLevel.MAX, undefined],
+  // the Chat Completions client sends the level's own name as reasoning_effort to an endpoint
+  // with no registry row
+  ["gpt-5.6", "openai-chat", ThinkingLevel.NONE, "none"],
+  ["gpt-5.6", "openai-chat", ThinkingLevel.MAX, "max"],
+  // GPT-5.4 and GPT-5.5 stop at xhigh, and their Pro models take medium to xhigh only
+  ["gpt-5.4", undefined, ThinkingLevel.MAX, "xhigh"],
+  ["gpt-5.4-mini", undefined, ThinkingLevel.MAX, "xhigh"],
+  ["gpt-5.5", undefined, ThinkingLevel.MAX, "xhigh"],
+  ["gpt-5.5", undefined, ThinkingLevel.NONE, "none"],
+  ["gpt-5.4-pro", undefined, ThinkingLevel.NONE, "medium"],
+  ["gpt-5.4-pro", undefined, ThinkingLevel.LOW, "medium"],
+  ["gpt-5.5-pro", undefined, ThinkingLevel.HIGH, "high"],
+  ["gpt-5.5-pro", undefined, ThinkingLevel.MAX, "xhigh"],
+  // a gateway sends none only where the vendor can turn thinking off
+  ["openai/gpt-5.4-pro", "openai-responses", ThinkingLevel.NONE, "medium"],
+  ["anthropic/claude-opus-5.5", "openai-responses", ThinkingLevel.NONE, "low"],
+  [
+    "anthropic/claude-sonnet-5.5",
+    "openai-responses",
+    ThinkingLevel.NONE,
+    "low",
+  ],
+  ["anthropic/claude-opus-4.8", "openai-responses", ThinkingLevel.NONE, "none"],
+  ["google/gemini-3.6-flash", "openai-responses", ThinkingLevel.NONE, "low"],
+  ["x-ai/grok-4.7", "openai-responses", ThinkingLevel.NONE, "none"],
   ["claude-sonnet-5", undefined, ThinkingLevel.LOW, "low"],
   ["claude-sonnet-5", undefined, ThinkingLevel.MEDIUM, "medium"],
   ["claude-sonnet-5", undefined, ThinkingLevel.HIGH, "high"],
@@ -834,14 +856,14 @@ describe("openai-chat on Mistral's endpoint", () => {
     },
   );
 
-  test("another endpoint gets no reasoning_effort", async () => {
+  test("another endpoint gets the level's own reasoning_effort, with no model list read", async () => {
     const { client, reads } = mistralClient(
       true,
       "https://api.test.invalid/v1",
     );
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((client as any)._client._plugins).toEqual([]);
-    expect(await mistralEffort(client, ThinkingLevel.HIGH)).toBeUndefined();
+    expect(await mistralEffort(client, ThinkingLevel.MEDIUM)).toBe("medium");
     expect(reads()).toBe(0);
   });
 });

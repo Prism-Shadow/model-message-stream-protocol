@@ -88,7 +88,7 @@ class AntMessagesClient(LLMClient):
 
     def _convert_thinking_level_to_thinking_config(self, thinking_level: ThinkingLevel) -> dict[str, Any]:
         """Convert ThinkingLevel enum to the Messages API thinking config."""
-        return ant_thinking.convert_thinking_level_to_thinking_config(thinking_level)
+        return ant_thinking.convert_thinking_level_to_thinking_config(self._model, thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> dict[str, str]:
         """Convert ToolChoice to the Messages API tool_choice format."""

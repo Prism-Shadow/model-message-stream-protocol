@@ -133,5 +133,5 @@ messages = normalize_legacy_messages(stored_messages)
 
 </div>
 
-- `list_supported_models` returns one entry per model and endpoint: the model id, the base URL, the client, the input and output modalities, the context window, the list price per million tokens, and the thinking levels with the default one.
+- `list_supported_models` returns one entry per model and endpoint: the model id, the base URL, the client, the input and output modalities, the context window, the list price per million tokens, and the thinking levels with the default one and whether `none` turns thinking off.
 - `normalize_legacy_messages` converts [messages saved before 0.5.0](/docs/messages/#messages-saved-before-050). It is removed in 0.6.0.

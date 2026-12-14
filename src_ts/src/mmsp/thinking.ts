@@ -13,22 +13,41 @@
 // limitations under the License.
 
 /**
- * The thinking-level mapping of the mmsp client, which forwards the level unchanged: the server
- * it calls applies its upstream's levels (MMSP-RFC-0014 §3.7).
+ * The thinking-level mapping of the mmsp client, which forwards the level unchanged. The server
+ * it calls routes a model id of a known family to its vendor's official client, as Penguin Go
+ * does, so such a model's levels, default and off switch are that client's; a model of no known
+ * family lists all six, which the server's upstream applies (MMSP-RFC-0014 §3.7).
  */
 
 import { ThinkingLevel } from "../types";
+import { upstreamThinking } from "../upstreamThinking";
 
 /**
- * The level itself, as the request carries it to the server.
+ * The thinking parameters the server's upstream sends for the level: its vendor client's where
+ * the model's family is known, else the level itself, as the request carries it to the server.
  */
-export function thinkingParams(_model: string, level: ThinkingLevel): object {
-  return { thinking_level: level };
+export function thinkingParams(
+  model: string,
+  level: ThinkingLevel,
+): object | undefined {
+  const upstream = upstreamThinking(model);
+  return upstream === null
+    ? { thinking_level: level }
+    : upstream.thinking.thinkingParams(upstream.model, level);
 }
 
 /**
- * Unstated: the server's upstream decides.
+ * The vendor's documented default where the model's family is known.
  */
-export function defaultThinkingLevel(): ThinkingLevel | undefined {
-  return undefined;
+export function defaultThinkingLevel(model: string): ThinkingLevel | undefined {
+  const upstream = upstreamThinking(model);
+  return upstream?.thinking.defaultThinkingLevel(upstream.model);
+}
+
+/**
+ * Whether `none` turns thinking off: as on the model's vendor where its family is known.
+ */
+export function thinkingCanDisable(model: string): boolean {
+  const upstream = upstreamThinking(model);
+  return upstream?.thinking.thinkingCanDisable?.(upstream.model) ?? true;
 }

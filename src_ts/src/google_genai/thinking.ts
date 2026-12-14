@@ -18,7 +18,10 @@
  * read it; its levels are the values of @google/genai's ThinkingLevel.
  */
 
-import { defaultThinkingLevel as googleDefaultThinkingLevel } from "../google_official/thinking";
+import {
+  defaultThinkingLevel as googleDefaultThinkingLevel,
+  thinkingCanDisable as googleThinkingCanDisable,
+} from "../google_official/thinking";
 import { ThinkingLevel } from "../types";
 
 export type GenaiThinkingLevel = "MINIMAL" | "LOW" | "MEDIUM" | "HIGH";
@@ -156,4 +159,11 @@ export function thinkingParams(
  */
 export function defaultThinkingLevel(model: string): ThinkingLevel | undefined {
   return googleDefaultThinkingLevel(model);
+}
+
+/**
+ * Whether `none` turns thinking off: never, as on the Interactions API.
+ */
+export function thinkingCanDisable(): boolean {
+  return googleThinkingCanDisable();
 }

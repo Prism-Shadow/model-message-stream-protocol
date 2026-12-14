@@ -19,8 +19,8 @@
  * `new AutoLLMClient({ model: model_id, apiKey: api_key, baseUrl: base_url, clientType:
  * client_type })` and named by its `server_model_id`; an empty or absent `base_url` or
  * `client_type` is left to AutoLLMClient. `POST /v1/stream` streams the model a request names,
- * `GET /v1/models` lists them in OpenAI's shape with their upstreams' `thinking_levels` and
- * `default_thinking_level` (MMSP-RFC-0014), and `GET /v1/metrics` reports what the server has
+ * `GET /v1/models` lists them in OpenAI's shape with their upstreams' thinking fields
+ * (MMSP-RFC-0014), and `GET /v1/metrics` reports what the server has
  * served since it started, and with `?window=N` the last N seconds, or `?from=F&to=T` that range,
  * in columns of a span the range and `?columns=` call for (ServerMetrics, which keeps 60 days and
  * with a history file survives restarts); the playground's server page draws it. Requests to
@@ -40,8 +40,9 @@ import { performance } from "perf_hooks";
 import { parseArgs } from "util";
 import { AutoLLMClient } from "../autoClient";
 import { LLMClient } from "../baseClient";
-import { defaultThinkingLevelFor, thinkingLevelsFor } from "../clientThinking";
-import { ThinkingLevel, UniConfig, UniMessage, UsageMetadata } from "../types";
+import { thinkingFieldsFor } from "../clientThinking";
+import type { ThinkingFields } from "../thinkingLevels";
+import { UniConfig, UniMessage, UsageMetadata } from "../types";
 import {
   DEFAULT_HOST,
   DEFAULT_PORT,
@@ -1496,13 +1497,7 @@ export function createServerApp(options: {
   }
 
   // the thinking levels of each row's upstream, routed as its AutoLLMClient is (MMSP-RFC-0014 §3.7)
-  const thinking = new Map<
-    string,
-    {
-      thinking_levels?: ThinkingLevel[];
-      default_thinking_level?: ThinkingLevel;
-    }
-  >();
+  const thinking = new Map<string, ThinkingFields>();
   const upstreams = new Map<string, LLMClient>();
   for (const [i, row] of (models as ModelRow[]).entries()) {
     try {
@@ -1516,18 +1511,9 @@ export function createServerApp(options: {
         }),
       );
       const clientType = row.client_type || process.env.CLIENT_TYPE || null;
-      const levels = thinkingLevelsFor(row.model_id, clientType);
-      const defaultLevel = defaultThinkingLevelFor(row.model_id, clientType);
       thinking.set(
         row.server_model_id,
-        levels.length > 0
-          ? {
-              thinking_levels: levels,
-              ...(defaultLevel !== undefined
-                ? { default_thinking_level: defaultLevel }
-                : {}),
-            }
-          : {},
+        thinkingFieldsFor(row.model_id, clientType),
       );
     } catch (error) {
       const message =

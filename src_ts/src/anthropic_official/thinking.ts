@@ -131,3 +131,11 @@ export function defaultThinkingLevel(model: string): ThinkingLevel | undefined {
   const lowered = model.toLowerCase();
   return DEFAULT_THINKING.find(([version]) => lowered.includes(version))?.[1];
 }
+
+/**
+ * Whether `none` turns thinking off: Sonnet 5.5's "between_tools" only drops the thinking before
+ * the first tool call.
+ */
+export function thinkingCanDisable(model: string): boolean {
+  return !generation(model, BETWEEN_TOOLS);
+}

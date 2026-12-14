@@ -22,6 +22,7 @@ levels are the values of google-genai's ThinkingLevel.
 from typing import Any
 
 from ..google_official.thinking import default_thinking_level as _google_default_thinking_level
+from ..google_official.thinking import thinking_can_disable as _google_thinking_can_disable
 from ..types import ThinkingLevel
 
 
@@ -120,3 +121,8 @@ def default_thinking_level(model: str) -> ThinkingLevel | None:
     """The level a request without a thinking level runs at: Google's models default alike on
     generateContent and the Interactions API."""
     return _google_default_thinking_level(model)
+
+
+def thinking_can_disable(model: str) -> bool:
+    """Whether ``none`` turns thinking off: never, as on the Interactions API."""
+    return _google_thinking_can_disable(model)

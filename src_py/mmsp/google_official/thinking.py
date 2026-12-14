@@ -138,3 +138,8 @@ def default_thinking_level(model: str) -> ThinkingLevel | None:
     """The level a request without a thinking level runs at, where documented."""
     lowered = model.lower()
     return next((level for version, level in _DEFAULT_THINKING if version in lowered), None)
+
+
+def thinking_can_disable(model: str) -> bool:
+    """Whether ``none`` turns thinking off: never, as the lowest Gemini level, "minimal", still thinks."""
+    return False

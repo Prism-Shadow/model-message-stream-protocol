@@ -18,11 +18,14 @@
  */
 
 import { ThinkingLevel } from "../types";
+import { upstreamNoneLevel, upstreamThinking } from "../upstreamThinking";
 
 /**
- * Convert ThinkingLevel enum to the Messages API thinking config.
+ * Convert ThinkingLevel enum to the Messages API thinking config. `none` runs at the level the
+ * model's vendor runs it at where that vendor cannot turn thinking off (MMSP-RFC-0014 §3.7).
  */
 export function convertThinkingLevelToThinkingConfig(
+  model: string,
   thinkingLevel: ThinkingLevel,
 ): {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -53,15 +56,19 @@ export function convertThinkingLevelToThinkingConfig(
       output_config: { effort: "max" },
     },
   };
-  return mapping[thinkingLevel];
+  return mapping[
+    thinkingLevel === ThinkingLevel.NONE
+      ? upstreamNoneLevel(model)
+      : thinkingLevel
+  ];
 }
 
 /**
  * The thinking config a request at this level sends; the plugins of ant-messages are enabled by
  * host and leave it alone.
  */
-export function thinkingParams(_model: string, level: ThinkingLevel): object {
-  return convertThinkingLevelToThinkingConfig(level);
+export function thinkingParams(model: string, level: ThinkingLevel): object {
+  return convertThinkingLevelToThinkingConfig(model, level);
 }
 
 /**
@@ -69,4 +76,12 @@ export function thinkingParams(_model: string, level: ThinkingLevel): object {
  */
 export function defaultThinkingLevel(): ThinkingLevel | undefined {
   return undefined;
+}
+
+/**
+ * Whether `none` turns thinking off: as on the model's vendor where its family is known.
+ */
+export function thinkingCanDisable(model: string): boolean {
+  const upstream = upstreamThinking(model);
+  return upstream?.thinking.thinkingCanDisable?.(upstream.model) ?? true;
 }

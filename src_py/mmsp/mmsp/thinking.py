@@ -14,20 +14,42 @@
 
 
 """
-The thinking-level mapping of the mmsp client, which forwards the level unchanged: the server it calls
-applies its upstream's levels (MMSP-RFC-0014 §3.7).
+The thinking-level mapping of the mmsp client, which forwards the level unchanged. The server it calls
+routes a model id of a known family to its vendor's official client, as Penguin Go does, so such a
+model's levels, default and off switch are that client's; a model of no known family lists all six, which
+the server's upstream applies (MMSP-RFC-0014 §3.7).
 """
 
 from typing import Any
 
 from ..types import ThinkingLevel
+from ..upstream_thinking import upstream_thinking
 
 
-def thinking_params(model: str, level: ThinkingLevel) -> dict[str, Any]:
-    """The level itself, as the request carries it to the server."""
-    return {"thinking_level": ThinkingLevel(level).value}
+def thinking_params(model: str, level: ThinkingLevel) -> dict[str, Any] | None:
+    """The thinking parameters the server's upstream sends for the level: its vendor client's where the
+    model's family is known, else the level itself, as the request carries it to the server."""
+    upstream = upstream_thinking(model)
+    if upstream is None:
+        return {"thinking_level": ThinkingLevel(level).value}
+    thinking, model_id = upstream
+    return thinking.thinking_params(model_id, level)
 
 
 def default_thinking_level(model: str) -> ThinkingLevel | None:
-    """Unstated: the server's upstream decides."""
-    return None
+    """The vendor's documented default where the model's family is known."""
+    upstream = upstream_thinking(model)
+    if upstream is None:
+        return None
+    thinking, model_id = upstream
+    return thinking.default_thinking_level(model_id)
+
+
+def thinking_can_disable(model: str) -> bool:
+    """Whether ``none`` turns thinking off: as on the model's vendor where its family is known."""
+    upstream = upstream_thinking(model)
+    if upstream is None:
+        return True
+    thinking, model_id = upstream
+    can_disable = getattr(thinking, "thinking_can_disable", None)
+    return True if can_disable is None else can_disable(model_id)

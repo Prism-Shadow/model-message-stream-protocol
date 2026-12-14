@@ -184,3 +184,10 @@ export function defaultThinkingLevel(model: string): ThinkingLevel | undefined {
   const lowered = model.toLowerCase();
   return DEFAULT_THINKING.find(([version]) => lowered.includes(version))?.[1];
 }
+
+/**
+ * Whether `none` turns thinking off: never, as the lowest Gemini level, "minimal", still thinks.
+ */
+export function thinkingCanDisable(): boolean {
+  return false;
+}

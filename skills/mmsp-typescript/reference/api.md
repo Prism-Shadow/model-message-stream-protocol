@@ -59,8 +59,9 @@ clearHistory(): void;
  * AutoLLMClient constructor (model, baseUrl, clientType) - plus input/output
  * modalities (Text/Image/Video/Audio/Embed/Web), context_window,
  * per-million-token pricing in the requested currency (official list prices,
- * converted at 7 CNY/USD), and thinking_levels with default_thinking_level where
- * the model tells levels apart.
+ * converted at 7 CNY/USD), and thinking_levels, default_thinking_level and
+ * thinking_can_disable where the model tells levels apart (an openai-chat entry
+ * adds thinking_omitted_by_default: a request without a level sends nothing).
  */
 function listSupportedModels(currency?: "USD" | "CNY"): SupportedModel[];
 
@@ -72,8 +73,14 @@ function listSupportedModels(currency?: "USD" | "CNY"): SupportedModel[];
  */
 function thinkingLevelsFor(model: string, clientType?: string | null): ThinkingLevel[];
 
-/** The listed level a request without thinking_level runs at, where documented. */
+/**
+ * The default level: the one the vendor documents for a request without
+ * thinking_level, else the median of the listed levels; undefined for openai-chat.
+ */
 function defaultThinkingLevelFor(model: string, clientType?: string | null): ThinkingLevel | undefined;
+
+/** Whether none turns thinking off (false for Gemini's minimal); undefined without levels. */
+function thinkingCanDisableFor(model: string, clientType?: string | null): boolean | undefined;
 
 /** The listed level a level runs as (XHIGH runs as HIGH on deepseek-v4-flash). */
 function appliedThinkingLevelFor(

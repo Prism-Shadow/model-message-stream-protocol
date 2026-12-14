@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-import { defaultThinkingLevelFor, thinkingLevelsFor } from "./clientThinking";
-import type { ThinkingLevel } from "./types";
+import { thinkingFieldsFor } from "./clientThinking";
+import { ThinkingLevel } from "./types";
 
 // "Embed" is an embedding vector, and "Web" the pages a web tool answers with (`webtool.done`)
 export type Modality = "Text" | "Image" | "Video" | "Audio" | "Embed" | "Web";
@@ -51,12 +51,22 @@ export interface ModelPricing {
  * stores its first tier, and a price by time of day its off-peak rate. A running promotion is not
  * recorded: applying one is the consumer's job.
  *
- * `thinking_levels` are the levels that send distinct thinking parameters to the model, from
- * lowest to highest, and `default_thinking_level` the one a request without `thinking_level` runs
- * at; both come from the row's client (`thinkingLevelsFor`, MMSP-RFC-0014) and are omitted where
- * it sends no thinking parameter or the same one for every level. A row sets `thinking_levels`
- * itself only for a model that never reasons, or a gateway that treats the levels otherwise, with
- * a comment saying why, and only to a subset of what its client derives.
+ * The thinking fields come from the row's client (`thinkingLevelsFor`, MMSP-RFC-0014) and are all
+ * omitted where it sends no thinking parameter or the same one for every level.
+ * `thinking_levels` are the levels that send distinct thinking parameters to the model, from lowest
+ * to highest. `default_thinking_level` is the level its vendor documents for a request without
+ * `thinking_level`, else the median of the listed levels (§3.3). `thinking_can_disable` says
+ * whether `none` is listed and turns thinking off; where it is false, a listed `none` only asks for
+ * the least thinking, and a consumer labels it so. `thinking_omitted_by_default` marks an
+ * openai-chat row: a request without a level sends no `reasoning_effort` and leaves the level to
+ * the endpoint, the choice to offer by default beside the levels; `default_thinking_level` is then
+ * the level the endpoint documents for that, where it does.
+ *
+ * A row sets `thinking_levels` itself only for a model that never reasons, a gateway that treats
+ * the levels otherwise, or an openai-chat endpoint, with a comment saying why, and only to a subset
+ * of what its client derives. An openai-chat row lists levels only where its endpoint is verified
+ * to take `reasoning_effort`, and may set `default_thinking_level` to the one the endpoint
+ * documents.
  */
 export interface SupportedModel {
   model: string;
@@ -68,6 +78,8 @@ export interface SupportedModel {
   pricing?: ModelPricing;
   thinking_levels?: ThinkingLevel[];
   default_thinking_level?: ThinkingLevel;
+  thinking_can_disable?: boolean;
+  thinking_omitted_by_default?: true;
 }
 
 const GOOGLE = "https://generativelanguage.googleapis.com";
@@ -2339,6 +2351,11 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: cny(1.5, 4.5, 0.15),
+    // SiliconFlow documents reasoning_effort high and max for this model, low and medium running as
+    // high and xhigh as max, high the default (docs.siliconflow.cn chat completions, read
+    // 2026-12-13); it turns thinking off only through enable_thinking
+    thinking_levels: [ThinkingLevel.HIGH, ThinkingLevel.MAX],
+    default_thinking_level: ThinkingLevel.HIGH,
   },
   {
     model: "deepseek-ai/DeepSeek-V4-Pro",
@@ -3589,6 +3606,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(0.3, 1.2, 0.006),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). DeepSeek V4.1: none turns thinking off, medium and xhigh run as high; high is
+    // the default
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.HIGH,
   },
   {
     // on-demand only; the harness catalog's price
@@ -3599,6 +3626,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(0.14, 0.28, 0.028),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). DeepSeek V4: none turns thinking off, medium runs as high and xhigh as max; low
+    // is the default tier
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.LOW,
   },
   {
     // on-demand only; the harness catalog's price
@@ -3609,6 +3646,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(0.14, 0.28, 0.03),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). DeepSeek V4: none turns thinking off, medium runs as high and xhigh as max; low
+    // is the default tier
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.LOW,
   },
   {
     // on-demand only; the harness catalog's price
@@ -3619,6 +3666,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(1.32, 3.96, 0.044),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). DeepSeek V4: none turns thinking off, medium runs as high and xhigh as max; low
+    // is the default tier
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.LOW,
   },
   {
     // on-demand only; the harness catalog's price
@@ -3629,6 +3686,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(1.74, 3.48, 0.15),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). DeepSeek V4: none turns thinking off, medium runs as high and xhigh as max; low
+    // is the default tier
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.LOW,
   },
   {
     model: "accounts/fireworks/models/glm-5p3",
@@ -3657,6 +3724,15 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(1.4, 4.4, 0.14),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). GLM 5.2: none turns thinking off, low and medium run as high, xhigh as max; max
+    // is the default
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.MAX,
   },
   {
     // the page also lists audio input, which openai-chat does not send
@@ -3676,6 +3752,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(3.0, 15.0, 0.3),
+    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
+    // 2026-12-13). Kimi K3: none turns thinking off, medium runs as high and xhigh as max; max is
+    // the default
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.MAX,
   },
   {
     // on-demand only; the harness catalog's price, and its 262,144-token window for the
@@ -3816,6 +3902,16 @@ const SUPPORTED_MODELS: SupportedModel[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     pricing: cny(5.0, 20.0, 0.3),
+    // DashScope documents reasoning_effort low to max for this model, max the default
+    // (help.aliyun.com model-studio deep-thinking, read 2026-12-13); it cannot turn thinking off
+    thinking_levels: [
+      ThinkingLevel.LOW,
+      ThinkingLevel.MEDIUM,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.XHIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.MAX,
   },
   {
     model: "stepfun/step-5",
@@ -4160,34 +4256,49 @@ function convertPricing(
  * (cached_tokens, prompt_tokens, response_tokens; thoughts_tokens are billed at
  * the response_tokens price), stored in USD and converted to `currency` at
  * 7 CNY/USD on request; `SupportedModel` says which price each platform's rows
- * store. Each row's `thinking_levels` and `default_thinking_level` come from its
- * client (MMSP-RFC-0014).
+ * store. Each row's thinking fields come from its client, or from the levels the row states
+ * (MMSP-RFC-0014).
  */
 export function listSupportedModels(
   currency: Currency = "USD",
 ): SupportedModel[] {
   return SUPPORTED_MODELS.map(
-    ({ thinking_levels: override, ...entry }): SupportedModel => {
-      const thinkingLevels =
-        override ?? thinkingLevelsFor(entry.model, entry.client);
-      const defaultLevel = defaultThinkingLevelFor(entry.model, entry.client);
-      return {
-        ...entry,
-        input_modalities: [...entry.input_modalities],
-        output_modalities: [...entry.output_modalities],
-        ...(entry.pricing
-          ? { pricing: convertPricing(entry.pricing, currency) }
-          : {}),
-        ...(thinkingLevels.length > 0
-          ? {
-              thinking_levels: [...thinkingLevels],
-              ...(defaultLevel !== undefined &&
-              thinkingLevels.includes(defaultLevel)
-                ? { default_thinking_level: defaultLevel }
-                : {}),
-            }
-          : {}),
-      };
-    },
+    ({
+      thinking_levels: statedLevels,
+      default_thinking_level: statedDefault,
+      ...entry
+    }): SupportedModel => ({
+      ...entry,
+      input_modalities: [...entry.input_modalities],
+      output_modalities: [...entry.output_modalities],
+      ...(entry.pricing
+        ? { pricing: convertPricing(entry.pricing, currency) }
+        : {}),
+      ...thinkingFieldsFor(entry.model, entry.client, {
+        thinking_levels: statedLevels,
+        default_thinking_level: statedDefault,
+      }),
+    }),
   );
+}
+
+/**
+ * The thinking levels the registry row of this model, endpoint and client states: [] for a row
+ * that states none, undefined where no row matches. The openai-chat client sends a level only
+ * where a row lists it, so a catalog endpoint never gets a `reasoning_effort` it was not verified
+ * to take (MMSP-RFC-0014 §3.6).
+ */
+export function statedThinkingLevels(
+  model: string,
+  baseUrl: string,
+  client: string,
+): ThinkingLevel[] | undefined {
+  const endpoint = baseUrl.replace(/\/+$/, "");
+  const row = SUPPORTED_MODELS.find(
+    (entry) =>
+      entry.model === model &&
+      entry.client === client &&
+      entry.base_url.replace(/\/+$/, "") === endpoint,
+  );
+  return row === undefined ? undefined : [...(row.thinking_levels ?? [])];
 }

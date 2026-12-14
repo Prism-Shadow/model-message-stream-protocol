@@ -30,13 +30,17 @@ import * as googleOfficial from "./google_official/thinking";
 import * as minimaxOfficial from "./minimax_official/thinking";
 import * as mmsp from "./mmsp/thinking";
 import * as moonshotOfficial from "./moonshot_official/thinking";
+import * as openaiChat from "./openai_chat/thinking";
 import * as openaiChatVllmAdapter from "./openai_chat_vllm_adapter/thinking";
 import * as openaiOfficial from "./openai_official/thinking";
 import * as openaiResponses from "./openai_responses/thinking";
 import {
   ClientThinking,
+  ThinkingFields,
   appliedThinkingLevelOf,
   defaultThinkingLevelOf,
+  thinkingCanDisableOf,
+  thinkingFieldsOf,
   thinkingLevelsOf,
 } from "./thinkingLevels";
 import { ThinkingLevel } from "./types";
@@ -55,6 +59,7 @@ const CLIENT_THINKING: Readonly<Record<string, ClientThinking>> = {
   "deepseek-official": deepseekOfficial,
   "minimax-official": minimaxOfficial,
   "openai-responses": openaiResponses,
+  "openai-chat": openaiChat,
   "openai-chat-vllm-adapter": openaiChatVllmAdapter,
   "ant-messages": antMessages,
   "google-genai": googleGenai,
@@ -121,8 +126,10 @@ export function appliedThinkingLevelFor(
 }
 
 /**
- * The listed level a request without `thinking_level` runs at on this model and client type;
- * undefined where it is not documented or the model has no listed levels.
+ * The default level of this model through this client type (MMSP-RFC-0014 §3.3): the listed level
+ * of the one its vendor documents, else the median of its listed levels, the lower middle one for
+ * an even count. Undefined where the model has no listed levels, and for openai-chat, whose request
+ * without a level sends nothing.
  *
  * @throws RoutingError Where AutoLLMClient would throw it.
  */
@@ -131,4 +138,32 @@ export function defaultThinkingLevelFor(
   clientType?: string | null,
 ): ThinkingLevel | undefined {
   return defaultThinkingLevelOf(clientThinking(model, clientType), model);
+}
+
+/**
+ * Whether thinking can be turned off on this model through this client type: true where `none` is
+ * listed and turns it off; false where `none` is missing or only asks for the least thinking
+ * (Gemini's "minimal", Claude Sonnet 5.5's "between_tools"); undefined where no level is listed.
+ *
+ * @throws RoutingError Where AutoLLMClient would throw it.
+ */
+export function thinkingCanDisableFor(
+  model: string,
+  clientType?: string | null,
+): boolean | undefined {
+  return thinkingCanDisableOf(clientThinking(model, clientType), model);
+}
+
+/**
+ * The thinking fields of a registry or server row: what its client derives, or the levels and
+ * default the row states (MMSP-RFC-0014 §3.5).
+ *
+ * @throws RoutingError Where AutoLLMClient would throw it.
+ */
+export function thinkingFieldsFor(
+  model: string,
+  clientType: string | null | undefined,
+  stated?: Parameters<typeof thinkingFieldsOf>[2],
+): ThinkingFields {
+  return thinkingFieldsOf(clientThinking(model, clientType), model, stated);
 }

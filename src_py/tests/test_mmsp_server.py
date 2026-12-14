@@ -874,8 +874,10 @@ def test_failing_stream_ends_with_an_error_event_then_the_done_marker(use_upstre
     assert events[-1] == "[DONE]"
 
 
-# what an openai-responses upstream sends differs at every level
+# what an openai-responses upstream sends differs at every level, except that it runs none at low where the
+# vendor cannot turn thinking off
 _ALL_LEVELS = ["none", "low", "medium", "high", "xhigh", "max"]
+_ON_LEVELS = ["low", "medium", "high", "xhigh", "max"]
 
 
 @pytest.mark.asyncio
@@ -890,14 +892,28 @@ async def test_models_lists_every_row_in_openai_format(use_upstream, serve):
     body = response.get_json()
     assert [list(body), list(body["data"][0])] == [
         ["object", "data"],
-        ["id", "object", "created", "owned_by", "thinking_levels"],
+        ["id", "object", "created", "owned_by", "thinking_levels", "default_thinking_level", "thinking_can_disable"],
     ]
     created = [entry.pop("created") for entry in body["data"]]
     assert body == {
         "object": "list",
         "data": [
-            {"id": "claude", "object": "model", "owned_by": "mmsp", "thinking_levels": _ALL_LEVELS},
-            {"id": "gpt-5.5", "object": "model", "owned_by": "mmsp", "thinking_levels": _ALL_LEVELS},
+            {
+                "id": "claude",
+                "object": "model",
+                "owned_by": "mmsp",
+                "thinking_levels": _ON_LEVELS,
+                "default_thinking_level": "high",
+                "thinking_can_disable": False,
+            },
+            {
+                "id": "gpt-5.5",
+                "object": "model",
+                "owned_by": "mmsp",
+                "thinking_levels": _ALL_LEVELS,
+                "default_thinking_level": "medium",
+                "thinking_can_disable": True,
+            },
         ],
     }
     assert isinstance(created[0], int)
@@ -929,15 +945,19 @@ def test_models_lists_each_row_s_thinking_levels_as_its_upstream_client_derives_
             # DeepSeek settles medium and xhigh on high, and thinks at high when asked nothing
             "thinking_levels": ["none", "low", "high", "max"],
             "default_thinking_level": "high",
+            "thinking_can_disable": True,
         },
-        # GPT-6 Astra has no off switch, so none runs at low
+        # GPT-6 Astra has no off switch, so none runs at low; its default is the median
         {
             "id": "astra",
             "object": "model",
             "owned_by": "mmsp",
-            "thinking_levels": ["low", "medium", "high", "xhigh", "max"],
+            "thinking_levels": _ON_LEVELS,
+            "default_thinking_level": "high",
+            "thinking_can_disable": False,
         },
-        # Chat Completions sends no thinking parameter
+        # an openai-chat upstream is sent no reasoning_effort unless a request asks, and no level is listed
+        # for an endpoint that is not verified to take it
         {"id": "qwen", "object": "model", "owned_by": "mmsp"},
     ]
 

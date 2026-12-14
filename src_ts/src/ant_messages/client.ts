@@ -116,7 +116,10 @@ export class AntMessagesClient extends LLMClient {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     [key: string]: any;
   } {
-    return messagesThinking.convertThinkingLevelToThinkingConfig(thinkingLevel);
+    return messagesThinking.convertThinkingLevelToThinkingConfig(
+      this._model,
+      thinkingLevel,
+    );
   }
 
   /**

@@ -92,7 +92,10 @@ export class OpenaiResponsesClient extends LLMClient {
    * Convert ThinkingLevel enum to the Responses API reasoning effort.
    */
   private _convertThinkingLevelToEffort(thinkingLevel: ThinkingLevel): string {
-    return responsesThinking.convertThinkingLevelToEffort(thinkingLevel);
+    return responsesThinking.convertThinkingLevelToEffort(
+      this._model,
+      thinkingLevel,
+    );
   }
 
   /**

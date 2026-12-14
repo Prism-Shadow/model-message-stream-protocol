@@ -28,6 +28,7 @@ import {
   Fidelity,
   FinishReason,
   PromptCaching,
+  ThinkingLevel,
   ToolChoice,
   UniConfig,
   UniEvent,
@@ -36,11 +37,15 @@ import {
 } from "../types";
 import { enabledPlugins } from "../plugin";
 import {
+  isDebugEnabled,
   openaiClientOptions,
   promptCacheKey,
   resolveCredentials,
 } from "../utils";
+import { statedThinkingLevels } from "../registry";
+import type { ClientThinking } from "../thinkingLevels";
 import { PLUGINS } from "./plugins";
+import * as chatThinking from "./thinking";
 
 /**
  * OpenAI Chat Completions-compatible client implementation.
@@ -48,8 +53,11 @@ import { PLUGINS } from "./plugins";
 export class OpenaiChatClient extends LLMClient {
   // the client type whose credentials this class reads; the vLLM adapter subclass names its own
   protected static readonly clientType: string = "openai-chat";
+  protected static _thinking: ClientThinking | null = chatThinking;
   protected _model: string;
   private _client: OpenAI;
+  // the levels the registry row of this model and endpoint lists, undefined where none matches
+  private _statedLevels: ThinkingLevel[] | undefined;
 
   /**
    * Initialize OpenAI-compatible chat client with model, API key, and base URL.
@@ -88,6 +96,11 @@ export class OpenaiChatClient extends LLMClient {
       options.model,
       this._client.baseURL,
       this._client,
+    );
+    this._statedLevels = statedThinkingLevels(
+      options.model,
+      this._client.baseURL,
+      new.target.clientType,
     );
   }
 
@@ -214,6 +227,30 @@ export class OpenaiChatClient extends LLMClient {
 
     if (config.session_id) {
       openaiConfig.prompt_cache_key = promptCacheKey(config.session_id);
+    }
+
+    // a level goes out as reasoning_effort, except to a catalog endpoint whose registry row does
+    // not list it, which is sent nothing as before (MMSP-RFC-0014 §3.6); a subclass with its own
+    // mapping, the vLLM adapter, sends the level its own way
+    const level = config.thinking_level;
+    if (
+      level !== undefined &&
+      (this.constructor as typeof OpenaiChatClient)._thinking === chatThinking
+    ) {
+      if (
+        this._statedLevels === undefined ||
+        this._statedLevels.includes(level)
+      ) {
+        Object.assign(
+          openaiConfig,
+          chatThinking.thinkingParams(this._model, level),
+        );
+      } else if (isDebugEnabled()) {
+        const listed = this._statedLevels.join(", ");
+        console.warn(
+          `MMSP thinking level ${level} is not sent to ${this._model} (${this.constructor.name}): its registry row lists ${listed || "no levels"}`,
+        );
+      }
     }
 
     return openaiConfig;

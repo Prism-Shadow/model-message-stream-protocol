@@ -22,7 +22,8 @@ site read without the SDKs.
 """
 
 import json
-from typing import Any, Protocol
+from collections.abc import Mapping, Sequence
+from typing import Any, Literal, Protocol, TypedDict
 
 from .types import ThinkingLevel
 
@@ -50,6 +51,35 @@ class ClientThinking(Protocol):
         """The level whose thinking parameters ask for what the upstream does when a request carries none,
         where the vendor documents it or a live call recorded it; None otherwise."""
         ...
+
+    # Optional: ``thinking_can_disable(model) -> bool``, whether the parameters ``none`` sends turn
+    # thinking off; absent means they do. False where the lowest level only asks for the least thinking
+    # the model does (Gemini's "minimal", Claude Sonnet 5.5's "between_tools").
+    #
+    # Optional: ``OMITTED_BY_DEFAULT = True`` for a client whose endpoint varies, so that a request without
+    # ``thinking_level`` sends no thinking parameter and leaves the level to the endpoint (openai-chat): it
+    # has no default level, and a registry row lists levels only where it states the ones its endpoint
+    # takes.
+
+
+class ThinkingFields(TypedDict, total=False):
+    """The thinking fields of a model row (MMSP-RFC-0014 §3.5), each omitted where it does not apply."""
+
+    thinking_levels: list[ThinkingLevel]
+    default_thinking_level: ThinkingLevel
+    thinking_can_disable: bool
+    thinking_omitted_by_default: Literal[True]
+
+
+def _omitted_by_default(thinking: ClientThinking | None) -> bool:
+    """Whether a request without ``thinking_level`` sends nothing through this client."""
+    return thinking is not None and bool(getattr(thinking, "OMITTED_BY_DEFAULT", False))
+
+
+def _client_can_disable(thinking: ClientThinking | None, model: str) -> bool:
+    """Whether the parameters ``none`` sends turn thinking off; a client that does not say means they do."""
+    can_disable = getattr(thinking, "thinking_can_disable", None) if thinking is not None else None
+    return True if can_disable is None else can_disable(model)
 
 
 def _string_values(value: Any, found: set[str]) -> set[str]:
@@ -113,8 +143,73 @@ def applied_thinking_level_of(
     return applied_thinking_levels(thinking, model).get(level)
 
 
+def median_thinking_level(levels: Sequence[ThinkingLevel]) -> ThinkingLevel | None:
+    """The middle one of listed levels, the lower of the two middle ones for an even count: the default of a
+    model whose default is not documented (MMSP-RFC-0014 §3.3)."""
+    return levels[(len(levels) - 1) // 2] if levels else None
+
+
 def default_thinking_level_of(thinking: ClientThinking | None, model: str) -> ThinkingLevel | None:
-    """The listed level a request without ``thinking_level`` runs at; None where the client states none or
-    the model has no listed levels."""
-    level = thinking.default_thinking_level(model) if thinking is not None else None
-    return None if level is None else applied_thinking_level_of(thinking, model, level)
+    """
+    The default level of a model (MMSP-RFC-0014 §3.3): the listed level of the one its vendor documents,
+    else the median of its listed levels. None where the model has no listed levels, and for a client that
+    sends nothing without ``thinking_level`` (openai-chat).
+    """
+    if thinking is None or _omitted_by_default(thinking):
+        return None
+
+    documented = thinking.default_thinking_level(model)
+    if documented is None:
+        return median_thinking_level(thinking_levels_of(thinking, model))
+    return applied_thinking_level_of(thinking, model, documented)
+
+
+def thinking_can_disable_of(
+    thinking: ClientThinking | None, model: str, levels: Sequence[ThinkingLevel] | None = None
+) -> bool | None:
+    """Whether thinking can be turned off on this model, with ``none`` among these levels: False where
+    ``none`` is missing or only asks for the least thinking; None where no level is listed."""
+    if levels is None:
+        levels = thinking_levels_of(thinking, model)
+    if len(levels) == 0:
+        return None
+
+    return ThinkingLevel.NONE in levels and _client_can_disable(thinking, model)
+
+
+def thinking_fields_of(
+    thinking: ClientThinking | None, model: str, stated: Mapping[str, Any] | None = None
+) -> ThinkingFields:
+    """
+    The thinking fields of a model through a client: its listed levels, or the ones a registry row states,
+    with the default level, whether thinking can be turned off, and whether a request without a level sends
+    nothing.
+
+    Args:
+        thinking: The client's level mapping, or None for a client that sends no thinking parameter
+        model: The model id
+        stated: The levels and default a registry row states (``thinking_levels``,
+            ``default_thinking_level``), where it states them
+    """
+    stated = stated or {}
+    stated_levels = stated.get("thinking_levels")
+    if stated_levels is not None:
+        levels = list(stated_levels)
+    elif _omitted_by_default(thinking):
+        levels = []
+    else:
+        levels = thinking_levels_of(thinking, model)
+    if len(levels) == 0:
+        return {}
+
+    default_level = stated.get("default_thinking_level")
+    if default_level is None:
+        default_level = default_thinking_level_of(thinking, model)
+    fields: ThinkingFields = {"thinking_levels": levels}
+    if default_level is not None and default_level in levels:
+        fields["default_thinking_level"] = default_level
+    fields["thinking_can_disable"] = thinking_can_disable_of(thinking, model, levels)
+    if _omitted_by_default(thinking):
+        fields["thinking_omitted_by_default"] = True
+
+    return fields

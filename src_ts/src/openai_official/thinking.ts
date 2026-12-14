@@ -17,6 +17,7 @@
  * model (MMSP-RFC-0014). It imports no SDK, so the registry can read it.
  */
 
+import { THINKING_LEVELS } from "../thinkingLevels";
 import { ThinkingLevel } from "../types";
 
 /**
@@ -31,6 +32,27 @@ import { ThinkingLevel } from "../types";
  * gpt-5-mini verified live 2026-11-19), hence the dot in "gpt-5.".
  */
 const NONE_EFFORT_MODELS = ["gpt-5.", "gpt-6-luna", "gpt-6.1-terra"];
+
+/**
+ * The lowest and highest effort of the models that take fewer than the others, first match
+ * first. GPT-5.4 Pro and GPT-5.5 Pro take only "medium" to "xhigh", and GPT-5.4, its Mini and
+ * Nano, and GPT-5.5 stop at "xhigh" ("Unsupported value: 'max' is not supported with the 'gpt-5.4'
+ * model. Supported values are: 'none', 'low', 'medium', 'high', and 'xhigh'.", and "Supported
+ * values are: 'medium', 'high', and 'xhigh'." for the Pro models; verified live 2026-12-13).
+ */
+const EFFORT_RANGES: readonly (readonly [
+  readonly string[],
+  readonly [ThinkingLevel, ThinkingLevel],
+])[] = [
+  [
+    ["gpt-5.4-pro", "gpt-5.5-pro"],
+    [ThinkingLevel.MEDIUM, ThinkingLevel.XHIGH],
+  ],
+  [
+    ["gpt-5.4", "gpt-5.5"],
+    [ThinkingLevel.NONE, ThinkingLevel.XHIGH],
+  ],
+];
 
 /**
  * The models whose documented default effort is "medium": GPT-5.5 (llmsdk_docs/gpt5_5/docs/
@@ -50,12 +72,24 @@ const MEDIUM_DEFAULT_MODELS = [
  */
 export function convertThinkingLevelToEffort(
   model: string,
-  thinkingLevel: ThinkingLevel,
+  requested: ThinkingLevel,
 ): string {
   // family routing ignores case, so the generation markers do too
   const lowered = model.toLowerCase();
+  const effortRange = EFFORT_RANGES.find(([versions]) =>
+    versions.some((version) => lowered.includes(version)),
+  )?.[1];
+  let level = requested;
+  if (effortRange !== undefined) {
+    // a level outside what the model accepts runs at the nearest end of its range
+    const index = THINKING_LEVELS.indexOf(requested);
+    const [lowest, highest] = effortRange.map((end) =>
+      THINKING_LEVELS.indexOf(end),
+    );
+    level = THINKING_LEVELS[Math.min(Math.max(index, lowest), highest)];
+  }
   if (
-    thinkingLevel === ThinkingLevel.NONE &&
+    level === ThinkingLevel.NONE &&
     NONE_EFFORT_MODELS.some((version) => lowered.includes(version))
   ) {
     return "none";
@@ -69,7 +103,7 @@ export function convertThinkingLevelToEffort(
     [ThinkingLevel.XHIGH]: "xhigh",
     [ThinkingLevel.MAX]: "max",
   };
-  return mapping[thinkingLevel];
+  return mapping[level];
 }
 
 /**

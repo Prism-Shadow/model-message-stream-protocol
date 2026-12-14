@@ -48,6 +48,18 @@ export interface ClientThinking {
    * none, where the vendor documents it or a live call recorded it; undefined otherwise.
    */
   defaultThinkingLevel(model: string): ThinkingLevel | undefined;
+  /**
+   * Whether the parameters `none` sends turn thinking off; absent means they do. False where the
+   * lowest level only asks for the least thinking the model does (Gemini's "minimal", Claude Sonnet
+   * 5.5's "between_tools").
+   */
+  thinkingCanDisable?(model: string): boolean;
+  /**
+   * True for a client whose endpoint varies, so that a request without `thinking_level` sends no
+   * thinking parameter and leaves the level to the endpoint (openai-chat): it has no default level,
+   * and a registry row lists levels only where it states the ones its endpoint takes.
+   */
+  readonly omittedByDefault?: boolean;
 }
 
 /**
@@ -145,15 +157,93 @@ export function appliedThinkingLevelOf(
 }
 
 /**
- * The listed level a request without `thinking_level` runs at; undefined where the client states
- * none or the model has no listed levels.
+ * The middle one of listed levels, the lower of the two middle ones for an even count: the
+ * default of a model whose default is not documented (MMSP-RFC-0014 §3.3).
+ */
+export function medianThinkingLevel(
+  levels: readonly ThinkingLevel[],
+): ThinkingLevel | undefined {
+  return levels[Math.floor((levels.length - 1) / 2)];
+}
+
+/**
+ * The default level of a model (MMSP-RFC-0014 §3.3): the listed level of the one its vendor
+ * documents, else the median of its listed levels. Undefined where the model has no listed levels,
+ * and for a client that sends nothing without `thinking_level` (openai-chat).
  */
 export function defaultThinkingLevelOf(
   thinking: ClientThinking | null,
   model: string,
 ): ThinkingLevel | undefined {
-  const level = thinking?.defaultThinkingLevel(model);
-  return level === undefined
-    ? undefined
-    : appliedThinkingLevelOf(thinking, model, level);
+  if (thinking === null || thinking.omittedByDefault) return undefined;
+
+  const documented = thinking.defaultThinkingLevel(model);
+  return documented === undefined
+    ? medianThinkingLevel(thinkingLevelsOf(thinking, model))
+    : appliedThinkingLevelOf(thinking, model, documented);
+}
+
+/**
+ * Whether thinking can be turned off on this model, with `none` among these levels: false where
+ * `none` is missing or only asks for the least thinking; undefined where no level is listed.
+ */
+export function thinkingCanDisableOf(
+  thinking: ClientThinking | null,
+  model: string,
+  levels: readonly ThinkingLevel[] = thinkingLevelsOf(thinking, model),
+): boolean | undefined {
+  if (levels.length === 0) return undefined;
+
+  return (
+    levels.includes(ThinkingLevel.NONE) &&
+    (thinking?.thinkingCanDisable?.(model) ?? true)
+  );
+}
+
+/**
+ * The thinking fields of a model row (MMSP-RFC-0014 §3.5), each omitted where it does not apply.
+ */
+export interface ThinkingFields {
+  thinking_levels?: ThinkingLevel[];
+  default_thinking_level?: ThinkingLevel;
+  thinking_can_disable?: boolean;
+  thinking_omitted_by_default?: true;
+}
+
+/**
+ * The thinking fields of a model through a client: its listed levels, or the ones a registry row
+ * states, with the default level, whether thinking can be turned off, and whether a request
+ * without a level sends nothing.
+ *
+ * @param thinking - The client's level mapping, or null for a client that sends no thinking
+ *   parameter
+ * @param model - The model id
+ * @param stated - The levels and default a registry row states, where it states them
+ */
+export function thinkingFieldsOf(
+  thinking: ClientThinking | null,
+  model: string,
+  stated: {
+    thinking_levels?: readonly ThinkingLevel[];
+    default_thinking_level?: ThinkingLevel;
+  } = {},
+): ThinkingFields {
+  const levels = [
+    ...(stated.thinking_levels ??
+      (thinking?.omittedByDefault ? [] : thinkingLevelsOf(thinking, model))),
+  ];
+  if (levels.length === 0) return {};
+
+  const defaultLevel =
+    stated.default_thinking_level ?? defaultThinkingLevelOf(thinking, model);
+  return {
+    thinking_levels: levels,
+    ...(defaultLevel !== undefined && levels.includes(defaultLevel)
+      ? { default_thinking_level: defaultLevel }
+      : {}),
+    thinking_can_disable: thinkingCanDisableOf(thinking, model, levels),
+    ...(thinking?.omittedByDefault
+      ? { thinking_omitted_by_default: true as const }
+      : {}),
+  };
 }
