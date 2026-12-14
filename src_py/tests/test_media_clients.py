@@ -13,7 +13,7 @@
 # limitations under the License.
 
 
-"""The image, speech and transcription clients against a local server: what each request carries and what its answer becomes."""
+"""The image, speech, transcription and video clients against a local server: what each request carries and what its answer becomes."""
 
 import asyncio
 import base64
@@ -40,8 +40,15 @@ from mmsp import (
     UnsupportedContentError,
     UnsupportedOperationError,
     UnsupportedParameterError,
+    compute_cost,
+    empty_modality_counts,
+    list_supported_models,
+    text_counts,
 )
 from mmsp.abort_signal import AbortSignal
+from mmsp.dashscope_video.plugins import PLUGINS as VIDEO_PLUGINS
+from mmsp.openai_image.plugins import PLUGINS as IMAGE_PLUGINS
+from mmsp.plugin import enabled_plugins
 
 
 _PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 24
@@ -68,10 +75,31 @@ _IMAGE_ANSWERS: dict[str, dict[str, Any]] = {
             "total_tokens": 214,
         },
     },
+    # the reference edit of 2026-11-28: a 512x512 reference image and a prompt that recolors it
+    "gpt-image-2.6-flare": {
+        "created": 1795890000,
+        "background": "opaque",
+        "data": [{"b64_json": base64.b64encode(_PNG).decode()}],
+        "output_format": "png",
+        "quality": "low",
+        "size": "1024x1024",
+        "usage": {
+            "input_tokens": 1071,
+            "input_tokens_details": {"image_tokens": 1024, "text_tokens": 47},
+            "output_tokens": 824,
+            "output_tokens_details": {"image_tokens": 824, "text_tokens": 0},
+            "total_tokens": 1895,
+        },
+    },
     "bytedance-seed/seedream-5-0-flash": {
         "created": 1793813712,
         "data": [{"b64_json": base64.b64encode(_JPEG).decode(), "media_type": "image/jpeg"}],
         "usage": {"prompt_tokens": 15, "completion_tokens": 4096, "total_tokens": 4111, "cost": 0.018},
+    },
+    "bytedance-seed/seedream-5-5": {
+        "created": 1795900000,
+        "data": [{"b64_json": base64.b64encode(_JPEG).decode(), "media_type": "image/jpeg"}],
+        "usage": {"prompt_tokens": 40, "completion_tokens": 4096, "total_tokens": 4136, "cost": 0.036},
     },
     "seedream-5.0-lite": {
         "model": "doubao-seedream-5-0-260128",
@@ -82,6 +110,25 @@ _IMAGE_ANSWERS: dict[str, dict[str, Any]] = {
     "expired-link": {
         "data": [{"url": "{origin}/storage/expired.jpeg"}],
         "usage": {"generated_images": 1, "output_tokens": 16384, "total_tokens": 16384},
+    },
+    # OpenRouter splits Nano Banana's completion tokens: 1,120 of them the image's, 55 its thinking
+    # and the rest its text; TokenDance reports a Qwen image's size alone
+    "google/gemini-nano-banana-2.1": {
+        "created": 0,
+        "data": [{"b64_json": base64.b64encode(_JPEG).decode(), "media_type": "image/jpeg"}],
+        "usage": {
+            "prompt_tokens": 1152,
+            "completion_tokens": 1290,
+            "total_tokens": 2442,
+            "cost": 0.036603,
+            "prompt_tokens_details": {"cached_tokens": 0},
+            "completion_tokens_details": {"reasoning_tokens": 55, "image_tokens": 1120},
+        },
+    },
+    "qwen-image-2.1-turbo": {
+        "created": 1795890959,
+        "data": [{"url": "{origin}/storage/image.jpeg?Signature=abc"}],
+        "usage": {"width": 2048, "height": 2048, "image_count": 1},
     },
 }
 
@@ -161,7 +208,7 @@ class _MediaServer(BaseHTTPRequestHandler):
 
         body = json.loads(raw)
         self._record(body)
-        if self.path == "/v1/images/generations":
+        if self.path in ("/v1/images/generations", "/v1/images/edits"):
             origin = f"http://127.0.0.1:{self.server.server_address[1]}"
             answer = json.dumps(_IMAGE_ANSWERS[body["model"]]).replace("{origin}", origin).encode()
             self._send(200, "application/json", answer)
@@ -290,12 +337,12 @@ async def test_an_image_request_carries_the_model_prompt_and_size_alone(media_se
         (_PNG, "image/png"),
         (_PNG, "image/png"),
     ]
-    # OpenAI's input and output tokens, summed over the requests
+    # OpenAI's input and output tokens split by modality, summed over the requests
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 36,
+        "prompt_tokens": text_counts(36),
         "thoughts_tokens": None,
-        "response_tokens": 392,
+        "response_tokens": {**empty_modality_counts(), "image": 392},
     }
     assert events[-1]["finish_reason"] == "stop"
 
@@ -306,9 +353,10 @@ async def test_an_image_takes_its_media_type_and_openrouters_prompt_and_completi
 
     assert "size" not in _MediaServer.requests[0]["body"]
     assert [(item["data"], item["mime_type"]) for item in _done(events, "inline_data.done")] == [(_JPEG, "image/jpeg")]
+    # an input total without a split is text, an output total the images'
     assert (events[-1]["usage_metadata"]["prompt_tokens"], events[-1]["usage_metadata"]["response_tokens"]) == (
-        15,
-        4096,
+        text_counts(15),
+        {**empty_modality_counts(), "image": 4096},
     )
 
 
@@ -332,8 +380,187 @@ async def test_a_linked_image_is_downloaded_without_any_credential_and_typed_by_
     # TokenDance reports its output tokens alone
     assert (events[-1]["usage_metadata"]["prompt_tokens"], events[-1]["usage_metadata"]["response_tokens"]) == (
         None,
-        16384,
+        {**empty_modality_counts(), "image": 16384},
     )
+
+
+@pytest.mark.asyncio
+async def test_the_images_of_a_message_are_its_references_on_openais_json_edit_request(media_server: str):
+    reference = {
+        "role": "user",
+        "content_items": [
+            {"type": "text.done", "text": "Swap "},
+            {"type": "image_url.done", "image_url": "https://example.com/a.png"},
+            {"type": "text.done", "text": "the colors"},
+            {"type": "inline_data.done", "data": _PNG, "mime_type": "image/png"},
+        ],
+    }
+    events = await _run("gpt-image-2.6-flare", "openai-official", media_server, [reference, _text("A boat")], {})
+
+    # a URL goes as it is and inline bytes as a data URL; a message without images is generated
+    png_url = "data:image/png;base64," + base64.b64encode(_PNG).decode()
+    assert [(request["path"], request["body"]) for request in _MediaServer.requests] == [
+        (
+            "/v1/images/edits",
+            {
+                "model": "gpt-image-2.6-flare",
+                "prompt": "Swap the colors",
+                "images": [{"image_url": "https://example.com/a.png"}, {"image_url": png_url}],
+            },
+        ),
+        ("/v1/images/generations", {"model": "gpt-image-2.6-flare", "prompt": "A boat"}),
+    ]
+    assert len(_done(events, "inline_data.done")) == 2
+    # the reference's tokens are the prompt's images, summed over the two requests
+    assert events[-1]["usage_metadata"] == {
+        "cached_tokens": None,
+        "prompt_tokens": {**empty_modality_counts(), "text": 94, "image": 2048},
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "image": 1648},
+    }
+
+
+@pytest.mark.parametrize(
+    ("content_items", "error"),
+    [
+        ([{"type": "image_url.done", "image_url": "https://example.com/a.png"}], InvalidMessageError),
+        (
+            [
+                {"type": "text.done", "text": "Draw it"},
+                {"type": "inline_data.done", "data": _MP3, "mime_type": "audio/mpeg"},
+            ],
+            UnsupportedContentError,
+        ),
+    ],
+    ids=["image-without-prompt", "audio-beside-text"],
+)
+@pytest.mark.asyncio
+async def test_an_image_request_refuses_a_message_without_a_prompt_or_with_other_media(
+    content_items: list[dict[str, Any]], error: type[Exception], media_server: str
+):
+    client = AutoLLMClient(model="gpt-image-2.5-flare", api_key="sk-PROBE", base_url=media_server)
+
+    with pytest.raises(error):
+        [
+            event
+            async for event in client.streaming_response(
+                messages=[{"role": "user", "content_items": content_items}], config={}
+            )
+        ]
+    assert _MediaServer.requests == []
+
+
+async def _run_with_plugins_of(endpoint: str, model: str, base_url: str, messages: list[dict[str, Any]]) -> list[Any]:
+    """Run openai-image against the local server with the plugins the given endpoint enables."""
+    client = AutoLLMClient(model=model, client_type="openai-image", api_key="sk-PROBE", base_url=base_url)
+    sdk = client._client._client  # noqa: SLF001
+    client._client._plugins = enabled_plugins(IMAGE_PLUGINS, model, endpoint, sdk)  # noqa: SLF001
+    assert client._client._plugins  # noqa: SLF001
+    events = [event async for event in client.streaming_response(messages=messages, config={})]
+    assert_stream_grammar(events)
+    return events
+
+
+_REFERENCE = {
+    "role": "user",
+    "content_items": [
+        {"type": "text.done", "text": "Swap the colors"},
+        {"type": "image_url.done", "image_url": "https://example.com/a.png"},
+    ],
+}
+
+
+@pytest.mark.asyncio
+async def test_openrouter_takes_the_references_as_input_references_and_counts_seedreams_images(media_server: str):
+    events = await _run_with_plugins_of(
+        "https://openrouter.ai/api/v1", "bytedance-seed/seedream-5-0-flash", media_server, [_REFERENCE]
+    )
+
+    assert [(request["path"], request["body"]) for request in _MediaServer.requests] == [
+        (
+            "/v1/images/generations",
+            {
+                "model": "bytedance-seed/seedream-5-0-flash",
+                "prompt": "Swap the colors",
+                "input_references": [{"type": "image_url", "image_url": {"url": "https://example.com/a.png"}}],
+            },
+        )
+    ]
+    # Seedream bills by the image, generated and referenced, whatever tokens are reported
+    assert events[-1]["usage_metadata"] == {
+        "cached_tokens": None,
+        "prompt_tokens": {**empty_modality_counts(), "image": 1000},
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "image": 1000},
+    }
+
+
+@pytest.mark.asyncio
+async def test_seedream_5_5s_reference_images_are_counted_and_priced_as_openrouter_bills_them(media_server: str):
+    two_references = {
+        "role": "user",
+        "content_items": [
+            *_REFERENCE["content_items"],
+            {"type": "image_url.done", "image_url": "https://example.com/b.png"},
+        ],
+    }
+    events = await _run_with_plugins_of(
+        "https://openrouter.ai/api/v1", "bytedance-seed/seedream-5-5", media_server, [two_references, _text("A boat")]
+    )
+
+    usage = events[-1]["usage_metadata"]
+    assert usage == {
+        "cached_tokens": None,
+        "prompt_tokens": {**empty_modality_counts(), "image": 2000},
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "image": 2000},
+    }
+    # $0.02 per generated image and $0.008 per reference
+    row = next(
+        model
+        for model in list_supported_models()
+        if model["model"] == "bytedance-seed/seedream-5-5" and model["client"] == "openai-image"
+    )
+    assert compute_cost(usage, row["pricing"]) == pytest.approx(2 * 0.02 + 2 * 0.008)
+
+
+@pytest.mark.asyncio
+async def test_openrouters_output_splits_into_the_responses_image_and_text_and_the_thoughts(media_server: str):
+    events = await _run_with_plugins_of(
+        "https://openrouter.ai/api/v1", "google/gemini-nano-banana-2.1", media_server, [_text("A boat")]
+    )
+
+    assert _MediaServer.requests[0]["path"] == "/v1/images/generations"
+    assert events[-1]["usage_metadata"] == {
+        "cached_tokens": text_counts(0),
+        "prompt_tokens": text_counts(1152),
+        "thoughts_tokens": text_counts(55),
+        "response_tokens": {**empty_modality_counts(), "text": 115, "image": 1120},
+    }
+
+
+@pytest.mark.asyncio
+async def test_tokendance_takes_the_references_as_image_and_counts_its_images(media_server: str):
+    events = await _run_with_plugins_of(
+        "https://tokendance.space/gateway/v1", "qwen-image-2.1-turbo", media_server, [_REFERENCE, _text("A boat")]
+    )
+
+    post_reference, _, post_text, _ = _MediaServer.requests
+    assert (post_reference["path"], post_reference["body"]) == (
+        "/v1/images/generations",
+        {"model": "qwen-image-2.1-turbo", "prompt": "Swap the colors", "image": ["https://example.com/a.png"]},
+    )
+    assert (post_text["path"], post_text["body"]) == (
+        "/v1/images/generations",
+        {"model": "qwen-image-2.1-turbo", "prompt": "A boat"},
+    )
+    # every image of TokenDance's is billed per image and its input not at all, summed over the requests
+    assert events[-1]["usage_metadata"] == {
+        "cached_tokens": None,
+        "prompt_tokens": empty_modality_counts(),
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "image": 2000},
+    }
 
 
 @pytest.mark.asyncio
@@ -382,9 +609,9 @@ async def test_speech_streams_its_pcm_as_one_item_per_message_and_counts_the_inp
     # 15 + 18 UTF-8 bytes, as Fish Audio bills them
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 33,
+        "prompt_tokens": text_counts(33),
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
 
 
@@ -453,6 +680,22 @@ async def test_gemini_speech_on_an_openai_compatible_endpoint_defaults_its_voice
         {"model": "google/gemini-3.8-flash-tts", "input": "Hi", "voice": "Kore"},
         {"model": "google/gemini-3.8-flash-tts", "input": "Hi", "voice": "Puck"},
     ]
+
+
+@pytest.mark.asyncio
+async def test_gemini_speech_counts_25_audio_tokens_a_second_of_each_answer_rounded_up(media_server: str):
+    events = await _run(
+        "google/gemini-3.8-flash-tts", "openai-speech", media_server, [_text("Hi"), _text("Héllo")], {}
+    )
+
+    # each answer is 2,048 bytes of 16-bit PCM at 24 kHz mono, 0.043 s or 1.07 audio tokens, which counts 2; the
+    # input is still counted in UTF-8 bytes, 2 + 6
+    assert events[-1]["usage_metadata"] == {
+        "cached_tokens": None,
+        "prompt_tokens": text_counts(8),
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "audio": 4},
+    }
 
 
 @pytest.mark.parametrize("config", [{}, {"tts_config": None}, {"tts_config": []}], ids=["absent", "none", "empty"])
@@ -615,9 +858,9 @@ async def test_a_transcription_uploads_the_audio_as_it_is_and_counts_its_seconds
     assert [item["text"] for item in _done(events, "text.done")] == ["Hello.", "Hello."]
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 16,
+        "prompt_tokens": {**empty_modality_counts(), "audio": 16},
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
 
 
@@ -729,9 +972,9 @@ async def test_deepseek_speech_streams_its_pcm_as_one_item_per_message_and_count
     # 13 characters, then 4 Han characters and 2 others, then 4 Han characters and a space
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 13 + 10 + 9,
+        "prompt_tokens": text_counts(13 + 10 + 9),
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
     assert events[-1]["finish_reason"] == "stop"
 
@@ -793,9 +1036,9 @@ async def test_deepseek_transcription_uploads_the_file_alone_and_counts_its_seco
     # 5,720 ms is billed as 6 seconds, for each request
     assert events[-1]["usage_metadata"] == {
         "cached_tokens": None,
-        "prompt_tokens": 12,
+        "prompt_tokens": {**empty_modality_counts(), "audio": 12},
         "thoughts_tokens": None,
-        "response_tokens": 0,
+        "response_tokens": empty_modality_counts(),
     }
     assert events[-1]["finish_reason"] == "stop"
 
@@ -857,10 +1100,294 @@ async def test_a_media_client_refuses_fast_mode_and_what_it_cannot_send_before_a
     model: str, client_type: str, media_server: str
 ):
     client = AutoLLMClient(model=model, client_type=client_type, api_key="sk-PROBE", base_url=media_server)
-    image = {"role": "user", "content_items": [{"type": "image_url.done", "image_url": "https://example.com/a.png"}]}
+    pdf = {
+        "role": "user",
+        "content_items": [{"type": "inline_data.done", "data": b"%PDF-", "mime_type": "application/pdf"}],
+    }
 
     with pytest.raises(UnsupportedContentError):
-        [event async for event in client.streaming_response(messages=[image], config={})]
+        [event async for event in client.streaming_response(messages=[pdf], config={})]
     with pytest.raises(UnsupportedParameterError):
         [event async for event in client.streaming_response(messages=[_text("x")], config={"fast_mode": True})]
     assert _MediaServer.requests == []
+
+
+# --- dashscope-video: the task created, read until it ends, its video downloaded, the seconds billed
+
+_MP4 = b"\x00\x00\x00\x18ftypisom" + b"\x00" * 52
+
+# TokenDance's answers for happywan in the shape they returned live (api_captures/dashscope-video/,
+# 2026-12-11): the created task, the task while it runs and once it has succeeded; the failed task
+# is DashScope's documented one. The link is filled in with the local server's address.
+_TASK_ID = "30f6976e-d7c0-4a31-8b7d-44480ed9c73f"
+_CREATED = {"output": {"task_id": _TASK_ID, "task_status": "PENDING"}, "request_id": "72fb3f26"}
+_RUNNING = {
+    "request_id": "a5426942",
+    "model": "happywan",
+    "output": {
+        "task_id": _TASK_ID,
+        "task_status": "RUNNING",
+        "submit_time": "2026-12-12 05:23:32.877",
+        "scheduled_time": "2026-12-12 05:23:32.925",
+    },
+}
+_SUCCEEDED = {
+    "request_id": "bef45f0d",
+    "model": "happywan",
+    "output": {
+        "task_id": _TASK_ID,
+        "task_status": "SUCCEEDED",
+        "submit_time": "2026-12-12 05:23:32.877",
+        "scheduled_time": "2026-12-12 05:23:32.925",
+        "end_time": "2026-12-12 05:25:48.860",
+        "video_url": "{origin}/storage/video.mp4?Expires=1797110746&Signature=abc",
+        "orig_prompt": "A paper plane glides from left to right across a clear blue sky.",
+        "output_format": "mp4",
+    },
+    "usage": {
+        "duration": 2.0,
+        "SR": 480,
+        "video_count": 1,
+        "output_video_duration": 2.0,
+        "input_video_duration": 0.0,
+        "fps": 24,
+        "ratio": "16:9",
+    },
+}
+_FAILED = {
+    "request_id": "e5e57877",
+    "output": {
+        "task_id": _TASK_ID,
+        "task_status": "FAILED",
+        "code": "InvalidParameter",
+        "message": "The two modes are mutually exclusive.",
+    },
+}
+
+
+class _VideoServer(BaseHTTPRequestHandler):
+    """Records every request and answers as TokenDance's DashScope gateway does: the task runs for
+    one read and then succeeds, fails for the prompt "fail" and runs forever for the prompt "slow"."""
+
+    requests: list[dict[str, Any]] = []
+    prompt = ""
+
+    def _send(self, status: int, content_type: str, payload: bytes) -> None:
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(payload)))
+        self.end_headers()
+        self.wfile.write(payload)
+
+    def do_POST(self) -> None:  # noqa: N802 - the name is BaseHTTPRequestHandler's
+        body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        headers = {name.lower(): value for name, value in self.headers.items()}
+        type(self).requests.append({"method": "POST", "path": self.path, "headers": headers, "body": body})
+        type(self).prompt = body["input"].get("prompt", "")
+        self._send(200, "application/json", json.dumps(_CREATED).encode())
+
+    def do_GET(self) -> None:  # noqa: N802 - the name is BaseHTTPRequestHandler's
+        headers = {name.lower(): value for name, value in self.headers.items()}
+        reads = [request for request in type(self).requests if request["path"].endswith(f"/tasks/{_TASK_ID}")]
+        type(self).requests.append({"method": "GET", "path": self.path, "headers": headers, "body": None})
+        if self.path.startswith("/storage/video.mp4"):
+            self._send(200, "video/mp4", _MP4)
+            return
+        if type(self).prompt == "slow" or not reads:
+            task = _RUNNING
+        elif type(self).prompt == "fail":
+            task = _FAILED
+        else:
+            task = _SUCCEEDED
+        origin = f"http://127.0.0.1:{self.server.server_address[1]}"
+        self._send(200, "application/json", json.dumps(task).replace("{origin}", origin).encode())
+
+    def log_message(self, *args: object) -> None:
+        """Keep the request log out of the test output."""
+
+
+@pytest.fixture
+def video_server(monkeypatch: pytest.MonkeyPatch) -> Iterator[str]:
+    # the client under test reaches the local endpoint directly
+    for name in ("http_proxy", "https_proxy", "all_proxy", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+        monkeypatch.delenv(name, raising=False)
+    _VideoServer.requests = []
+    _VideoServer.prompt = ""
+    server = ThreadingHTTPServer(("127.0.0.1", 0), _VideoServer)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    try:
+        yield f"http://127.0.0.1:{server.server_address[1]}/v1"
+    finally:
+        server.shutdown()
+        server.server_close()
+
+
+def _video_client(base_url: str, endpoint: str | None = None) -> AutoLLMClient:
+    """happywan on the local server, read every 10 ms, with the plugins of the given endpoint."""
+    client = AutoLLMClient(model="happywan", client_type="dashscope-video", api_key="sk-PROBE", base_url=base_url)
+    client._client.poll_interval = 0.01  # noqa: SLF001
+    if endpoint is not None:
+        sdk = client._client._client  # noqa: SLF001
+        client._client._plugins = enabled_plugins(VIDEO_PLUGINS, "happywan", endpoint, sdk)  # noqa: SLF001
+        assert client._client._plugins  # noqa: SLF001
+    return client
+
+
+@pytest.mark.parametrize(
+    ("video_config", "parameters"),
+    [
+        (
+            {"aspect_ratio": "9:16", "resolution": "360p", "duration": 3},
+            {"resolution": "480P", "ratio": "9:16", "duration": 3},
+        ),
+        ({"resolution": "720p"}, {"resolution": "720P"}),
+        ({"resolution": "1080p", "aspect_ratio": "21:9"}, {"resolution": "1080P", "ratio": "21:9"}),
+        (None, {}),
+    ],
+)
+def test_a_video_config_is_sent_as_dashscopes_resolution_tier_ratio_and_duration(
+    video_config: dict[str, Any] | None, parameters: dict[str, Any]
+):
+    client = AutoLLMClient(model="happywan", client_type="dashscope-video", api_key="sk-PROBE")
+    config = {} if video_config is None else {"video_config": video_config}
+
+    assert client.transform_uni_config_to_model_config(config) == parameters
+
+
+@pytest.mark.parametrize("video_config", [{"resolution": "4K"}, {"aspect_ratio": "2:3"}, {"aspect_ratio": "3:2"}])
+def test_a_video_config_dashscope_has_no_tier_or_ratio_for_is_refused(video_config: dict[str, Any]):
+    client = AutoLLMClient(model="happywan", client_type="dashscope-video", api_key="sk-PROBE")
+
+    with pytest.raises(UnsupportedParameterError):
+        client.transform_uni_config_to_model_config({"video_config": video_config})
+
+
+@pytest.mark.asyncio
+async def test_a_tokendance_video_task_is_created_read_until_it_succeeds_and_its_video_downloaded(video_server: str):
+    client = _video_client(video_server, "https://tokendance.space/gateway/alibaba/happywan/v1")
+
+    events = [
+        event
+        async for event in client.streaming_response(
+            messages=[_text("A paper plane")],
+            config={"video_config": {"resolution": "360p", "duration": 2}},
+        )
+    ]
+
+    assert_stream_grammar(events)
+    create, *reads, download = _VideoServer.requests
+    assert create["path"] == "/v1/video-synthesis"
+    assert create["headers"]["authorization"] == "Bearer sk-PROBE"
+    assert create["headers"]["x-dashscope-async"] == "enable"
+    assert create["body"] == {
+        "model": "happywan",
+        "input": {"prompt": "A paper plane"},
+        "parameters": {"resolution": "480P", "duration": 2},
+    }
+    assert [read["path"] for read in reads] == [f"/v1/tasks/{_TASK_ID}"] * 2
+    # the link points at object storage: no credential goes there
+    assert download["path"].startswith("/storage/video.mp4?")
+    assert "authorization" not in download["headers"]
+    assert _done(events, "inline_data.done") == [{"type": "inline_data.done", "data": _MP4, "mime_type": "video/mp4"}]
+    usage = events[-1]["usage_metadata"]
+    assert usage == {
+        "cached_tokens": None,
+        "prompt_tokens": empty_modality_counts(),
+        "thoughts_tokens": None,
+        "response_tokens": {**empty_modality_counts(), "video": 2000},
+    }
+    assert events[-1]["finish_reason"] == "stop"
+    # TokenDance bills ¥0.828 a second at 1080P, the rate the row stores
+    row = next(model for model in list_supported_models(currency="CNY") if model["model"] == "happywan")
+    assert compute_cost(usage, row["pricing"]) == pytest.approx(2 * 0.828)
+
+
+@pytest.mark.asyncio
+async def test_a_video_task_on_dashscope_itself_is_created_on_dashscopes_path(video_server: str):
+    client = _video_client(video_server)
+
+    [event async for event in client.streaming_response(messages=[_text("A paper plane")], config={})]
+
+    assert _VideoServer.requests[0]["path"] == "/v1/services/aigc/video-generation/video-synthesis"
+    assert _VideoServer.requests[0]["body"]["parameters"] == {}
+
+
+@pytest.mark.asyncio
+async def test_the_images_and_audio_of_a_message_are_its_reference_media(video_server: str):
+    client = _video_client(video_server)
+    message = {
+        "role": "user",
+        "content_items": [
+            {"type": "text.done", "text": "The ball in image 1 bounces to audio 1"},
+            {"type": "image_url.done", "image_url": "https://example.com/ball.png"},
+            {"type": "inline_data.done", "data": _PNG, "mime_type": "image/png"},
+            {"type": "inline_data.done", "data": b"RIFF", "mime_type": "audio/wav"},
+        ],
+    }
+
+    [event async for event in client.streaming_response(messages=[message], config={})]
+
+    assert _VideoServer.requests[0]["body"]["input"] == {
+        "prompt": "The ball in image 1 bounces to audio 1",
+        "media": [
+            {"type": "reference_image", "url": "https://example.com/ball.png"},
+            {"type": "reference_image", "url": f"data:image/png;base64,{base64.b64encode(_PNG).decode()}"},
+            {"type": "reference_audio", "url": f"data:audio/wav;base64,{base64.b64encode(b'RIFF').decode()}"},
+        ],
+    }
+    assert "reference_task_type" not in _VideoServer.requests[0]["body"]["parameters"]
+
+
+@pytest.mark.asyncio
+async def test_a_video_reference_is_refused_before_any_request(video_server: str):
+    client = _video_client(video_server)
+    video = {"role": "user", "content_items": [{"type": "inline_data.done", "data": _MP4, "mime_type": "video/mp4"}]}
+
+    with pytest.raises(UnsupportedContentError):
+        [event async for event in client.streaming_response(messages=[video], config={})]
+    assert _VideoServer.requests == []
+
+
+@pytest.mark.asyncio
+async def test_a_failed_video_task_raises_with_its_code_and_message(video_server: str):
+    client = _video_client(video_server)
+
+    with pytest.raises(ProviderStreamError, match="FAILED: The two modes are mutually exclusive") as exc_info:
+        [event async for event in client.streaming_response(messages=[_text("fail")], config={})]
+    assert exc_info.value.code == "InvalidParameter"
+
+
+@pytest.mark.asyncio
+async def test_a_video_task_still_running_after_the_timeout_raises(video_server: str):
+    client = _video_client(video_server)
+    client._client.poll_timeout = 0.05  # noqa: SLF001
+
+    with pytest.raises(ProviderStreamError, match="still RUNNING") as exc_info:
+        [event async for event in client.streaming_response(messages=[_text("slow")], config={})]
+    assert exc_info.value.code == "RUNNING"
+
+
+@pytest.mark.asyncio
+async def test_an_abort_stops_reading_a_video_task(video_server: str):
+    client = _video_client(video_server)
+    client._client.poll_interval = 30.0  # noqa: SLF001
+    signal = AbortSignal()
+
+    reading = asyncio.create_task(anext(client.streaming_response(messages=[_text("slow")], config={}, signal=signal)))
+    await asyncio.sleep(0.2)
+    signal.abort("stop")
+
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(reading, 1.0)
+    assert [request["method"] for request in _VideoServer.requests] == ["POST"]
+
+
+@pytest.mark.asyncio
+async def test_dashscope_video_refuses_fast_mode_and_lists_no_models(video_server: str):
+    client = _video_client(video_server)
+
+    with pytest.raises(UnsupportedParameterError):
+        [event async for event in client.streaming_response(messages=[_text("x")], config={"fast_mode": True})]
+    with pytest.raises(UnsupportedOperationError):
+        await client.list_models()
+    assert _VideoServer.requests == []

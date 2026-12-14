@@ -3,9 +3,10 @@
 This directory snapshots Google's official documentation for the Gemini **Interactions API**
 (`POST /v1beta/interactions`, SDK `client.interactions.create`), the successor to
 `generateContent` for Gemini text, thinking, tool calling, image understanding, image generation
-(`gemini-nano-banana-2.1`, `gemini-3.1-flash-image`) and speech generation (`gemini-3.1-flash-tts-preview`). Pages were
+(`gemini-nano-banana-3`, `gemini-nano-banana-2.1`, `gemini-3.1-flash-image`) and speech generation (`gemini-3.1-flash-tts-preview`). Pages were
 fetched as raw markdown from https://ai.google.dev/ (`<page>.md.txt`) on 2026-09-16 (with updates on
-2026-11-19 for `gemini-nano-banana-2.1` and `image-generation.md`); Java/Go
+2026-11-19 for `gemini-nano-banana-2.1` and on 2026-12-09 for `gemini-nano-banana-3` and
+`image-generation.md`); Java/Go
 samples and prompt-writing guides were removed, everything else is verbatim.
 
 The snapshot describes the `steps` schema introduced by the May 2026 breaking change (the legacy
@@ -44,6 +45,13 @@ The snapshot describes the `steps` schema introduced by the May 2026 breaking ch
   URL inputs, with size limits
 - [image-generation.md](./docs/image-generation.md) - Nano Banana models, `response_format`
   image entries (`aspect_ratio`, `image_size`), thinking with interim images, interleaved output
+- [gemini-nano-banana-3.md](./docs/gemini-nano-banana-3.md) - Model card for Nano Banana 3
+  (`gemini-nano-banana-3`): alpha transparency, layer decomposition, segmentation, `1K` to `8K`
+  output, token limits (131,072 input / 65,536 output), thinking levels (`minimal`, `medium`,
+  `high`), pricing ($1.50 input / $7.50 text & thoughts / $30.00 image output per 1M tokens); the
+  card lists function calling and priority inference as unsupported, yet the API accepted both
+  live (2026-12-09): a function declaration got a `function_call` step and `service_tier:
+  "priority"` came back as `priority`
 - [gemini-nano-banana-2.1.md](./docs/gemini-nano-banana-2.1.md) - Model card for Nano Banana 2.1
   (`gemini-nano-banana-2.1`): capabilities, token limits (131,072 input / 32,768 output), thinking
   levels (`minimal`, `medium`, `high`), pricing ($1.50 input / $7.50 text & thoughts / $30.00 image
@@ -100,7 +108,29 @@ The snapshot describes the `steps` schema introduced by the May 2026 breaking ch
   (or a copy of the turn's own signature).
 - `usage.total_tokens = total_input_tokens + total_output_tokens + total_thought_tokens`;
   `total_input_tokens` includes `total_cached_tokens`.
-- `gemini-embedding-2` is rejected by the Interactions endpoint (404 model not found).
+- Usage of media answers (verified 2026-11-28; Omni 2026-11-06): `output_tokens_by_modality`
+  lists the image, audio or video tokens and never the text. `gemini-3.8-flash-tts` reports its
+  audio there and in `total_output_tokens`, 25 a second (68 for 2.72 s of 24 kHz PCM), and
+  `gemini-omni-1.2-flash` its video (5,793 for a 3 s 360p clip). `gemini-nano-banana-2.1` reports
+  1,120 image tokens for a 1K image, and its `total_output_tokens` holds them plus 126 to 249 other
+  output tokens (the text, if any), except with `thinking_summaries: "auto"`, where
+  `total_output_tokens` (193, 220, 221) and `total_tokens` leave the image out. A reference image
+  in `user_input` counts as 1,120 `image` input tokens and is edited as asked.
+- `gemini-embedding-2` is rejected by the Interactions endpoint (404 model not found). On
+  `embedContent` and `batchEmbedContents`, which the SDKs call, the API-key endpoint answers
+  `usageMetadata.promptTokenCount` (9 for one text, 17 for two) and no `metadata` (verified
+  2026-11-28); `google-genai` and `@google/genai` hand it on as `usage_metadata` /
+  `usageMetadata` from 3.1.0 and drop it before.
+
+## Protocol notes verified against the live API (2026-12-09, `gemini-nano-banana-3`)
+
+Where Nano Banana 3 differs from its model card ([gemini-nano-banana-3.md](./docs/gemini-nano-banana-3.md)):
+
+- The card lists priority inference as unsupported, but `service_tier: "priority"` is accepted and the interaction answers `service_tier: "priority"`.
+- The card lists function calling as unsupported, but a request with a function declaration returns a `function_call` step and status `requires_action`.
+- Thinking levels: `minimal`, `medium` and `high` are accepted; `low` and `xhigh` answer 400 ("Thinking level THINKING_LEVEL_LOW is not supported for this model."), as on Nano Banana 2.1.
+
+MMSP changes nothing for either difference: it already sends `service_tier: "priority"` for `fast_mode` on this client, and its image cases send no tools.
 
 ## Vertex AI (verified 2026-09-17)
 
@@ -126,6 +156,11 @@ The snapshot describes the `steps` schema introduced by the May 2026 breaking ch
 - `streamGenerateContent` serves `gemini-3.8-flash` (thinking, a tool call and its replayed
   turn), `gemini-3.1-flash-image` and `gemini-3.1-flash-tts-preview`. Every chunk carries a
   `usageMetadata` holding only `trafficType`; the token counts arrive with the finish reason.
+- Its `candidatesTokensDetails` list every output modality and `candidatesTokenCount` sums them
+  (verified 2026-11-28): `gemini-3.1-flash-image` reported `TEXT` 34 and `IMAGE` 1,120 (1K) beside
+  `thoughtsTokenCount` 633, and `IMAGE` 747 for a 512 image edited from a reference image (1,120
+  `IMAGE` prompt tokens); `gemini-3.8-flash-tts` reported `AUDIO` 76 for 3.04 s of 24 kHz PCM and
+  no `thoughtsTokenCount`.
 - `embedContent` takes one content per request: two `contents` → 400
   `Unknown name "contents"`, and both SDKs refuse a second content before sending. The response
   carries no `metadata`; its `usageMetadata.promptTokenCount` reaches the SDKs as

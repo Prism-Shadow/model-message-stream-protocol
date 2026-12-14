@@ -25,7 +25,6 @@ import {
   InvalidMessageError,
   ProviderStreamError,
   RoutingError,
-  UnknownEventError,
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
@@ -34,6 +33,7 @@ import {
   EventType,
   FinishReason,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -41,9 +41,9 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import { isDebugEnabled, resolveCredentials, speakerTurns } from "../utils";
-
-type GeminiThinkingLevel = "minimal" | "low" | "medium" | "high" | "xhigh";
+import { resolveCredentials, speakerTurns, splitModalityCounts } from "../utils";
+import * as googleThinking from "./thinking";
+import type { GeminiThinkingLevel } from "./thinking";
 
 type InteractionRequest = Omit<
   Interactions.CreateModelInteractionParamsStreaming,
@@ -67,6 +67,7 @@ type TextImageBlocks = NonNullable<Interactions.ThoughtStep["summary"]>;
  * generations), so this client rejects them instead of sending a no-op.
  */
 export class GoogleOfficialClient extends LLMClient {
+  protected static _thinking = googleThinking;
   protected _model: string;
   private _client: GoogleGenAI;
 
@@ -166,117 +167,13 @@ export class GoogleOfficialClient extends LLMClient {
     }
   }
 
-  // Gemini thinking levels from weakest to strongest, used to pick the
-  // closest supported level when a model rejects the requested one.
-  private static readonly GEMINI_LEVEL_ORDER: GeminiThinkingLevel[] = [
-    "minimal",
-    "low",
-    "medium",
-    "high",
-    "xhigh",
-  ];
-
-  // The models that still take "minimal". Gemini 2.5, every Pro model, 3.7 onward and Gemini 4
-  // refuse it with a 400, so a model matched by no row gets the low/medium/high that all of them
-  // take, and a new generation inherits the newest one's levels rather than the oldest's.
-  private static readonly MINIMAL_THINKING_MODELS: readonly string[] = [
-    "gemini-3-flash",
-    "gemini-3.1-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3.6-flash",
-    "gemini-robotics",
-  ];
-
-  /**
-   * Thinking levels the target model accepts (llmsdk_docs/gemini4/docs/thinking.md).
-   *
-   * An empty array means the model rejects the thinking_level parameter
-   * entirely, so it must be omitted from the request.
-   */
-  private _supportedThinkingLevels(): GeminiThinkingLevel[] {
-    // family routing ignores case, so the generation markers do too
-    const model = this._model.toLowerCase();
-    if (model.includes("gemini-omni")) {
-      // "minimal" and "medium" are refused: "Allowed values are: high, low." (verified live 2026-11-06)
-      return ["low", "high"];
-    }
-    if (model.includes("gemini-nano-banana")) {
-      // "low" and "xhigh" are refused: "Allowed values are: high, medium, minimal." (verified live 2026-11-19)
-      return ["minimal", "medium", "high"];
-    }
-    if (model.includes("-image")) {
-      return ["minimal", "high"];
-    }
-    if (
-      ["gemini-3-pro", "gemini-2.5"].some((version) => model.includes(version))
-    ) {
-      // "medium" is refused too: "Allowed values are: high, low." (2.5 Flash and Pro verified live 2026-11-19)
-      return ["low", "high"];
-    }
-    if (
-      ["gemini-4-hydrogen", "gemini-4-neon"].some((version) =>
-        model.includes(version),
-      )
-    ) {
-      // the generations with "xhigh"; "minimal" and "max" are refused (verified live 2026-11-16 and 2026-11-19)
-      return ["low", "medium", "high", "xhigh"];
-    }
-    if (
-      GoogleOfficialClient.MINIMAL_THINKING_MODELS.some((version) =>
-        model.includes(version),
-      )
-    ) {
-      return ["minimal", "low", "medium", "high"];
-    }
-    return ["low", "medium", "high"];
-  }
-
   /**
    * Convert ThinkingLevel enum to the closest Gemini thinking level the model supports.
    */
   private _convertThinkingLevel(
     thinkingLevel: ThinkingLevel | undefined,
   ): GeminiThinkingLevel | undefined {
-    if (!thinkingLevel) return undefined;
-
-    const mapping: { [key: string]: GeminiThinkingLevel } = {
-      [ThinkingLevel.NONE]: "minimal",
-      [ThinkingLevel.LOW]: "low",
-      [ThinkingLevel.MEDIUM]: "medium",
-      [ThinkingLevel.HIGH]: "high",
-      [ThinkingLevel.XHIGH]: "xhigh",
-      // Gemini stops at "xhigh", which only Hydrogen and Neon take; the clamping below runs both
-      // top levels at "high" on every other model
-      [ThinkingLevel.MAX]: "xhigh",
-    };
-    const level = mapping[thinkingLevel];
-    if (level === undefined) {
-      return undefined;
-    }
-    const supported = this._supportedThinkingLevels();
-    if (supported.length === 0) {
-      // A model that takes no thinking_level at all has nothing to clamp onto, so the
-      // parameter is omitted rather than turned into a failed request. thinking_summary
-      // is unaffected -- thinking_summaries still rides along.
-      return undefined;
-    }
-    if (supported.includes(level)) {
-      return level;
-    }
-    // Degrade silently to the nearest supported level; ties round up,
-    // e.g. MEDIUM becomes HIGH on gemini-3-pro and NONE maps to LOW on
-    // gemini-3.7-flash. `supported` is non-empty here, so the
-    // initial-value-less reduce cannot throw.
-    const order = GoogleOfficialClient.GEMINI_LEVEL_ORDER;
-    const index = order.indexOf(level);
-    return supported.reduce((best, candidate) => {
-      const bestDistance = Math.abs(order.indexOf(best) - index);
-      const candidateDistance = Math.abs(order.indexOf(candidate) - index);
-      if (candidateDistance !== bestDistance) {
-        return candidateDistance < bestDistance ? candidate : best;
-      }
-      return order.indexOf(candidate) > order.indexOf(best) ? candidate : best;
-    });
+    return googleThinking.convertThinkingLevel(this._model, thinkingLevel);
   }
 
   /**
@@ -726,11 +623,8 @@ export class GoogleOfficialClient extends LLMClient {
         });
       } else if (step.type === "thought" || step.type === "model_output") {
         // their content arrives in the step's deltas
-      } else if (isDebugEnabled()) {
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+      } else {
+        this._skipUnrecognized(modelOutput, step.type);
       }
     } else if (modelOutput.event_type === "step.delta") {
       const itemId = String(modelOutput.index);
@@ -807,11 +701,8 @@ export class GoogleOfficialClient extends LLMClient {
           mime_type: `${delta.mime_type || "audio/l16"}; rate=${delta.sample_rate}; channels=${delta.channels}`,
           fidelity: { item_id: itemId },
         });
-      } else if (isDebugEnabled()) {
-        throw new UnknownEventError({
-          client: this.constructor.name,
-          event: JSON.stringify(modelOutput),
-        });
+      } else {
+        this._skipUnrecognized(modelOutput, delta.type);
       }
     } else if (modelOutput.event_type === "interaction.completed") {
       eventType = "stop";
@@ -822,15 +713,66 @@ export class GoogleOfficialClient extends LLMClient {
       };
       finishReason = statusMapping[modelOutput.interaction.status] || "unknown";
       const usage = modelOutput.interaction.usage;
-      // total_input_tokens includes the cached tokens; total_output_tokens excludes the thoughts
+      // Each total is split by its *_by_modality list (MMSP-RFC-0012 §3): the image, video and
+      // audio tokens in their own keys and the rest, text and documents, in text. total_input_tokens
+      // and input_tokens_by_modality include the cached tokens; total_output_tokens excludes the
+      // thoughts and holds the media tokens, except that an image streamed with thought summaries is
+      // left out of it (193 output tokens beside 1,120 image tokens, verified live 2026-11-28), so a
+      // total below its media tokens is the text alone. Each grounding query is a billed tool call.
+      // total_tool_use_tokens counts the prompts of built-in tools, which no request enables (0 in
+      // every capture)
+      const media = (
+        modalities: { modality?: string; tokens?: number }[] | undefined,
+      ) => {
+        const tokens = (modality: string) =>
+          (modalities ?? [])
+            .filter((entry) => entry.modality === modality)
+            .reduce((sum, entry) => sum + (entry.tokens ?? 0), 0);
+        return {
+          image: tokens("image"),
+          video: tokens("video"),
+          audio: tokens("audio"),
+        };
+      };
+      const cachedMedia = media(usage?.cached_tokens_by_modality);
+      const inputMedia = media(usage?.input_tokens_by_modality);
+      const outputMedia = media(usage?.output_tokens_by_modality);
+      const groundingCalls = (usage?.grounding_tool_count ?? []).reduce(
+        (sum, entry) => sum + (entry.count ?? 0),
+        0,
+      );
       usageMetadata = {
-        cached_tokens: usage?.total_cached_tokens ?? null,
+        cached_tokens:
+          usage?.total_cached_tokens != null
+            ? splitModalityCounts(usage.total_cached_tokens, cachedMedia)
+            : null,
         prompt_tokens:
           usage?.total_input_tokens != null
-            ? usage.total_input_tokens - (usage.total_cached_tokens || 0)
+            ? splitModalityCounts(
+                usage.total_input_tokens - (usage.total_cached_tokens || 0),
+                {
+                  image: Math.max(inputMedia.image - cachedMedia.image, 0),
+                  video: Math.max(inputMedia.video - cachedMedia.video, 0),
+                  audio: Math.max(inputMedia.audio - cachedMedia.audio, 0),
+                },
+              )
             : null,
-        thoughts_tokens: usage?.total_thought_tokens ?? null,
-        response_tokens: usage?.total_output_tokens ?? null,
+        thoughts_tokens:
+          usage?.total_thought_tokens != null
+            ? textCounts(usage.total_thought_tokens)
+            : null,
+        response_tokens:
+          usage?.total_output_tokens != null ||
+          outputMedia.image + outputMedia.video + outputMedia.audio > 0 ||
+          groundingCalls > 0
+            ? {
+                ...splitModalityCounts(
+                  usage?.total_output_tokens ?? 0,
+                  outputMedia,
+                ),
+                tool: groundingCalls,
+              }
+            : null,
       };
     } else if (modelOutput.event_type === "error" && modelOutput.error) {
       // Neither Interactions SDK raises on an error event inside an open stream, so the provider's
@@ -850,11 +792,8 @@ export class GoogleOfficialClient extends LLMClient {
     ) {
       // the interaction's lifecycle carries nothing universal, and a step needs no stop: its
       // last item is done when the next step begins or the stream ends
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
+    } else {
+      this._skipUnrecognized(modelOutput);
     }
     // the API adds event, step and delta types over time, and killing a long generation
     // over one costs more than dropping it
@@ -935,7 +874,10 @@ export class GoogleOfficialClient extends LLMClient {
         })) ?? [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: result.metadata?.billableCharacterCount ?? null,
+        prompt_tokens:
+          result.metadata?.billableCharacterCount != null
+            ? textCounts(result.metadata.billableCharacterCount)
+            : null,
         thoughts_tokens: null,
         response_tokens: null,
       },

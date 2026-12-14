@@ -24,7 +24,38 @@ from openai import Omit
 
 from .credentials import CLIENT_CREDENTIALS, environment_credential
 from .errors import ApiKeyRequiredError, InvalidMessageError
-from .types import UsageMetadata
+from .types import ModalityCounts, UsageMetadata, sum_modality_counts
+
+
+def split_modality_counts(
+    total: int, *, image: int | None = None, video: int | None = None, audio: int | None = None
+) -> ModalityCounts:
+    """
+    One usage bucket from a vendor's total and the media tokens its details list (MMSP-RFC-0012 §3).
+
+    Each medium goes in its own key and the rest of the total, the text, in ``text``. A total below the media it
+    should hold left them out, so it is the text alone.
+
+    Args:
+        total (int): The bucket's total as the vendor reports it.
+        image (int | None): The image tokens of the vendor's breakdown; None is 0.
+        video (int | None): The video tokens of the vendor's breakdown; None is 0.
+        audio (int | None): The audio tokens of the vendor's breakdown; None is 0.
+
+    Returns:
+        ModalityCounts: The bucket split by modality, with no tool calls.
+    """
+    image = image or 0
+    video = video or 0
+    audio = audio or 0
+    media_tokens = image + video + audio
+    return {
+        "text": total - media_tokens if total >= media_tokens else total,
+        "image": image,
+        "video": video,
+        "audio": audio,
+        "tool": 0,
+    }
 
 
 def fix_openrouter_usage_metadata(usage_metadata: UsageMetadata, base_url: str) -> UsageMetadata:
@@ -41,8 +72,14 @@ def fix_openrouter_usage_metadata(usage_metadata: UsageMetadata, base_url: str) 
         UsageMetadata: The fixed usage metadata.
     """
     fixed_usage_metadata = usage_metadata.copy()
-    if "openrouter.ai" in base_url and fixed_usage_metadata["response_tokens"] < 0:
-        fixed_usage_metadata["response_tokens"] += fixed_usage_metadata["thoughts_tokens"] or 0
+    # the response's text is what remains of the completion tokens after the reasoning (and any media), so it
+    # falls below zero when the reasoning was left out of them
+    response = fixed_usage_metadata["response_tokens"]
+    if "openrouter.ai" in base_url and response and response["text"] < 0:
+        fixed_usage_metadata["response_tokens"] = {
+            **response,
+            "text": response["text"] + sum_modality_counts(fixed_usage_metadata["thoughts_tokens"]),
+        }
 
     return fixed_usage_metadata
 
@@ -329,6 +366,43 @@ def exceeds_openai_patch_limit(image_url: str) -> bool:
         width = math.floor(width * _OPENAI_ORIGINAL_MAX_SIDE / longest + 0.5)
         height = math.floor(height * _OPENAI_ORIGINAL_MAX_SIDE / longest + 0.5)
     return math.ceil(width / 32) * math.ceil(height / 32) > _OPENAI_PATCH_LIMIT
+
+
+# The container types the OpenAI Responses API reads audio in, by the MIME types that name them: WAV,
+# MP3, M4A, WebM and Ogg, whose container carries its own format
+# (developers.openai.com/api/docs/guides/audio-understanding and the `input_audio` part of the
+# Responses reference, read 2026-12-11). Raw PCM is left out: the API needs its sample rate, which a
+# MIME type need not carry.
+_OPENAI_AUDIO_TYPES = {
+    "audio/wav": "audio/wav",
+    "audio/wave": "audio/wav",
+    "audio/x-wav": "audio/wav",
+    "audio/mpeg": "audio/mpeg",
+    "audio/mp3": "audio/mpeg",
+    "audio/mp4": "audio/mp4",
+    "audio/m4a": "audio/mp4",
+    "audio/x-m4a": "audio/mp4",
+    "audio/webm": "audio/webm",
+    "audio/ogg": "audio/ogg",
+}
+
+
+def openai_audio_part(data: bytes, mime_type: str) -> dict[str, str] | None:
+    """
+    The OpenAI Responses API's audio input part for audio bytes: an `input_audio` part holding a base64
+    data URL, which the API takes in a user message only.
+
+    Args:
+        data (bytes): The audio file's bytes.
+        mime_type (str): The MIME type of the `inline_data` item.
+
+    Returns:
+        dict[str, str] | None: The part, or None for a type the API does not read.
+    """
+    audio_type = _OPENAI_AUDIO_TYPES.get(mime_type.split(";")[0].strip().lower())
+    if audio_type is None:
+        return None
+    return {"type": "input_audio", "audio_url": f"data:{audio_type};base64,{base64.b64encode(data).decode('ascii')}"}
 
 
 def openai_image_detail(model: str, image_url: str) -> Literal["high"] | None:

@@ -12,15 +12,13 @@ To meet developers' needs for the Anthropic API ecosystem, our API now supports 
 
 ### 1. Install Anthropic SDK
 
-<CodeGroup>
-  ```bash Python theme={null}
-  pip install anthropic
-  ```
+```bash Python theme={null}
+pip install anthropic
+```
 
-  ```bash Node.js theme={null}
-  npm install @anthropic-ai/sdk
-  ```
-</CodeGroup>
+```bash Node.js theme={null}
+npm install @anthropic-ai/sdk
+```
 
 ### 2. Configure Environment Variables
 
@@ -28,6 +26,8 @@ To meet developers' needs for the Anthropic API ecosystem, our API now supports 
 export ANTHROPIC_BASE_URL=https://api.minimax.io/anthropic
 export ANTHROPIC_API_KEY=${YOUR_API_KEY}
 ```
+
+See [Configure Environment Variables](https://platform.minimax.io/docs/guides/quickstart-preparation.md#env-vars).
 
 ### 3. Call API
 
@@ -37,7 +37,7 @@ import anthropic
 client = anthropic.Anthropic()
 
 message = client.messages.create(
-    model="MiniMax-M3.1-Flash",
+    model="MiniMax-M4",
     output_config={"effort": "max"},
     max_tokens=4096,
     system="You are a helpful assistant.",
@@ -73,18 +73,9 @@ When using the Anthropic SDK, the following models are supported.
 
 | Model Name | Context Window | Description |
 | :- | :- | :- |
-| <span style={{whiteSpace:"nowrap"}}>MiniMax-M3.1-Flash</span> | 1,000,000 | **Frontier multimodal coding model with 1M context window and tunable thinking depth** |
+| MiniMax-M4 | 1,000,000 | **2.74T natively multimodal open-weight flagship with a 1M token context window and major advances in long-horizon coding.** |
+| MiniMax-M3.1-Flash | 1,000,000 | **Frontier multimodal coding model with 1M context window and tunable thinking depth** |
 | MiniMax-M3 | 1,000,000 | **Frontier multimodal coding model with 1M context window** |
-
-<Note>
-  For details on how tps (Tokens Per Second) is calculated, please refer to [FAQ > About APIs](/docs/faq/about-apis#q-how-is-tps-tokens-per-second-calculated-for-llms).
-</Note>
-
-<Note>
-  The Anthropic API compatibility interface currently only supports the
-  `MiniMax-M3.1-Flash` `MiniMax-M3` models. For other models, please use the standard MiniMax API
-  interface.
-</Note>
 
 ## Compatibility
 
@@ -94,19 +85,18 @@ When using the Anthropic SDK, we support the following input parameters:
 
 | Parameter | Support Status | Description |
 | :- | :- | :- |
-| `model` | Fully supported | supports `MiniMax-M3.1-Flash` `MiniMax-M3` models |
-| `messages` | Partial support | `MiniMax-M3.1-Flash` and `MiniMax-M3` support text, image, video, tool use, tool result, and thinking blocks. The M2.7, M2.5, M2.1, and M2 series support text and tool-call content blocks only; they do not support image or video input |
-| `max_tokens` | Fully supported | Maximum number of tokens to generate. Thinking tokens count toward it too, so a value that is too small yields `stop_reason: "max_tokens"` with no text output |
-| `stream` | Fully supported | Streaming response |
-| `system` | Fully supported | System prompt |
-| `temperature` | Fully supported | Range \[0, 2], controls output randomness, recommended value: 1 |
-| `tool_choice` | Fully supported | Tool selection strategy |
-| `tools` | Fully supported | Tool definitions |
-| `top_p` | Fully supported | Nucleus sampling parameter, range \[0, 1]. Default 0.95 for `MiniMax-M3.1-Flash` and `MiniMax-M3`, and 0.9 for M2.x models |
-| `metadata` | Fully Supported | Metadata |
-| `thinking` | Fully Supported | `MiniMax-M3.1-Flash` always thinks and returns `400` if `disabled` is sent. Thinking is off by default for `MiniMax-M3` and can be enabled with `adaptive`. Thinking cannot be disabled for M2.x models. |
-| `output_config.effort` | Fully Supported | Tunes thinking depth for `MiniMax-M3.1-Flash`. Accepts `low`, `medium`, `high`, `xhigh`, and `max`; defaults to `max` when omitted. |
-| `service_tier` | Fully Supported | Request admission tier. Supported values are `standard` and `priority`; if omitted, requests use `standard`. The `priority` [price](https://platform.minimax.io/docs/pricing/overview#models/text) is 1.5 times the `standard` price and ensures priority admission so the request is processed ahead of other requests, leading to faster responses and fewer failures. `MiniMax-M3.1-Flash` does not support this field. |
+| `model` | Supported | Model ID |
+| `messages` | Supported | Supports text, image, video, tool use, tool result, and thinking blocks |
+| `max_tokens` | Supported | Maximum number of tokens to generate. Thinking tokens count toward it too, so a value that is too small yields `stop_reason: "max_tokens"` with no text output |
+| `stream` | Supported | Streaming response |
+| `system` | Supported | System prompt |
+| `tool_choice` | Partial support | Tool selection strategy; only `auto` is supported |
+| `tools` | Supported | Tool definitions |
+| `metadata` | Supported | Metadata |
+| `thinking` | Supported | • `MiniMax-M4`, `MiniMax-M3.1-Flash`: always think; sending `disabled` returns `400` • `MiniMax-M3`: thinking is off by default and can be enabled with `adaptive` |
+| `output_config.effort` | Partial support | Tunes thinking depth; accepts `low`, `medium`, `high`, `xhigh`, and `max` • `MiniMax-M4`, `MiniMax-M3.1-Flash`: both default to `max` when omitted • `MiniMax-M3`: does not support tuning thinking depth and ignores this field |
+| `temperature` | Ignored | Fixed at 1; any value passed has no effect |
+| `top_p` | Ignored | Fixed at 0.95; any value passed has no effect. If passed, the value must be within (0, 1] |
 | `top_k` | Ignored | This parameter will be ignored |
 | `stop_sequences` | Ignored | This parameter will be ignored |
 | `mcp_servers` | Ignored | This parameter will be ignored |
@@ -119,23 +109,24 @@ The `thinking` parameter controls whether the model can emit `thinking` content 
 
 | Model | `thinking` omitted | `{"type": "adaptive"}` | `{"type": "disabled"}` |
 | :- | :- | :- | :- |
-| `MiniMax-M3.1-Flash` | Thinking on | Thinking on | **Returns `400`** — thinking cannot be disabled |
+| `MiniMax-M4`, `MiniMax-M3.1-Flash` | Thinking on | Thinking on | **Returns `400`** — thinking cannot be disabled |
 | `MiniMax-M3` | Thinking off | Thinking on | Thinking stays off |
-| M2.x | Thinking on | Thinking on | Accepted but ignored; thinking remains on |
 
-<Note>
-  The error returned for `thinking: {"type": "disabled"}`:
-
-  ```text theme={null}
-  model "MiniMax-M3.1-Flash" requires adaptive thinking; thinking.type="disabled" (including reasoning.effort=none) is not allowed (2013)
-  ```
-</Note>
+> [!NOTE]
+>
+> The error returned for `thinking: {"type": "disabled"}`:
+>
+> ```text theme={null}
+> model "MiniMax-M4" requires adaptive thinking; thinking.type="disabled" (including reasoning.effort=none) is not allowed (2013)
+> ```
 
 When a response includes `thinking` blocks, preserve them unchanged in later turns, especially in tool-use conversations.
 
-### Thinking Depth Control (MiniMax-M3.1-Flash only)
+### Thinking Depth Control (MiniMax-M4 / MiniMax-M3.1-Flash)
 
-`MiniMax-M3.1-Flash` supports tuning thinking depth through `output_config.effort`, from `low` through `medium`, `high`, `xhigh`, to `max`. Higher levels make the model think more thoroughly, producing more thinking tokens at higher latency. When omitted, `output_config.effort` defaults to `max`.
+`MiniMax-M4` and `MiniMax-M3.1-Flash` support tuning thinking depth through `output_config.effort`, from `low` through `medium`, `high`, `xhigh`, to `max`; both default to `max` when omitted. Higher levels make the model think more thoroughly, producing more thinking tokens at higher latency.
+
+`MiniMax-M3` does not support tuning thinking depth and ignores `output_config.effort`.
 
 `none` is not supported and returns `400`.
 
@@ -144,7 +135,7 @@ curl https://api.minimax.io/anthropic/v1/messages \
   -H "Authorization: Bearer <MINIMAX_API_KEY>" \
   -H "Content-Type: application/json" \
   -d '{
-    "model": "MiniMax-M3.1-Flash",
+    "model": "MiniMax-M4",
     "max_tokens": 2048,
     "output_config": { "effort": "max" },
     "messages": [{ "role": "user", "content": "Hi, how are you?" }]
@@ -155,14 +146,28 @@ curl https://api.minimax.io/anthropic/v1/messages \
 
 | Field Type | Support Status | Description |
 | :- | :- | :- |
-| `type="text"` | Fully supported | Text messages |
-| `type="image"` | M3.1-Flash / M3 only | Image input via URL or base64. Supports JPEG, PNG, GIF, WEBP |
-| `type="video"` | M3.1-Flash / M3 only | Video input via URL, base64, or `mm_file://{file_id}`. Supports MP4, AVI, MOV, MKV |
-| `type="tool_use"` | Fully supported | Tool calls |
-| `type="tool_result"` | Fully supported | Tool call results |
-| `type="thinking"` | Fully supported | Reasoning content. Return the block unchanged in multi-turn thinking conversations |
+| `type="text"` | Supported | Text messages |
+| `type="image"` | Supported | Image input via URL or base64. Supports JPEG, PNG, GIF, WEBP |
+| `type="video"` | Supported | Video input via URL, base64, or `mm_file://{file_id}`. Supports MP4, AVI, MOV, MKV |
+| `type="tool_use"` | Supported | Tool calls |
+| `type="tool_result"` | Supported | Tool call results |
+| `type="thinking"` | Supported | Reasoning content. Return the block unchanged in multi-turn thinking conversations |
 
-For `MiniMax-M3.1-Flash` and `MiniMax-M3`, URL or base64 videos can be up to 50 MB, images can be up to 10 MB, and the request body can be up to 64 MB. For larger videos, upload through the Files API and pass `mm_file://{file_id}`; Files API videos can be up to 512 MB.
+Image and video blocks accept `detail` (`low`, `default`, or `high`; defaults to `default`) and `max_long_side_pixel` in `source` to control scaling. Video blocks also accept `fps` in `source`; it defaults to 2 and accepts values from 0.2 to 5.
+
+### Input Limits
+
+| Item | Limit |
+| :- | :- |
+| Format | Images: JPEG, PNG, GIF, WEBP. Videos: MP4, AVI, MOV, MKV |
+| File size | With URL or base64 input, images can be up to 10 MB and videos up to 50 MB. For larger videos, upload through the Files API and pass `mm_file://{file_id}`; Files API videos can be up to 512 MB |
+| Request body | Up to 128 MB |
+| Count | Up to 200 images and 20 videos across all `messages` in one request, including previous turns |
+| Dimensions | Image and video width and height must be greater than 0, and the aspect ratio must not exceed 200:1 |
+| Video stream | Videos must contain a video stream; audio-only files are not supported |
+| Video duration | Greater than 0 and no longer than 30 minutes |
+| Sampled frames | The number of sampled frames is `round(duration × fps / 2) × 2`. It must be at least 2 and no more than the video's actual total frame count. It always fails when `duration × fps` is less than 1, and usually fails when `fps` exceeds the video's own frame rate |
+| Total video pixels | `scaled frame width × scaled frame height × sampled frames / 2` must not exceed 301,056,000. Frames are scaled by `detail` or `max_long_side_pixel`, with a longest-side limit of 504 for `low`, 672 for `default`, and 1288 for `high`. For example, a 16:9 video at `fps` 2 supports about 19 minutes with `default` and about 5 minutes with `high` |
 
 Image token usage depends on image size and content. Use this as a rough single-image heuristic; check `POST /anthropic/v1/messages/count_tokens` or response `usage` for exact usage:
 
@@ -172,7 +177,7 @@ Image token usage depends on image size and content. Use this as a rough single-
 | `default` | Often \~1k-3k tokens, up to \~5k |
 | `high` | Often several thousand tokens, up to \~15k+ |
 
-The Anthropic-compatible API also supports `POST /anthropic/v1/messages/count_tokens` for `MiniMax-M3.1-Flash` and `MiniMax-M3` token estimation. This endpoint returns input token usage without generating model output.
+The Anthropic-compatible API also supports `POST /anthropic/v1/messages/count_tokens` to estimate input token usage before a call, without generating model output.
 
 ## Examples
 
@@ -189,7 +194,7 @@ print("Thinking Process:")
 print("=" * 60)
 
 stream = client.messages.create(
-    model="MiniMax-M3.1-Flash",
+    model="MiniMax-M4",
     output_config={"effort": "max"},
     max_tokens=4096,
     system="You are a helpful assistant.",
@@ -230,12 +235,6 @@ print("\n")
 
 ## Important Notes
 
-<Warning>
-  1. The Anthropic API compatibility interface currently only supports the `MiniMax-M3.1-Flash` `MiniMax-M3` models
-
-  2. The `temperature` parameter range is \[0, 2], values outside this range will return an error
-
-  3. Some Anthropic parameters (such as `top_k`, `stop_sequences`, `mcp_servers`, `context_management`, `container`) will be ignored
-
-  4. `MiniMax-M3.1-Flash` and `MiniMax-M3` support image and video input through Anthropic-compatible content blocks
-</Warning>
+> [!WARNING]
+>
+> Some Anthropic parameters (such as `temperature`, `top_p`, `top_k`, `stop_sequences`, `mcp_servers`, `context_management`, `container`) will be ignored.

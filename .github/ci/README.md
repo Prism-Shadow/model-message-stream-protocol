@@ -24,7 +24,7 @@ Use **CI passed** as the required PR check. It runs even when no language jobs a
 
 `models.json` is shared by both test suites and grouped by the implementation client. Each case has `name`, `api_key_env`, optional `provider`, `client_type`, `base_url`, `slow`, and capability flags matching the Python `Model` fields. Omitted capabilities retain the test defaults. Use an explicit `client_type` for gateway model IDs without a known family. Group OpenAI embeddings under `openai-embedding`, including cases that use implicit official routing.
 
-Each vendor's official endpoint carries one text model, the smallest of its newest generation (`gpt-6-luna`, `claude-haiku-5-5`, `gemini-4-hydrogen`, `glm-5.3-flash`, `MiniMax-M3.1-Flash`, `deepseek-flash`, `kimi-k3.1-pro`), plus one case for each other modality it serves, such as image, TTS, transcription, video, embedding and web tools. Bedrock is the exception and keeps `global.anthropic.claude-sonnet-4-6`, the only model its key reaches ([MMSP-RFC-0002](../../design/rfcs/MMSP-RFC-0002-message-protocol.md)).
+Each vendor's official endpoint carries one text model, the smallest of its newest generation (`gpt-6-luna`, `claude-haiku-5-5`, `gemini-4-hydrogen`, `glm-5.4`, `MiniMax-M4`, `deepseek-flash`, `kimi-k3.1-pro`), plus one case for each other modality it serves, such as image, TTS, transcription, video, embedding and web tools. Bedrock is the exception and keeps `global.anthropic.claude-sonnet-4-6`, the only model its key reaches ([MMSP-RFC-0002](../../design/rfcs/MMSP-RFC-0002-message-protocol.md)).
 
 Add or update model cases here without changing the shared assertions in `test_client.py` or `client.test.ts`. `depends_on` records implementation dependencies, such as `openai-chat-vllm-adapter` depending on `openai-chat`. A new client group triggers full validation.
 
@@ -45,3 +45,9 @@ Check the planner without API access:
 python3 -m unittest discover -s .github/ci -p 'test_*.py'
 CHANGED_FILES='["src_py/mmsp/deepseek_official/client.py"]' python3 .github/ci/plan.py
 ```
+
+## Stream fixtures
+
+`stream-fixtures.json` is the offline corpus of upstream streams, shared by both test suites. Each fixture names its `protocol` (`responses`, `chat` or `messages`), the `base_url` and `model` it came from, the `client_types` that replay it, its `events`, and the `expected` done items, finish reason and usage. `source` says whether the stream was captured (with the `api_captures/` path), taken from the documentation, or synthesized. `test_unknown_events.py` and `unknown-events.test.ts` replay every fixture through each listed client with `MMSP_DEBUG` set, so an event, item, block or delta field the client neither maps nor lists as ignored fails the test.
+
+A capture of a new endpoint adds a fixture here: trim the lifecycle events' `response` objects to `id`, `model`, `status` and `usage`, and keep every other event as the wire sent it.

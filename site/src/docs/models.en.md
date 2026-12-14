@@ -10,13 +10,13 @@ Use exact model ids. A model id that begins with a known family names its offici
 
 | `client_type` | Models | Speaks | Key and endpoint |
 | --- | --- | --- | --- |
-| `openai-official` | `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.5`; `text-embedding-3-large`, `text-embedding-3-small`; `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2.5-flare`; `gpt-transcribe` | OpenAI Responses; Embeddings for `text-embedding-*`; Images for `gpt-image-*`; Audio Transcriptions for `gpt-transcribe` | `OPENAI_API_KEY` `OPENAI_BASE_URL` |
+| `openai-official` | `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.5`; `text-embedding-3-large`, `text-embedding-3-small`; `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2.5-flare`; `gpt-transcribe` | OpenAI Responses; Embeddings for `text-embedding-*`; Images for `gpt-image-*`; Audio Transcriptions for `gpt-transcribe` | `OPENAI_API_KEY` `OPENAI_BASE_URL` |
 | `anthropic-official` | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-1`, `claude-opus-5`, `claude-sonnet-5` | Anthropic Messages | `ANTHROPIC_API_KEY` `ANTHROPIC_BASE_URL` |
-| `google-official` | `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.1-pro-preview`; `gemini-nano-banana-2.1`, `gemini-3.1-flash-image`, `gemini-3.8-flash-tts`, `gemini-omni-1.2-flash`; `gemini-embedding-2` | Gemini Interactions | `GEMINI_API_KEY` `GEMINI_BASE_URL` |
-| `zai-official` | `glm-5.3`, `glm-5.3-flash`, `glm-5.2` | Chat Completions | `ZAI_API_KEY` `ZAI_BASE_URL` |
+| `google-official` | `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.1-pro-preview`; `gemini-nano-banana-3`, `gemini-nano-banana-2.1`, `gemini-3.1-flash-image`, `gemini-3.8-flash-tts`, `gemini-omni-1.2-flash`; `gemini-embedding-2` | Gemini Interactions | `GEMINI_API_KEY` `GEMINI_BASE_URL` |
+| `zai-official` | `glm-5.4`, `glm-5.3`, `glm-5.3-flash`, `glm-5.2` | Chat Completions | `ZAI_API_KEY` `ZAI_BASE_URL` |
 | `moonshot-official` | `kimi-k3.1-pro`, `kimi-k3.1-pro-highspeed`, `kimi-k3`, `kimi-k2.6` | Chat Completions | `MOONSHOT_API_KEY` `MOONSHOT_BASE_URL` |
 | `deepseek-official` | `deepseek-flash`, `deepseek-v4-pro`; `deepseek-search`, `deepseek-fetch`; `deepseek-tts`, `deepseek-asr` | Responses; Search and Fetch for `deepseek-search` and `deepseek-fetch`; speech and recognition for `deepseek-tts` and `deepseek-asr` | `DEEPSEEK_API_KEY` `DEEPSEEK_BASE_URL` |
-| `minimax-official` | `MiniMax-M3.1-Flash`, `MiniMax-M3` | Responses | `MINIMAX_API_KEY` `MINIMAX_BASE_URL` |
+| `minimax-official` | `MiniMax-M4`, `MiniMax-M3.1-Flash`, `MiniMax-M3` | Responses | `MINIMAX_API_KEY` `MINIMAX_BASE_URL` |
 | `jina-webtool` | `jina-search`, `jina-fetch` | Jina Search on `https://s.jina.ai`, Reader on `https://r.jina.ai` | `JINA_API_KEY` `JINA_BASE_URL` |
 
 Each row names the environment variables the client reads: the key, then the endpoint, which defaults to the vendor's own. An official client reads them whatever endpoint it is given, so it also serves a gateway that mirrors the vendor's API: OpenRouter serves `deepseek/deepseek-v4-pro` through `deepseek-official`, and SiliconFlow serves `Pro/moonshotai/Kimi-K2.6` through `moonshot-official`, each with the gateway's `base_url` and `api_key`.
@@ -27,7 +27,11 @@ Gemini 4 Neon (`gemini-4-neon`) and Gemini 4 Hydrogen (`gemini-4-hydrogen`) supp
 
 Gemini Omni 1.2 Flash (`gemini-omni-1.2-flash`) generates video: it answers with one `inline_data` item holding an MP4 with its audio, at Google's defaults (16:9, 720p, 10 seconds; about $0.70 a video) unless `video_config` sets the `aspect_ratio` (`16:9`, `9:16`), the `resolution` (`360p` to `4K`) or the `duration` (3 to 15 seconds). MMSP sends only the newest message, its text and images, and leaves `max_tokens` unsent, since the video's own tokens count against Google's limit. It supports `low` and `high` thinking: `none` and `low` run at `low`, the rest at `high`. `tools`, `tool_choice`, `image_config` and `fast_mode` raise `UnsupportedParameterError`.
 
-MiniMax-M3.1-Flash (`MiniMax-M3.1-Flash`) always thinks and supports `low` through `max` (default `max`). MMSP maps `none` to `low` and passes `xhigh` and `max` through. It has no priority tier and ignores `tool_choice: "none"`, so `fast_mode` and `tool_choice: "none"` raise `UnsupportedParameterError`.
+MiniMax-M4 (`MiniMax-M4`) and MiniMax-M3.1-Flash (`MiniMax-M3.1-Flash`) always think and support `low` through `max` (default `max`). MMSP maps `none` to `low` and passes `xhigh` and `max` through. They have no priority tier and ignore `tool_choice: "none"`, so `fast_mode` and `tool_choice: "none"` raise `UnsupportedParameterError`.
+
+GPT-6.3 Astra (`gpt-6.3-astra`, and `openai/gpt-6.3-astra` on OpenRouter) reads audio: an `inline_data` item with an `audio/*` MIME type in a user message goes out as the Responses API's `input_audio` part, in WAV, MP3, M4A, WebM or Ogg on `openai-official` and in WAV or MP3 on OpenRouter, which takes no other format. Audio on another GPT model, in an assistant message or in another format raises `UnsupportedContentError`. OpenAI reports no audio count in the usage, so its tokens are counted as text unless the server reports `audio_tokens`.
+
+GLM-5.4 (`glm-5.4`) keeps GLM-5.3's thinking contract (always on; `low`, `high` and `max`) and reads images, as `glm-5.3-flash` does; `zai-official` sends image items to these two GLMs only.
 
 ## Routing by model id
 
@@ -46,7 +50,7 @@ Without a `client_type`, the family the model id begins with names the client:
 
 The match ignores case, so `MiniMax-M3` routes. A gateway's id such as `moonshotai/kimi-k3`, or Amazon Bedrock's `global.anthropic.claude-fable-5`, begins with no family and needs its `client_type`. The environment variable `CLIENT_TYPE` names one for every client the code does not.
 
-The list in code is always current, with the base URL, the client, the modalities, the context window and the price of every entry:
+The list in code is always current, with the base URL, the client, the modalities, the context window, the price and the [thinking levels](/docs/configuration/#thinking_level) of every entry:
 
 <div class="code-group">
 
@@ -64,9 +68,11 @@ models = list_supported_models(currency="CNY")  # "USD" by default
 
 </div>
 
+An entry's `thinking` is what [`thinkingInfo`](/docs/configuration/#thinking_level) gives for its model and client: `levels`, the levels that send something different to its model, from lowest to highest, with `none` among them only where it turns thinking off; `default`, the one its vendor documents for a request without `thinking_level`, else the median of `levels`, a gateway entry taking the default its model's vendor documents where the entry lists it, as the same model has on the vendor's endpoint; and `applies_as`, the listed level each other level runs as. Every entry with levels has a default, so a host always stores and shows an explicit level. An `openai-chat` entry lists levels only where its endpoint is documented to take `reasoning_effort`, with the default the endpoint documents, and runs no other level as one of them. `thinking` is left out where no level applies, as on a model that never reasons.
+
 ## Compatible clients
 
-Thirteen compatible clients call any endpoint that serves their protocol. Name one with `client_type`, and give it the endpoint and its key together: as `base_url` and `api_key`, or as `OPENAI_BASE_URL` and `OPENAI_API_KEY` in the environment (the `ANTHROPIC_` pair for `ant-messages`, the `GEMINI_` pair for `google-genai`, the `DEEPSEEK_` pair for `deepseek-webtool`, `deepseek-speech` and `deepseek-transcription`, the `VLLM_` pair for `openai-chat-vllm-adapter`, the `MMSP_` pair for `mmsp`). A `base_url` other than the client's default endpoint without an `api_key` raises: the environment's key is not sent to an endpoint named in code ([the rule](/docs/client/)). `openai-chat-vllm-adapter` and `mmsp` call it keyless instead, because their servers may take no key; without either, they reach `http://127.0.0.1:8000/v1` and `http://127.0.0.1:25752/v1`.
+Fourteen compatible clients call any endpoint that serves their protocol. Name one with `client_type`, and give it the endpoint and its key together: as `base_url` and `api_key`, or as `OPENAI_BASE_URL` and `OPENAI_API_KEY` in the environment (the `ANTHROPIC_` pair for `ant-messages`, the `GEMINI_` pair for `google-genai`, the `DEEPSEEK_` pair for `deepseek-webtool`, `deepseek-speech` and `deepseek-transcription`, the `DASHSCOPE_` pair for `dashscope-video`, the `VLLM_` pair for `openai-chat-vllm-adapter`, the `MMSP_` pair for `mmsp`). A `base_url` other than the client's default endpoint without an `api_key` raises: the environment's key is not sent to an endpoint named in code ([the rule](/docs/client/)). `openai-chat-vllm-adapter` and `mmsp` call it keyless instead, because their servers may take no key; without either, they reach `http://127.0.0.1:8000/v1` and `http://127.0.0.1:25752/v1`.
 
 | `client_type` | Protocol | Served by |
 | --- | --- | --- |
@@ -74,7 +80,7 @@ Thirteen compatible clients call any endpoint that serves their protocol. Name o
 | `openai-chat` | OpenAI Chat Completions. `openai` is an alias. | Most gateways, SiliconFlow, vLLM |
 | `openai-chat-vllm-adapter` | Chat Completions as vLLM serves it. Maps `thinking_level` onto the template's own switches. | vLLM |
 | `openai-embedding` | OpenAI Embeddings | Any embedding endpoint |
-| `openai-image` | OpenAI Images, `/images/generations`: one image per message | OpenAI, OpenRouter, TokenDance |
+| `openai-image` | OpenAI Images, `/images/generations`, and `/images/edits` for a message with reference images: one image per message | OpenAI, OpenRouter, TokenDance |
 | `openai-speech` | OpenAI Audio Speech, `/audio/speech`: the audio streams as it is made | OpenAI, OpenRouter |
 | `openai-transcription` | OpenAI Audio Transcriptions, `/audio/transcriptions`: one audio item per message | OpenAI, OpenRouter |
 | `ant-messages` | Anthropic Messages | Anthropic, OpenRouter, DeepSeek, Z.AI, MiniMax |
@@ -82,6 +88,7 @@ Thirteen compatible clients call any endpoint that serves their protocol. Name o
 | `deepseek-webtool` | DeepSeek's web search and page fetch, `/v1/tools/search` and `/v1/tools/fetch` | DeepSeek, TokenDance |
 | `deepseek-speech` | DeepSeek's speech, `/v1/tools/tts`: raw PCM streams as it is made | DeepSeek |
 | `deepseek-transcription` | DeepSeek's recognition, `/v1/tools/asr`: one WAV or Ogg Opus item per message | DeepSeek, TokenDance |
+| `dashscope-video` | DashScope's asynchronous video synthesis, `/services/aigc/video-generation/video-synthesis` then `/tasks/{task_id}`: one video per message | DashScope, TokenDance |
 | `mmsp` | MMSP itself | An [MMSP server](/docs/server/) |
 
 Where a gateway serves more than one, prefer `openai-responses`. OpenRouter serves it for every model it hosts; SiliconFlow serves Chat Completions only.
@@ -127,7 +134,7 @@ Common base URLs, and the variable the examples read each key from:
 | ModelScope | `https://api-inference.modelscope.cn/v1` | `MODELSCOPE_API_KEY`: the account's access token |
 | vLLM | `http://127.0.0.1:8000/v1/` | `VLLM_API_KEY`, only when the server is started with one |
 
-TokenDance serves several protocols with one key. Its model list names the protocols of each model; pick a client that speaks one of them, such as `deepseek-v4.1-flash` through `openai-chat`, and the vendor's official client where TokenDance speaks the vendor's API: `kimi-k3` through `moonshot-official`, `glm-5.3` through `zai-official`.
+TokenDance serves several protocols with one key. Its model list names the protocols of each model; pick a client that speaks one of them, such as `qwen3.5-flash` through `openai-chat` or `ling-3.1-flash` through `ant-messages`, and the vendor's official client where TokenDance speaks the vendor's API: `kimi-k3` through `moonshot-official`, `glm-5.3` through `zai-official`. Its Responses path for DeepSeek streams the chain of thought on the summary channel, as an OpenAI-shaped server does, so `deepseek-v4.1-flash` takes `openai-responses`. The registry's TokenDance rows take `openai-chat`, which sends no thinking level, only where the gateway prices no other protocol for the model or its other protocols fail.
 
 OpenCode Go also serves several protocols with one key, each at its own base URL, and its docs name the protocol of each model: `openai-responses` for `gpt-6-luna`, `gpt-5.6-luna`, `grok-4.7` and the Muse Spark models; `ant-messages` at the Anthropic base for `claude-haiku-5-5`, `minimax-m3` and the Qwen models; `google-genai` at the Google base for `gemini-4-argon`; and `openai-chat` for the rest. On Fireworks AI, DashScope, Qwen Token Plan and Atlas Cloud every model takes `openai-chat`, and on ModelScope `openai-responses`. Penguin Go is an MMSP server, so its models take `mmsp`; a vLLM server's take `openai-chat-vllm-adapter`.
 
@@ -200,5 +207,6 @@ Every client speaks one protocol on the wire, whichever `client_type` reaches it
 | `deepseek-webtool`, and `deepseek-official` for `deepseek-search` and `deepseek-fetch` | `deepseek-webtool` |
 | `deepseek-speech`, and `deepseek-official` for `deepseek-tts` | `deepseek-speech` |
 | `deepseek-transcription`, and `deepseek-official` for `deepseek-asr` | `deepseek-transcription` |
+| `dashscope-video` | `dashscope-video` |
 | `jina-webtool` | `jina-webtool` |
 | `mmsp` | `mmsp` |

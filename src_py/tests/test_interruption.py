@@ -57,8 +57,8 @@ MODELS = {
 }
 
 # openai-embedding, the web tools, openai-image and the transcription clients answer with one
-# response, not a stream, and the speech clients stream audio, not text (test_media_clients.py
-# interrupts them)
+# response, not a stream, the speech clients stream audio, not text, and dashscope-video reads a
+# task until it ends (test_media_clients.py interrupts them)
 STREAMING_CLIENT_TYPES = [
     client_type
     for client_type in CLIENT_CREDENTIALS
@@ -72,6 +72,7 @@ STREAMING_CLIENT_TYPES = [
         "openai-transcription",
         "deepseek-speech",
         "deepseek-transcription",
+        "dashscope-video",
     )
 ]
 

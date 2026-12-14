@@ -36,8 +36,14 @@ import {
   routedClientType,
 } from "../credentials";
 import { listSupportedModels } from "../registry";
-import { UniMessage, UniConfig, UsageMetadata } from "../types";
+import {
+  sumModalityCounts,
+  UniMessage,
+  UniConfig,
+  UsageMetadata,
+} from "../types";
 import { DEFAULT_HOST, DEFAULT_PORT, decodeWire, serverBaseUrl } from "../wire";
+import { thinkingChoices } from "./playgroundThinking";
 import {
   COLUMNS,
   MetricsQuery,
@@ -53,6 +59,11 @@ import {
   tps,
 } from "./server";
 import { Tracer } from "./tracer";
+import { UnknownEventLog } from "./unknownEventLog";
+
+// a line in the playground's log for each event a client skips while MMSP_DEBUG is off; with it on
+// the client throws and the chat shows the error (MMSP-RFC-0013 §3.3)
+const UNKNOWN_EVENTS = new UnknownEventLog();
 
 const sessionClients: Map<string, AutoLLMClient> = new Map();
 const sessionClientOptions: Map<string, PlaygroundClientOptions> = new Map();
@@ -392,6 +403,7 @@ export async function testUpstream(
       apiKey: resolved.api_key,
       baseUrl: resolved.base_url || undefined,
       clientType: resolved.client_type || undefined,
+      onUnknownEvent: UNKNOWN_EVENTS.reporter(resolved.model_id),
     });
   } catch (error) {
     return { ok: false, error: describeError(error) };
@@ -443,7 +455,8 @@ export async function testUpstream(
   const firstTokenMs = first === null ? null : Math.round(first - started);
   const tokensOut =
     usage && (usage.thoughts_tokens !== null || usage.response_tokens !== null)
-      ? (usage.thoughts_tokens ?? 0) + (usage.response_tokens ?? 0)
+      ? sumModalityCounts(usage.thoughts_tokens) +
+        sumModalityCounts(usage.response_tokens)
       : null;
   return {
     ok: true,
@@ -1227,6 +1240,10 @@ export function createChatApp(): Express {
 
           .combo-button[aria-expanded="true"] {
               box-shadow: 0 0 0 1px var(--accent), 0 0 0 4px var(--accent-soft);
+          }
+
+          .combo-button:disabled {
+              color: var(--subtle);
           }
 
           .combo-button [data-combobox-label] {
@@ -2404,18 +2421,11 @@ export function createChatApp(): Express {
                           </div>
                           <div id="thinkingLevelCombobox" data-combobox>
                               <input id="thinkingLevelSelect" type="hidden" value="" data-combobox-value>
-                              <button id="thinkingLevelComboboxButton" type="button" role="combobox" aria-controls="thinkingLevelComboboxMenu" aria-expanded="false" class="control combo-button" onclick="toggleCombobox('thinkingLevelCombobox')" onkeydown="handleComboboxKeydown(event, 'thinkingLevelCombobox')" data-combobox-button>
-                                  <span data-combobox-label>Default</span>
+                              <button id="thinkingLevelComboboxButton" type="button" role="combobox" aria-controls="thinkingLevelComboboxMenu" aria-expanded="false" class="control combo-button" disabled onclick="toggleCombobox('thinkingLevelCombobox')" onkeydown="handleComboboxKeydown(event, 'thinkingLevelCombobox')" data-combobox-button>
+                                  <span data-combobox-label>Not sent</span>
                                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
                               </button>
                               <div id="thinkingLevelComboboxMenu" class="hidden" role="listbox" aria-labelledby="thinkingLevelComboboxButton" data-combobox-menu onkeydown="handleMenuKeydown(event, 'thinkingLevelCombobox')">
-                                  <button type="button" role="option" aria-selected="true" class="combo-option" data-combobox-option data-value="" data-label="Default" data-description="The provider's default" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Default</span></button>
-                                  <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="none" data-label="None" data-description="No thinking" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>None</span></button>
-                                  <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="low" data-label="Low" data-description="low" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Low</span></button>
-                                  <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="medium" data-label="Medium" data-description="medium" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Medium</span></button>
-                                  <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="high" data-label="High" data-description="high" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>High</span></button>
-                                  <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="xhigh" data-label="XHigh" data-description="xhigh" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>XHigh</span></button>
-                                  <button type="button" role="option" aria-selected="false" class="combo-option" data-combobox-option data-value="max" data-label="Max" data-description="max" onclick="selectComboboxOption('thinkingLevelCombobox', this)"><span>Max</span></button>
                               </div>
                           </div>
                       </div>
@@ -2606,6 +2616,20 @@ export function createChatApp(): Express {
 
           function formatCount(n) {
               return Number(n).toLocaleString('en-US');
+          }
+
+          // the tokens of a usage bucket; tool calls are not tokens
+          function bucketTokens(counts) {
+              return counts ? counts.text + counts.image + counts.video + counts.audio : 0;
+          }
+
+          // the token modalities of a usage bucket that holds media, as "text 130, image 1,120"
+          function bucketModalities(counts) {
+              if (!counts || (!counts.image && !counts.video && !counts.audio)) return '';
+              return ['text', 'image', 'video', 'audio']
+                  .filter(modality => counts[modality])
+                  .map(modality => \`\${modality} \${formatCount(counts[modality])}\`)
+                  .join(', ');
           }
 
           const AUDIO_MIME_TYPES = ['audio/wav', 'audio/x-wav', 'audio/mpeg', 'audio/mp3', 'audio/ogg', 'audio/webm', 'audio/flac', 'audio/aac', 'audio/mp4'];
@@ -3350,6 +3374,7 @@ export function createChatApp(): Express {
               'deepseek-webtool': 'DeepSeek Search and Fetch',
               'deepseek-speech': 'DeepSeek Text to Speech',
               'deepseek-transcription': 'DeepSeek Speech to Text',
+              'dashscope-video': 'DashScope Video Synthesis',
               'mmsp': 'MMSP server'
           };
 
@@ -3458,11 +3483,110 @@ export function createChatApp(): Express {
               hint.textContent = switchPending() ? \`Enter starts a new conversation with \${model}\` : 'Enter to send, Shift+Enter for a new line';
               // the key an empty key field sends follows the model, the client type and the base URL
               scheduleKeySource();
+              // so do the thinking levels the model tells apart
+              scheduleThinkingLevels();
           }
 
           function scheduleKeySource() {
               clearTimeout(keySourceTimer);
               keySourceTimer = setTimeout(updateKeySource, 150);
+          }
+
+          // The level menu lists only the levels the chosen model tells apart, with its default
+          // preselected, so a message always carries an explicit level. A model that lists none gets
+          // a disabled "Not sent" control, and its messages carry no level.
+          // none is listed only where it turns thinking off
+          const THINKING_LABELS = { none: 'None (off)', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'XHigh', max: 'Max' };
+          let thinkingTimer = null;
+          let thinkingTicket = 0;
+          let thinkingKey = null;
+          let restoredThinkingLevel = '';
+
+          function scheduleThinkingLevels() {
+              clearTimeout(thinkingTimer);
+              thinkingTimer = setTimeout(updateThinkingLevels, 150);
+          }
+
+          async function updateThinkingLevels() {
+              const ticket = ++thinkingTicket;
+              const config = {
+                  model: getSelectedModel(),
+                  client_type: effectiveClientType(),
+                  base_url: document.getElementById('baseUrlInput').value.trim()
+              };
+              let choices = {};
+              try {
+                  const response = await fetch('/api/thinking', {
+                      method: 'POST',
+                      headers: { 'Content-Type': 'application/json' },
+                      body: JSON.stringify({ config })
+                  });
+                  if (response.ok) {
+                      choices = await response.json();
+                  }
+              } catch (error) {
+                  choices = {};
+              }
+              if (ticket !== thinkingTicket) {
+                  return;
+              }
+              renderThinkingLevels(choices, JSON.stringify([config.model, config.client_type]));
+          }
+
+          function renderThinkingLevels(choices, key) {
+              const root = document.getElementById('thinkingLevelCombobox');
+              const menu = document.getElementById('thinkingLevelComboboxMenu');
+              const value = document.getElementById('thinkingLevelSelect');
+              const thinking = choices.thinking || { levels: [] };
+              const levels = thinking.levels;
+              // the same model keeps the level chosen for it, a page load the level it was left at, and
+              // another model starts from its default
+              const kept = restoredThinkingLevel || (key === thinkingKey ? value.value : '');
+              restoredThinkingLevel = '';
+              thinkingKey = key;
+
+              menu.replaceChildren();
+              let chosen = null;
+              let preselected = null;
+              levels.forEach((level) => {
+                  const option = document.createElement('button');
+                  option.type = 'button';
+                  option.setAttribute('role', 'option');
+                  option.setAttribute('aria-selected', 'false');
+                  option.className = 'combo-option';
+                  option.setAttribute('data-combobox-option', '');
+                  option.dataset.value = level;
+                  option.dataset.label = THINKING_LABELS[level] || level;
+                  option.dataset.description = level === thinking.default ? level + ' · default' : level;
+                  option.onclick = () => selectComboboxOption('thinkingLevelCombobox', option);
+                  const label = document.createElement('span');
+                  label.textContent = option.dataset.label;
+                  option.appendChild(label);
+                  menu.appendChild(option);
+                  if (level === kept) {
+                      chosen = option;
+                  }
+                  if (level === thinking.default) {
+                      preselected = option;
+                  }
+              });
+
+              document.getElementById('thinkingLevelComboboxButton').disabled = levels.length === 0;
+              const option = chosen || preselected || menu.querySelector('[data-combobox-option]');
+              if (!option) {
+                  closeCombobox('thinkingLevelCombobox');
+                  value.value = '';
+                  root.querySelector('[data-combobox-label]').textContent = 'Not sent';
+                  saveConfig();
+                  return;
+              }
+              // chosen without closing or focusing anything: the page did this, not the reader
+              value.value = option.dataset.value;
+              root.querySelector('[data-combobox-label]').textContent = option.dataset.label;
+              menu.querySelectorAll('[data-combobox-option]').forEach((item) => {
+                  item.setAttribute('aria-selected', item === option ? 'true' : 'false');
+              });
+              saveConfig();
           }
 
           // An empty key field sends no key, and the client takes the environment's where the credential
@@ -3830,6 +3954,7 @@ export function createChatApp(): Express {
 
               restoringConfig = true;
               try {
+                  restoredThinkingLevel = saved.thinkingLevelSelect || '';
                   CONFIG_COMBOBOXES.forEach(([comboboxId, valueId]) => {
                       const option = comboboxOption(comboboxId, saved[valueId] || '');
                       if (option) {
@@ -3942,10 +4067,14 @@ export function createChatApp(): Express {
                   metadataHtml += \`<span class="reason reason-\${escapeHtml(metadata.finish_reason)}" title="Finish reason">\${escapeHtml(metadata.finish_reason)}</span>\`;
               }
               const parts = [];
-              if (metadata.cached_tokens) parts.push(\`<span>Cached <b>\${formatCount(metadata.cached_tokens)}</b></span>\`);
-              if (metadata.prompt_tokens) parts.push(\`<span>Prompt <b>\${formatCount(metadata.prompt_tokens)}</b></span>\`);
-              if (metadata.thoughts_tokens) parts.push(\`<span>Thoughts <b>\${formatCount(metadata.thoughts_tokens)}</b></span>\`);
-              if (metadata.response_tokens) parts.push(\`<span>Response <b>\${formatCount(metadata.response_tokens)}</b></span>\`);
+              const add = (label, tokens, modalities) => {
+                  if (tokens) parts.push(\`<span\${modalities ? \` title="\${escapeHtml(modalities)}"\` : ''}>\${label} <b>\${formatCount(tokens)}</b></span>\`);
+              };
+              add('Cached', metadata.cached_tokens, metadata.cached_modalities);
+              add('Prompt', metadata.prompt_tokens, metadata.prompt_modalities);
+              add('Thoughts', metadata.thoughts_tokens, metadata.thoughts_modalities);
+              add('Response', metadata.response_tokens, metadata.response_modalities);
+              if (metadata.tool_calls) parts.push(\`<span>Tool calls <b>\${formatCount(metadata.tool_calls)}</b></span>\`);
               if (metadata.total_tokens) parts.push(\`<span>Total <b>\${formatCount(metadata.total_tokens)}</b></span>\`);
               if (parts.length) {
                   metadataHtml += \`<span class="usage" title="Token usage">\${parts.join('')}</span>\`;
@@ -4164,15 +4293,21 @@ export function createChatApp(): Express {
 
                                   if (event.event_type === 'stop') {
                                       const usage = event.usage_metadata;
-                                      const inputTokens = (usage.cached_tokens || 0) + (usage.prompt_tokens || 0);
-                                      const outputTokens = (usage.thoughts_tokens || 0) + (usage.response_tokens || 0);
-                                      const totalTokens = inputTokens + outputTokens;
                                       metadata = {
-                                          cached_tokens: usage.cached_tokens || 0,
-                                          prompt_tokens: usage.prompt_tokens || 0,
-                                          thoughts_tokens: usage.thoughts_tokens || 0,
-                                          response_tokens: usage.response_tokens || 0,
-                                          total_tokens: totalTokens,
+                                          cached_tokens: bucketTokens(usage.cached_tokens),
+                                          prompt_tokens: bucketTokens(usage.prompt_tokens),
+                                          thoughts_tokens: bucketTokens(usage.thoughts_tokens),
+                                          response_tokens: bucketTokens(usage.response_tokens),
+                                          cached_modalities: bucketModalities(usage.cached_tokens),
+                                          prompt_modalities: bucketModalities(usage.prompt_tokens),
+                                          thoughts_modalities: bucketModalities(usage.thoughts_tokens),
+                                          response_modalities: bucketModalities(usage.response_tokens),
+                                          tool_calls: usage.response_tokens ? usage.response_tokens.tool : 0,
+                                          total_tokens:
+                                              bucketTokens(usage.cached_tokens) +
+                                              bucketTokens(usage.prompt_tokens) +
+                                              bucketTokens(usage.thoughts_tokens) +
+                                              bucketTokens(usage.response_tokens),
                                           finish_reason: event.finish_reason
                                       };
                                       lastCreatedAt = event.created_at;
@@ -4464,7 +4599,10 @@ export function createChatApp(): Express {
         !previous ||
         clientOptionsChanged(sessionClientOptions.get(sessionId), clientOptions)
       ) {
-        const client = new AutoLLMClient(clientOptions);
+        const client = new AutoLLMClient({
+          ...clientOptions,
+          onUnknownEvent: UNKNOWN_EVENTS.reporter(clientOptions.model),
+        });
         // the session is the conversation: a key or headers edit rebuilds the client and keeps the
         // history; only /api/clear ends it
         if (previous) {
@@ -4573,6 +4711,18 @@ export function createChatApp(): Express {
   app.post("/api/key", (req: Request, res: Response) => {
     const { config } = req.body as { config?: PlaygroundConfig };
     res.json(keySource(config || {}));
+  });
+
+  // the thinking levels of the chosen model, client type and base URL, for the level menu
+  app.post("/api/thinking", (req: Request, res: Response) => {
+    const { config } = req.body as { config?: PlaygroundConfig };
+    res.json(
+      thinkingChoices(
+        normalizeOptionalString(config?.model),
+        normalizeOptionalString(config?.client_type),
+        normalizeOptionalString(config?.base_url),
+      ),
+    );
   });
 
   // the registry's models with the client type and base URL of each, for the model menu

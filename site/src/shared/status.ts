@@ -25,11 +25,35 @@ const SVG = "http://www.w3.org/2000/svg";
 
 export type Status = "up" | "degraded" | "down" | "nokey";
 
+// a bucket split by modality (MMSP's ModalityCounts); a file written before 2026-12-09 holds one number
+type UsageBucket = Record<"text" | "image" | "video" | "audio" | "tool", number> | number;
+
 export interface Usage {
-  cached_tokens: number;
-  prompt_tokens: number;
-  thoughts_tokens: number;
-  response_tokens: number;
+  cached_tokens: UsageBucket;
+  prompt_tokens: UsageBucket;
+  thoughts_tokens: UsageBucket;
+  response_tokens: UsageBucket;
+}
+
+// one check over a target's samples (.github/status/README.md): how many passed of how many were
+// judged, and the last failure's reason
+export type CheckName = "completion" | "thinking" | "tool_args";
+export const CHECK_NAMES: CheckName[] = ["completion", "thinking", "tool_args"];
+export interface CheckSummary {
+  pass: number;
+  of: number;
+  // "error", "no_thinking", "no_tool_call", "many_tool_calls" or "bad_arguments"; null when all passed
+  reason: string | null;
+}
+// a check the target is not judged on is null; files written before 2026-12-10 carry no checks at all
+export type Checks = Record<CheckName, CheckSummary | null>;
+
+// a check as a state: up when every sample judged passed, down when none did, degraded between;
+// "none" when the target is not checked for it or no sample completed to be judged
+export function checkStatus(summary: CheckSummary | null | undefined): Status | "none" {
+  if (!summary || summary.of === 0) return "none";
+  if (summary.pass === summary.of) return "up";
+  return summary.pass === 0 ? "down" : "degraded";
 }
 
 export interface TargetLatest {
@@ -43,6 +67,8 @@ export interface TargetLatest {
   usage: Usage;
   cost_usd: number | null;
   error: string | null;
+  // absent from files written before 2026-12-10, null without a key
+  checks?: Checks | null;
   // when this target was last probed: a dispatch may probe some targets only; null without a key
   checked_at: string | null;
 }
@@ -64,6 +90,8 @@ export interface Day {
   ok?: number;
   samples?: number;
   error?: string | null;
+  // the checks of the day's last run: days written before 2026-12-10 lack them
+  checks?: Checks | null;
 }
 
 export interface History {

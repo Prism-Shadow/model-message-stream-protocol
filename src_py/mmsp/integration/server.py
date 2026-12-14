@@ -20,10 +20,11 @@ The server serves the rows of its models table. Each row is an upstream model, b
 `AutoLLMClient(model=model_id, api_key=api_key, base_url=base_url, client_type=client_type)` and
 named by its `server_model_id`; a row without a client type or a base URL gets the official client
 its model id names and that client's default endpoint. `POST /v1/stream` streams one stateless
-response of the model a request names, `GET /v1/models` lists the models in OpenAI's list shape, and
-`GET /v1/metrics` reports what the server has served since it started, and with `?window=N` or
-`?from=F&to=T` any range of the last 60 days in columns of 10 s to 12 h, which the playground's server
-page draws; `metrics_path` keeps that history in a file across restarts.
+response of the model a request names, `GET /v1/models` lists the models in OpenAI's list shape with
+their upstreams' `thinking` (MMSP-RFC-0014), and `GET /v1/metrics`
+reports what the server has served since it started, and with `?window=N` or `?from=F&to=T` any range of
+the last 60 days in columns of 10 s to 12 h, which the playground's server page draws; `metrics_path` keeps
+that history in a file across restarts.
 Requests to `/v1/` carry one of the `api_keys` as a bearer token, or none when the list is empty.
 The table comes from a JSON file (`load_server_config`) or from code,
 and a client's base URL is `http://host:port/v1`. The wire protocol is the one `mmsp.wire` describes,
@@ -53,6 +54,9 @@ from werkzeug.exceptions import MethodNotAllowed, NotFound, RequestEntityTooLarg
 from .. import AutoLLMClient
 from ..abort_signal import AbortSignal
 from ..base_client import LLMClient
+from ..client_thinking import stated_thinking_info
+from ..thinking_levels import ThinkingInfo
+from ..types import sum_modality_counts
 from ..wire import (
     DEFAULT_HOST,
     DEFAULT_PORT,
@@ -65,6 +69,7 @@ from ..wire import (
     server_base_url,
     to_wire_error,
 )
+from .unknown_event_log import UnknownEventLog
 
 
 # Global event loop and lock for thread-safe async operations
@@ -680,17 +685,18 @@ class ServerMetrics:
                 )
                 # the stop event is a first event, so first_event_ms is known; max(total_ms, 1) if it were not
                 generation_ms = max(total_ms - (first_event_ms or 0), 1)
-                thoughts = (usage or {}).get("thoughts_tokens") or 0
-                response = (usage or {}).get("response_tokens") or 0
+                # the dashboard counts tokens, every modality together; tool calls are not tokens
+                thoughts = sum_modality_counts((usage or {}).get("thoughts_tokens"))
+                response = sum_modality_counts((usage or {}).get("response_tokens"))
                 for series in (model, self._total):
                     series.successes += 1
                     series.total_ms.append(total_ms)
                     if first_event_ms is not None:
                         series.first_event_ms.append(first_event_ms)
                     for kind in ("prompt", "cached", "thoughts", "response"):
-                        count = (usage or {}).get(f"{kind}_tokens")
-                        if count is not None:
-                            series.tokens[kind] += count
+                        counts = (usage or {}).get(f"{kind}_tokens")
+                        if counts is not None:
+                            series.tokens[kind] += sum_modality_counts(counts)
                     series.tokens_out += thoughts + response
                     series.generation_ms += generation_ms
                 for bucket in buckets:
@@ -1095,8 +1101,12 @@ def create_server_app(
         if not isinstance(key, str) or not key:
             raise ValueError(f"api_keys[{i}] must be a non-empty string.")
 
+    # the thinking levels of each row's upstream, routed as its AutoLLMClient is (MMSP-RFC-0014 §3.7)
+    thinking: dict[str, ThinkingInfo | None] = {}
     # after the whole table is checked, so every structural fault is reported before a client's own refusal
     upstreams: dict[str, LLMClient] = {}
+    # a line in the server's log for each event an upstream skips (MMSP-RFC-0013 §3.3)
+    unknown_events = UnknownEventLog()
     for i, row in enumerate(models):
         try:
             # without a client type AutoLLMClient routes by the model id's family and honours CLIENT_TYPE,
@@ -1106,7 +1116,11 @@ def create_server_app(
                 api_key=row["api_key"],
                 base_url=row.get("base_url") or None,
                 client_type=row.get("client_type") or None,
+                on_unknown_event=unknown_events.reporter(row["model_id"]),
             )
+            client_type = row.get("client_type") or os.environ.get("CLIENT_TYPE") or None
+            # a server row states no levels, so an openai-chat upstream lists none (MMSP-RFC-0014 §3.6)
+            thinking[row["server_model_id"]] = stated_thinking_info(row["model_id"], client_type, {})
         except Exception as exc:
             raise ValueError(f"models[{i}] '{row['server_model_id']}': {str(exc) or type(exc).__name__}") from exc
     metrics = ServerMetrics(list(upstreams), path=metrics_path)
@@ -1249,7 +1263,13 @@ def create_server_app(
             {
                 "object": "list",
                 "data": [
-                    {"id": model_id, "object": "model", "created": created, "owned_by": "mmsp"}
+                    {
+                        "id": model_id,
+                        "object": "model",
+                        "created": created,
+                        "owned_by": "mmsp",
+                        **({} if thinking[model_id] is None else {"thinking": thinking[model_id]}),
+                    }
                     for model_id in upstreams
                 ],
             }
@@ -3533,6 +3553,7 @@ SERVER_TEMPLATE = """<!DOCTYPE html>
             'deepseek-webtool': 'DeepSeek Search and Fetch',
             'deepseek-speech': 'DeepSeek Text to Speech',
             'deepseek-transcription': 'DeepSeek Speech to Text',
+            'dashscope-video': 'DashScope Video Synthesis',
             'mmsp': 'MMSP server'
         };
         const DRAFT_KEY = 'mmsp.playground.server';

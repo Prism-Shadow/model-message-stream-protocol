@@ -63,6 +63,7 @@ client = AutoLLMClient(
 | Key | `api_key` | `apiKey` | Defaults to the client's `<P>_API_KEY`, for the endpoint the environment names or the client's default endpoint only. |
 | Endpoint | `base_url` | `baseUrl` | Defaults to the client's `<P>_BASE_URL`, then to its default endpoint. |
 | Headers | `default_headers` | `defaultHeaders` | Sent with every request, for endpoints that demand their own. |
+| Unknown events | `on_unknown_event` | `onUnknownEvent` | Called with each event the client skips because it does not recognize it. See [Output MMSP does not recognize](/docs/errors/#output-mmsp-does-not-recognize). |
 
 A key goes only where it was given for. Every client follows one rule, `<P>` being its variable prefix (`DEEPSEEK` for `deepseek-official`, `OPENAI` for `openai-chat`; see [Models and endpoints](/docs/models/)):
 
@@ -133,5 +134,5 @@ messages = normalize_legacy_messages(stored_messages)
 
 </div>
 
-- `list_supported_models` returns one entry per model and endpoint: the model id, the base URL, the client, the input and output modalities, the context window, and the list price per million tokens.
+- `list_supported_models` returns one entry per model and endpoint: the model id, the base URL, the client, the input and output modalities, the context window, its prices by modality in three sets, input, output (which prices thinking too) and cached, and the thinking levels with the default one and whether `none` turns thinking off; `compute_cost` (`computeCost` in TypeScript) prices a response's `usage_metadata` with the prices ([Token usage](/docs/usage/#multimodal-and-non-token-billing)).
 - `normalize_legacy_messages` converts [messages saved before 0.5.0](/docs/messages/#messages-saved-before-050). It is removed in 0.6.0.

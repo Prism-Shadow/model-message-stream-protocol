@@ -12,8 +12,8 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
-// The image, speech and transcription clients against a local server: what each request carries and
-// what its answer becomes.
+// The image, speech, transcription and video clients against a local server: what each request
+// carries and what its answer becomes.
 
 import http from "http";
 import net, { AddressInfo } from "net";
@@ -33,7 +33,14 @@ import {
   UnsupportedContentError,
   UnsupportedOperationError,
   UnsupportedParameterError,
+  computeCost,
+  emptyModalityCounts,
+  listSupportedModels,
+  textCounts,
 } from "../src";
+import { PLUGINS as VIDEO_PLUGINS } from "../src/dashscope_video/plugins";
+import { PLUGINS as IMAGE_PLUGINS } from "../src/openai_image/plugins";
+import { enabledPlugins } from "../src/plugin";
 import { ContentItem, UniConfig, UniEvent, UniMessage } from "../src/types";
 import { assertStreamGrammar } from "./streamGrammar";
 
@@ -69,6 +76,22 @@ const IMAGE_ANSWERS: Record<string, unknown> = {
       total_tokens: 214,
     },
   },
+  // the reference edit of 2026-11-28: a 512x512 reference image and a prompt that recolors it
+  "gpt-image-2.6-flare": {
+    created: 1795890000,
+    background: "opaque",
+    data: [{ b64_json: PNG.toString("base64") }],
+    output_format: "png",
+    quality: "low",
+    size: "1024x1024",
+    usage: {
+      input_tokens: 1071,
+      input_tokens_details: { image_tokens: 1024, text_tokens: 47 },
+      output_tokens: 824,
+      output_tokens_details: { image_tokens: 824, text_tokens: 0 },
+      total_tokens: 1895,
+    },
+  },
   "bytedance-seed/seedream-5-0-flash": {
     created: 1793813712,
     data: [{ b64_json: JPEG.toString("base64"), media_type: "image/jpeg" }],
@@ -77,6 +100,16 @@ const IMAGE_ANSWERS: Record<string, unknown> = {
       completion_tokens: 4096,
       total_tokens: 4111,
       cost: 0.018,
+    },
+  },
+  "bytedance-seed/seedream-5-5": {
+    created: 1795900000,
+    data: [{ b64_json: JPEG.toString("base64"), media_type: "image/jpeg" }],
+    usage: {
+      prompt_tokens: 40,
+      completion_tokens: 4096,
+      total_tokens: 4136,
+      cost: 0.036,
     },
   },
   "seedream-5.0-lite": {
@@ -93,6 +126,25 @@ const IMAGE_ANSWERS: Record<string, unknown> = {
   "expired-link": {
     data: [{ url: "{origin}/storage/expired.jpeg" }],
     usage: { generated_images: 1, output_tokens: 16384, total_tokens: 16384 },
+  },
+  // OpenRouter splits Nano Banana's completion tokens: 1,120 of them the image's, 55 its thinking
+  // and the rest its text; TokenDance reports a Qwen image's size alone
+  "google/gemini-nano-banana-2.1": {
+    created: 0,
+    data: [{ b64_json: JPEG.toString("base64"), media_type: "image/jpeg" }],
+    usage: {
+      prompt_tokens: 1152,
+      completion_tokens: 1290,
+      total_tokens: 2442,
+      cost: 0.036603,
+      prompt_tokens_details: { cached_tokens: 0 },
+      completion_tokens_details: { reasoning_tokens: 55, image_tokens: 1120 },
+    },
+  },
+  "qwen-image-2.1-turbo": {
+    created: 1795890959,
+    data: [{ url: "{origin}/storage/image.jpeg?Signature=abc" }],
+    usage: { width: 2048, height: 2048, image_count: 1 },
   },
 };
 
@@ -303,7 +355,7 @@ describe("media clients", () => {
 
         const body = JSON.parse(raw.toString("utf8"));
         record(body);
-        if (path === "/v1/images/generations") {
+        if (path === "/v1/images/generations" || path === "/v1/images/edits") {
           res.writeHead(200, { "Content-Type": "application/json" });
           res.end(
             JSON.stringify(IMAGE_ANSWERS[body.model])
@@ -442,12 +494,12 @@ describe("media clients", () => {
       [PNG, "image/png"],
       [PNG, "image/png"],
     ]);
-    // OpenAI's input and output tokens, summed over the requests
+    // OpenAI's input and output tokens split by modality, summed over the requests
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 36,
+      prompt_tokens: textCounts(36),
       thoughts_tokens: null,
-      response_tokens: 392,
+      response_tokens: { ...emptyModalityCounts(), image: 392 },
     });
     expect(events[events.length - 1].finish_reason).toBe("stop");
   });
@@ -467,8 +519,12 @@ describe("media clients", () => {
         item.mime_type,
       ]),
     ).toEqual([[JPEG, "image/jpeg"]]);
+    // an input total without a split is text, an output total the images'
     const usage = events[events.length - 1].usage_metadata!;
-    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([15, 4096]);
+    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([
+      textCounts(15),
+      { ...emptyModalityCounts(), image: 4096 },
+    ]);
   });
 
   test("a linked image is downloaded without any credential and typed by its bytes", async () => {
@@ -506,7 +562,235 @@ describe("media clients", () => {
     ).toEqual([[JPEG, "image/jpeg"]]);
     // TokenDance reports its output tokens alone
     const usage = events[events.length - 1].usage_metadata!;
-    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([null, 16384]);
+    expect([usage.prompt_tokens, usage.response_tokens]).toEqual([
+      null,
+      { ...emptyModalityCounts(), image: 16384 },
+    ]);
+  });
+
+  test("the images of a message are its references on OpenAI's JSON edit request", async () => {
+    const reference: UniMessage = {
+      role: "user",
+      content_items: [
+        { type: "text.done", text: "Swap " },
+        { type: "image_url.done", image_url: "https://example.com/a.png" },
+        { type: "text.done", text: "the colors" },
+        { type: "inline_data.done", data: PNG, mime_type: "image/png" },
+      ],
+    };
+    const events = await run(
+      "gpt-image-2.6-flare",
+      "openai-official",
+      [reference, text("A boat")],
+      {},
+    );
+
+    // a URL goes as it is and inline bytes as a data URL; a message without images is generated
+    const pngUrl = `data:image/png;base64,${PNG.toString("base64")}`;
+    expect(requests.map(({ path, body }) => [path, body])).toEqual([
+      [
+        "/v1/images/edits",
+        {
+          model: "gpt-image-2.6-flare",
+          prompt: "Swap the colors",
+          images: [
+            { image_url: "https://example.com/a.png" },
+            { image_url: pngUrl },
+          ],
+        },
+      ],
+      [
+        "/v1/images/generations",
+        { model: "gpt-image-2.6-flare", prompt: "A boat" },
+      ],
+    ]);
+    expect(done(events, "inline_data.done")).toHaveLength(2);
+    // the reference's tokens are the prompt's images, summed over the two requests
+    expect(events[events.length - 1].usage_metadata).toEqual({
+      cached_tokens: null,
+      prompt_tokens: { ...emptyModalityCounts(), text: 94, image: 2048 },
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), image: 1648 },
+    });
+  });
+
+  test.each<[string, ContentItem[], new (...args: never[]) => Error]>([
+    [
+      "image-without-prompt",
+      [{ type: "image_url.done", image_url: "https://example.com/a.png" }],
+      InvalidMessageError,
+    ],
+    [
+      "audio-beside-text",
+      [
+        { type: "text.done", text: "Draw it" },
+        { type: "inline_data.done", data: MP3, mime_type: "audio/mpeg" },
+      ],
+      UnsupportedContentError,
+    ],
+  ])(
+    "an image request refuses a message without a prompt or with other media (%s)",
+    async (_name, contentItems, error) => {
+      expect(
+        await refusal(
+          "gpt-image-2.5-flare",
+          "openai-image",
+          [{ role: "user", content_items: contentItems }],
+          {},
+        ),
+      ).toBeInstanceOf(error);
+      expect(requests).toEqual([]);
+    },
+  );
+
+  // openai-image against the local server with the plugins the given endpoint enables
+  async function runWithPluginsOf(
+    endpoint: string,
+    model: string,
+    messages: UniMessage[],
+  ): Promise<UniEvent[]> {
+    const client = new AutoLLMClient({
+      model,
+      clientType: "openai-image",
+      apiKey: "sk-PROBE",
+      baseUrl: `${origin}/v1`,
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const imageClient = (client as any)._client;
+    imageClient._plugins = enabledPlugins(
+      IMAGE_PLUGINS,
+      model,
+      endpoint,
+      imageClient._client,
+    );
+    expect(imageClient._plugins.length).toBeGreaterThan(0);
+    const events: UniEvent[] = [];
+    for await (const event of client.streamingResponse({
+      messages,
+      config: {},
+    })) {
+      events.push(event);
+    }
+    assertStreamGrammar(events);
+    return events;
+  }
+
+  const REFERENCE: UniMessage = {
+    role: "user",
+    content_items: [
+      { type: "text.done", text: "Swap the colors" },
+      { type: "image_url.done", image_url: "https://example.com/a.png" },
+    ],
+  };
+
+  test("OpenRouter takes the references as input_references and counts Seedream's images", async () => {
+    const events = await runWithPluginsOf(
+      "https://openrouter.ai/api/v1",
+      "bytedance-seed/seedream-5-0-flash",
+      [REFERENCE],
+    );
+
+    expect(requests.map(({ path, body }) => [path, body])).toEqual([
+      [
+        "/v1/images/generations",
+        {
+          model: "bytedance-seed/seedream-5-0-flash",
+          prompt: "Swap the colors",
+          input_references: [
+            {
+              type: "image_url",
+              image_url: { url: "https://example.com/a.png" },
+            },
+          ],
+        },
+      ],
+    ]);
+    // Seedream bills by the image, generated and referenced, whatever tokens are reported
+    expect(events[events.length - 1].usage_metadata).toEqual({
+      cached_tokens: null,
+      prompt_tokens: { ...emptyModalityCounts(), image: 1000 },
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), image: 1000 },
+    });
+  });
+
+  test("Seedream 5.5's reference images are counted and priced as OpenRouter bills them", async () => {
+    const twoReferences: UniMessage = {
+      role: "user",
+      content_items: [
+        ...REFERENCE.content_items,
+        { type: "image_url.done", image_url: "https://example.com/b.png" },
+      ],
+    };
+    const events = await runWithPluginsOf(
+      "https://openrouter.ai/api/v1",
+      "bytedance-seed/seedream-5-5",
+      [twoReferences, text("A boat")],
+    );
+
+    const usage = events[events.length - 1].usage_metadata!;
+    expect(usage).toEqual({
+      cached_tokens: null,
+      prompt_tokens: { ...emptyModalityCounts(), image: 2000 },
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), image: 2000 },
+    });
+    // $0.02 per generated image and $0.008 per reference
+    const row = listSupportedModels().find(
+      (model) =>
+        model.model === "bytedance-seed/seedream-5-5" &&
+        model.client === "openai-image",
+    )!;
+    expect(computeCost(usage, row.pricing)).toBeCloseTo(
+      2 * 0.02 + 2 * 0.008,
+      9,
+    );
+  });
+
+  test("OpenRouter's output splits into the response's image and text and the thoughts", async () => {
+    const events = await runWithPluginsOf(
+      "https://openrouter.ai/api/v1",
+      "google/gemini-nano-banana-2.1",
+      [text("A boat")],
+    );
+
+    expect(requests[0].path).toBe("/v1/images/generations");
+    expect(events[events.length - 1].usage_metadata).toEqual({
+      cached_tokens: textCounts(0),
+      prompt_tokens: textCounts(1152),
+      thoughts_tokens: textCounts(55),
+      response_tokens: { ...emptyModalityCounts(), text: 115, image: 1120 },
+    });
+  });
+
+  test("TokenDance takes the references as image and counts its images", async () => {
+    const events = await runWithPluginsOf(
+      "https://tokendance.space/gateway/v1",
+      "qwen-image-2.1-turbo",
+      [REFERENCE, text("A boat")],
+    );
+
+    const [postReference, , postText] = requests;
+    expect([postReference.path, postReference.body]).toEqual([
+      "/v1/images/generations",
+      {
+        model: "qwen-image-2.1-turbo",
+        prompt: "Swap the colors",
+        image: ["https://example.com/a.png"],
+      },
+    ]);
+    expect([postText.path, postText.body]).toEqual([
+      "/v1/images/generations",
+      { model: "qwen-image-2.1-turbo", prompt: "A boat" },
+    ]);
+    // every image of TokenDance's is billed per image and its input not at all, summed over the
+    // requests
+    expect(events[events.length - 1].usage_metadata).toEqual({
+      cached_tokens: null,
+      prompt_tokens: emptyModalityCounts(),
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), image: 2000 },
+    });
   });
 
   test("a link that cannot be downloaded raises with its status", async () => {
@@ -577,9 +861,9 @@ describe("media clients", () => {
     // 15 + 18 UTF-8 bytes, as Fish Audio bills them
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 33,
+      prompt_tokens: textCounts(33),
       thoughts_tokens: null,
-      response_tokens: 0,
+      response_tokens: emptyModalityCounts(),
     });
   });
 
@@ -686,6 +970,24 @@ describe("media clients", () => {
       { model: "google/gemini-3.8-flash-tts", input: "Hi", voice: "Kore" },
       { model: "google/gemini-3.8-flash-tts", input: "Hi", voice: "Puck" },
     ]);
+  });
+
+  test("Gemini speech counts 25 audio tokens a second of each answer, rounded up", async () => {
+    const events = await run(
+      "google/gemini-3.8-flash-tts",
+      "openai-speech",
+      [text("Hi"), text("Héllo")],
+      {},
+    );
+
+    // each answer is 2,048 bytes of 16-bit PCM at 24 kHz mono, 0.043 s or 1.07 audio tokens,
+    // which counts 2; the input is still counted in UTF-8 bytes, 2 + 6
+    expect(events[events.length - 1].usage_metadata).toEqual({
+      cached_tokens: null,
+      prompt_tokens: textCounts(8),
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), audio: 4 },
+    });
   });
 
   test.each(
@@ -891,9 +1193,9 @@ describe("media clients", () => {
     ]);
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 16,
+      prompt_tokens: { ...emptyModalityCounts(), audio: 16 },
       thoughts_tokens: null,
-      response_tokens: 0,
+      response_tokens: emptyModalityCounts(),
     });
   });
 
@@ -1041,9 +1343,9 @@ describe("media clients", () => {
     // 13 characters, then 4 Han characters and 2 others, then 4 Han characters and a space
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 13 + 10 + 9,
+      prompt_tokens: textCounts(13 + 10 + 9),
       thoughts_tokens: null,
-      response_tokens: 0,
+      response_tokens: emptyModalityCounts(),
     });
     expect(events[events.length - 1].finish_reason).toBe("stop");
   });
@@ -1128,9 +1430,9 @@ describe("media clients", () => {
     // 5,720 ms is billed as 6 seconds, for each request
     expect(events[events.length - 1].usage_metadata).toEqual({
       cached_tokens: null,
-      prompt_tokens: 12,
+      prompt_tokens: { ...emptyModalityCounts(), audio: 12 },
       thoughts_tokens: null,
-      response_tokens: 0,
+      response_tokens: emptyModalityCounts(),
     });
     expect(events[events.length - 1].finish_reason).toBe("stop");
   });
@@ -1188,14 +1490,18 @@ describe("media clients", () => {
   ])(
     "%s refuses fast mode and what it cannot send before any request",
     async (model, clientType) => {
-      const image: UniMessage = {
+      const pdf: UniMessage = {
         role: "user",
         content_items: [
-          { type: "image_url.done", image_url: "https://example.com/a.png" },
+          {
+            type: "inline_data.done",
+            data: Buffer.from("%PDF-", "latin1"),
+            mime_type: "application/pdf",
+          },
         ],
       };
 
-      expect(await refusal(model, clientType, [image], {})).toBeInstanceOf(
+      expect(await refusal(model, clientType, [pdf], {})).toBeInstanceOf(
         UnsupportedContentError,
       );
       expect(
@@ -1204,4 +1510,380 @@ describe("media clients", () => {
       expect(requests).toEqual([]);
     },
   );
+});
+
+// dashscope-video: the task created, read until it ends, its video downloaded, the seconds billed
+
+const MP4 = Buffer.concat([
+  Buffer.from("\x00\x00\x00\x18ftypisom", "latin1"),
+  Buffer.alloc(52),
+]);
+
+// TokenDance's answers for happywan in the shape they returned live (api_captures/dashscope-video/,
+// 2026-12-11): the created task, the task while it runs and once it has succeeded; the failed task
+// is DashScope's documented one. The link is filled in with the local server's address.
+const TASK_ID = "30f6976e-d7c0-4a31-8b7d-44480ed9c73f";
+const CREATED = {
+  output: { task_id: TASK_ID, task_status: "PENDING" },
+  request_id: "72fb3f26",
+};
+const RUNNING = {
+  request_id: "a5426942",
+  model: "happywan",
+  output: {
+    task_id: TASK_ID,
+    task_status: "RUNNING",
+    submit_time: "2026-12-12 05:23:32.877",
+    scheduled_time: "2026-12-12 05:23:32.925",
+  },
+};
+const SUCCEEDED = {
+  request_id: "bef45f0d",
+  model: "happywan",
+  output: {
+    task_id: TASK_ID,
+    task_status: "SUCCEEDED",
+    submit_time: "2026-12-12 05:23:32.877",
+    scheduled_time: "2026-12-12 05:23:32.925",
+    end_time: "2026-12-12 05:25:48.860",
+    video_url: "{origin}/storage/video.mp4?Expires=1797110746&Signature=abc",
+    orig_prompt:
+      "A paper plane glides from left to right across a clear blue sky.",
+    output_format: "mp4",
+  },
+  usage: {
+    duration: 2.0,
+    SR: 480,
+    video_count: 1,
+    output_video_duration: 2.0,
+    input_video_duration: 0.0,
+    fps: 24,
+    ratio: "16:9",
+  },
+};
+const FAILED = {
+  request_id: "e5e57877",
+  output: {
+    task_id: TASK_ID,
+    task_status: "FAILED",
+    code: "InvalidParameter",
+    message: "The two modes are mutually exclusive.",
+  },
+};
+
+describe("dashscope-video", () => {
+  let server: http.Server;
+  let origin: string;
+  let requests: Recorded[] = [];
+  let prompt = "";
+
+  // answers as TokenDance's DashScope gateway does: the task runs for one read and then succeeds,
+  // fails for the prompt "fail" and runs forever for the prompt "slow"
+  beforeAll(async () => {
+    server = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (chunk: Buffer) => chunks.push(chunk));
+      req.on("end", () => {
+        const path = req.url ?? "";
+        const reads = requests.filter((request) =>
+          request.path.endsWith(`/tasks/${TASK_ID}`),
+        ).length;
+        if (req.method === "POST") {
+          const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+          requests.push({ method: "POST", path, headers: req.headers, body });
+          prompt = body.input.prompt ?? "";
+          res.writeHead(200, { "Content-Type": "application/json" });
+          res.end(JSON.stringify(CREATED));
+          return;
+        }
+        requests.push({ method: "GET", path, headers: req.headers, body: null });
+        if (path.startsWith("/storage/video.mp4")) {
+          res.writeHead(200, { "Content-Type": "video/mp4" });
+          res.end(MP4);
+          return;
+        }
+        const task =
+          prompt === "slow" || reads === 0
+            ? RUNNING
+            : prompt === "fail"
+              ? FAILED
+              : SUCCEEDED;
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(task).split("{origin}").join(origin));
+      });
+    });
+    await new Promise<void>((resolve) => {
+      server.listen(0, "127.0.0.1", resolve);
+    });
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  afterAll(async () => {
+    await new Promise<void>((resolve) => {
+      server.close(() => resolve());
+    });
+  });
+
+  beforeEach(() => {
+    requests = [];
+    prompt = "";
+  });
+
+  // happywan on the local server, read every 10 ms, with the plugins of the given endpoint
+  function videoClient(endpoint?: string): AutoLLMClient {
+    const client = new AutoLLMClient({
+      model: "happywan",
+      clientType: "dashscope-video",
+      apiKey: "sk-PROBE",
+      baseUrl: `${origin}/v1`,
+    });
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const videoClient = (client as any)._client;
+    videoClient.pollInterval = 0.01;
+    if (endpoint !== undefined) {
+      videoClient._plugins = enabledPlugins(
+        VIDEO_PLUGINS,
+        "happywan",
+        endpoint,
+        videoClient._client,
+      );
+      expect(videoClient._plugins.length).toBeGreaterThan(0);
+    }
+    return client;
+  }
+
+  async function collect(
+    client: AutoLLMClient,
+    messages: UniMessage[],
+    config: UniConfig = {},
+  ): Promise<UniEvent[]> {
+    const events: UniEvent[] = [];
+    for await (const event of client.streamingResponse({ messages, config })) {
+      events.push(event);
+    }
+    return events;
+  }
+
+  async function failure(
+    client: AutoLLMClient,
+    messages: UniMessage[],
+    config: UniConfig = {},
+  ): Promise<unknown> {
+    try {
+      await collect(client, messages, config);
+    } catch (error) {
+      return error;
+    }
+    throw new Error("the stream did not raise");
+  }
+
+  test.each([
+    [
+      { aspect_ratio: "9:16", resolution: "360p", duration: 3 },
+      { resolution: "480P", ratio: "9:16", duration: 3 },
+    ],
+    [{ resolution: "720p" }, { resolution: "720P" }],
+    [
+      { resolution: "1080p", aspect_ratio: "21:9" },
+      { resolution: "1080P", ratio: "21:9" },
+    ],
+    [undefined, {}],
+  ])(
+    "the video config %j is sent as DashScope's parameters %j",
+    (videoConfig, parameters) => {
+      const client = new AutoLLMClient({
+        model: "happywan",
+        clientType: "dashscope-video",
+        apiKey: "sk-PROBE",
+      });
+      const config = (
+        videoConfig === undefined ? {} : { video_config: videoConfig }
+      ) as UniConfig;
+
+      expect(client.transformUniConfigToModelConfig(config)).toEqual(
+        parameters,
+      );
+    },
+  );
+
+  test.each([
+    [{ resolution: "4K" }],
+    [{ aspect_ratio: "2:3" }],
+    [{ aspect_ratio: "3:2" }],
+  ])("the video config %j DashScope has no tier or ratio for is refused", (videoConfig) => {
+    const client = new AutoLLMClient({
+      model: "happywan",
+      clientType: "dashscope-video",
+      apiKey: "sk-PROBE",
+    });
+
+    expect(() =>
+      client.transformUniConfigToModelConfig({
+        video_config: videoConfig,
+      } as UniConfig),
+    ).toThrow(UnsupportedParameterError);
+  });
+
+  test("a TokenDance video task is created, read until it succeeds and its video downloaded", async () => {
+    const client = videoClient(
+      "https://tokendance.space/gateway/alibaba/happywan/v1",
+    );
+
+    const events = await collect(client, [text("A paper plane")], {
+      video_config: { resolution: "360p", duration: 2 },
+    });
+
+    assertStreamGrammar(events);
+    const [create, ...rest] = requests;
+    const download = rest[rest.length - 1];
+    const reads = rest.slice(0, -1);
+    expect(create.path).toBe("/v1/video-synthesis");
+    expect(create.headers.authorization).toBe("Bearer sk-PROBE");
+    expect(create.headers["x-dashscope-async"]).toBe("enable");
+    expect(create.body).toEqual({
+      model: "happywan",
+      input: { prompt: "A paper plane" },
+      parameters: { resolution: "480P", duration: 2 },
+    });
+    expect(reads.map((read) => read.path)).toEqual([
+      `/v1/tasks/${TASK_ID}`,
+      `/v1/tasks/${TASK_ID}`,
+    ]);
+    // the link points at object storage: no credential goes there
+    expect(download.path.startsWith("/storage/video.mp4?")).toBe(true);
+    expect(download.headers.authorization).toBeUndefined();
+    expect(done(events, "inline_data.done")).toEqual([
+      { type: "inline_data.done", data: MP4, mime_type: "video/mp4" },
+    ]);
+    const usage = events[events.length - 1].usage_metadata!;
+    expect(usage).toEqual({
+      cached_tokens: null,
+      prompt_tokens: emptyModalityCounts(),
+      thoughts_tokens: null,
+      response_tokens: { ...emptyModalityCounts(), video: 2000 },
+    });
+    expect(events[events.length - 1].finish_reason).toBe("stop");
+    // TokenDance bills ¥0.828 a second at 1080P, the rate the row stores
+    const row = listSupportedModels("CNY").find(
+      (model) => model.model === "happywan",
+    )!;
+    expect(computeCost(usage, row.pricing)).toBeCloseTo(2 * 0.828, 5);
+  });
+
+  test("a video task on DashScope itself is created on DashScope's path", async () => {
+    await collect(videoClient(), [text("A paper plane")]);
+
+    expect(requests[0].path).toBe(
+      "/v1/services/aigc/video-generation/video-synthesis",
+    );
+    expect((requests[0].body as { parameters: unknown }).parameters).toEqual(
+      {},
+    );
+  });
+
+  test("the images and audio of a message are its reference media", async () => {
+    const message: UniMessage = {
+      role: "user",
+      content_items: [
+        { type: "text.done", text: "The ball in image 1 bounces to audio 1" },
+        { type: "image_url.done", image_url: "https://example.com/ball.png" },
+        { type: "inline_data.done", data: PNG, mime_type: "image/png" },
+        {
+          type: "inline_data.done",
+          data: Buffer.from("RIFF", "latin1"),
+          mime_type: "audio/wav",
+        },
+      ],
+    };
+
+    await collect(videoClient(), [message]);
+
+    const body = requests[0].body as {
+      input: unknown;
+      parameters: Record<string, unknown>;
+    };
+    expect(body.input).toEqual({
+      prompt: "The ball in image 1 bounces to audio 1",
+      media: [
+        { type: "reference_image", url: "https://example.com/ball.png" },
+        {
+          type: "reference_image",
+          url: `data:image/png;base64,${PNG.toString("base64")}`,
+        },
+        {
+          type: "reference_audio",
+          url: `data:audio/wav;base64,${Buffer.from("RIFF", "latin1").toString("base64")}`,
+        },
+      ],
+    });
+    expect(body.parameters.reference_task_type).toBeUndefined();
+  });
+
+  test("a video reference is refused before any request", async () => {
+    const video: UniMessage = {
+      role: "user",
+      content_items: [
+        { type: "inline_data.done", data: MP4, mime_type: "video/mp4" },
+      ],
+    };
+
+    expect(await failure(videoClient(), [video])).toBeInstanceOf(
+      UnsupportedContentError,
+    );
+    expect(requests).toEqual([]);
+  });
+
+  test("a failed video task raises with its code and message", async () => {
+    const error = await failure(videoClient(), [text("fail")]);
+
+    expect(error).toBeInstanceOf(ProviderStreamError);
+    expect((error as ProviderStreamError).code).toBe("InvalidParameter");
+    expect((error as Error).message).toContain(
+      "FAILED: The two modes are mutually exclusive",
+    );
+  });
+
+  test("a video task still running after the timeout raises", async () => {
+    const client = videoClient();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (client as any)._client.pollTimeout = 0.05;
+
+    const error = await failure(client, [text("slow")]);
+
+    expect(error).toBeInstanceOf(ProviderStreamError);
+    expect((error as ProviderStreamError).code).toBe("RUNNING");
+    expect((error as Error).message).toContain("still RUNNING");
+  });
+
+  test("an abort stops reading a video task", async () => {
+    const client = videoClient();
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (client as any)._client.pollInterval = 30;
+    const controller = new AbortController();
+
+    const reading = client
+      .streamingResponse({
+        messages: [text("slow")],
+        config: {},
+        signal: controller.signal,
+      })
+      .next();
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    controller.abort("stop");
+
+    await expect(reading).rejects.toBeDefined();
+    expect(requests.map((request) => request.method)).toEqual(["POST"]);
+  });
+
+  test("dashscope-video refuses fast mode and lists no models", async () => {
+    const client = videoClient();
+
+    expect(
+      await failure(client, [text("x")], { fast_mode: true }),
+    ).toBeInstanceOf(UnsupportedParameterError);
+    await expect(client.listModels()).rejects.toBeInstanceOf(
+      UnsupportedOperationError,
+    );
+    expect(requests).toEqual([]);
+  });
 });

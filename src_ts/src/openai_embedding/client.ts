@@ -23,7 +23,7 @@ import {
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
-import { UniConfig, UniEvent, UniMessage } from "../types";
+import { textCounts, UniConfig, UniEvent, UniMessage } from "../types";
 import { openaiClientOptions, resolveCredentials } from "../utils";
 
 /**
@@ -131,7 +131,10 @@ export class OpenaiEmbeddingClient extends LLMClient {
         })),
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: modelOutput.usage?.prompt_tokens ?? null,
+        prompt_tokens:
+          modelOutput.usage?.prompt_tokens != null
+            ? textCounts(modelOutput.usage.prompt_tokens)
+            : null,
         thoughts_tokens: null,
         response_tokens: null,
       },

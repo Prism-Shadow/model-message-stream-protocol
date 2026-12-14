@@ -27,12 +27,22 @@ import {
   UniMessage,
   UniConfig,
   UniEvent,
+  UsageMetadata,
+  sumModalityCounts,
 } from "../src/types";
 import { beforeAll, expect, describe, test } from "@jest/globals";
 import { Gaxios } from "gaxios";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { crc32, deflateSync } from "node:zlib";
 import { assertStreamGrammar } from "./streamGrammar";
+
+/** A web tool's billed quantity: the tokens Jina reads (prompt) or the calls DeepSeek bills (response tool). */
+function webToolBilled(usage: UsageMetadata): number {
+  return (
+    sumModalityCounts(usage.prompt_tokens) + (usage.response_tokens?.tool ?? 0)
+  );
+}
 
 const IMAGE =
   "https://sghimages.shobserver.com/img/catch/2022/01/22/c1ae0300-9402-4128-a7e6-1244d3874167.jpg";
@@ -46,6 +56,7 @@ interface Model {
   supportTextGeneration: boolean;
   supportImageUnderstanding: boolean;
   supportImageGeneration: boolean;
+  supportImageReference: boolean;
   supportVideoGeneration: boolean;
   supportAudioGeneration: boolean;
   supportEmbedding: boolean;
@@ -77,6 +88,7 @@ interface ModelCase {
   support_text?: boolean;
   support_image_understanding?: boolean;
   support_image_generation?: boolean;
+  support_image_reference?: boolean;
   support_video_generation?: boolean;
   support_tts?: boolean;
   support_embedding?: boolean;
@@ -123,6 +135,7 @@ for (const [client, group] of Object.entries(MODEL_CATALOG)) {
       supportTextGeneration: entry.support_text ?? true,
       supportImageUnderstanding: entry.support_image_understanding ?? true,
       supportImageGeneration: entry.support_image_generation ?? false,
+      supportImageReference: entry.support_image_reference ?? false,
       supportVideoGeneration: entry.support_video_generation ?? false,
       supportAudioGeneration: entry.support_tts ?? false,
       supportEmbedding: entry.support_embedding ?? false,
@@ -148,6 +161,7 @@ if (
     supportTextGeneration: true,
     supportImageUnderstanding: true,
     supportImageGeneration: false,
+    supportImageReference: false,
     supportVideoGeneration: false,
     supportAudioGeneration: false,
     supportEmbedding: false,
@@ -196,6 +210,42 @@ test.each(
     (client as unknown as { _client: object })._client.constructor,
   );
 });
+
+/**
+ * A 512x512 PNG, a red circle top left and a blue square bottom right on white, built here.
+ */
+function referencePng(): Buffer {
+  const rows = Buffer.alloc(512 * (1 + 512 * 3));
+  for (let y = 0; y < 512; y++) {
+    for (let x = 0; x < 512; x++) {
+      const pixel =
+        (x - 154) ** 2 + (y - 154) ** 2 <= 102 ** 2
+          ? [0xd0, 0x20, 0x20]
+          : x >= 307 && x < 461 && y >= 307 && y < 461
+            ? [0x20, 0x40, 0xd0]
+            : [0xff, 0xff, 0xff];
+      rows.set(pixel, y * (1 + 512 * 3) + 1 + x * 3);
+    }
+  }
+  const chunk = (kind: string, data: Buffer): Buffer => {
+    const length = Buffer.alloc(4);
+    length.writeUInt32BE(data.length);
+    const body = Buffer.concat([Buffer.from(kind, "latin1"), data]);
+    const crc = Buffer.alloc(4);
+    crc.writeUInt32BE(crc32(body));
+    return Buffer.concat([length, body, crc]);
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(512, 0);
+  header.writeUInt32BE(512, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  return Buffer.concat([
+    Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(rows)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
 
 function createClient(model: Model): AutoLLMClient {
   const keyEnv = PROVIDER_API_KEY_ENVS[model.provider];
@@ -276,17 +326,15 @@ function checkEventIntegrity(event: UniEvent): void {
     expect(event.usage_metadata).toHaveProperty("thoughts_tokens");
     expect(event.usage_metadata).toHaveProperty("response_tokens");
 
-    if (event.usage_metadata.cached_tokens !== null) {
-      expect(event.usage_metadata.cached_tokens).toBeGreaterThanOrEqual(0);
-    }
-    if (event.usage_metadata.prompt_tokens !== null) {
-      expect(event.usage_metadata.prompt_tokens).toBeGreaterThanOrEqual(0);
-    }
-    if (event.usage_metadata.thoughts_tokens !== null) {
-      expect(event.usage_metadata.thoughts_tokens).toBeGreaterThanOrEqual(0);
-    }
-    if (event.usage_metadata.response_tokens !== null) {
-      expect(event.usage_metadata.response_tokens).toBeGreaterThanOrEqual(0);
+    // each bucket is a ModalityCounts or null
+    for (const bucket of ["cached_tokens", "prompt_tokens", "thoughts_tokens", "response_tokens"] as const) {
+      const counts = event.usage_metadata[bucket];
+      if (counts !== null) {
+        expect(Object.keys(counts).sort()).toEqual(["audio", "image", "text", "tool", "video"]);
+        for (const value of Object.values(counts)) {
+          expect(value).toBeGreaterThanOrEqual(0);
+        }
+      }
     }
   }
 }
@@ -1028,6 +1076,56 @@ if (AVAILABLE_MODELS.length > 0) {
       expect(inlineItems.every((item) => item.data.length > 0)).toBe(true);
     });
 
+    modelTest(
+      "should handle image generation with a reference image",
+      180000,
+      async (model) => {
+        if (!model.supportImageReference) {
+          return;
+        }
+        const client = createClient(model);
+        const config: UniConfig = {
+          image_config: { aspect_ratio: "1:1", resolution: "2K" },
+        };
+        const messages: UniMessage[] = [
+          {
+            role: "user",
+            content_items: [
+              {
+                type: "text.done",
+                text: "Redraw this image with the same two shapes in the same places, but swap their colors.",
+              },
+              {
+                type: "inline_data.done",
+                data: referencePng(),
+                mime_type: "image/png",
+              },
+            ],
+          },
+        ];
+
+        const events: UniEvent[] = [];
+        const inlineItems: { data: Buffer; mime_type: string }[] = [];
+        for await (const event of client.streamingResponse({
+          messages,
+          config,
+        })) {
+          checkEventIntegrity(event);
+          events.push(event);
+          for (const item of event.content_items) {
+            if (item.type === "inline_data.done") {
+              inlineItems.push(item);
+            }
+          }
+        }
+
+        assertStreamGrammar(events);
+        expect(inlineItems).toHaveLength(1);
+        expect(inlineItems[0].mime_type.startsWith("image/")).toBe(true);
+        expect(inlineItems[0].data.length).toBeGreaterThan(0);
+      },
+    );
+
     modelTest("should handle video generation", 300000, async (model) => {
       if (!model.supportVideoGeneration) {
         return;
@@ -1159,7 +1257,7 @@ if (AVAILABLE_MODELS.length > 0) {
       expect(text.toLowerCase()).toContain("country");
       const stop = events[events.length - 1];
       expect(stop.finish_reason).toBe("stop");
-      expect(stop.usage_metadata?.prompt_tokens).toBeGreaterThan(0);
+      expect(stop.usage_metadata?.prompt_tokens?.audio).toBeGreaterThan(0);
     });
 
     modelTest("should stream text embeddings", 60000, async (model) => {
@@ -1252,7 +1350,7 @@ if (AVAILABLE_MODELS.length > 0) {
       }
       const stop = events[events.length - 1];
       expect(stop.finish_reason).toBe("stop");
-      expect(stop.usage_metadata?.prompt_tokens).toBeGreaterThan(0);
+      expect(webToolBilled(stop.usage_metadata!)).toBeGreaterThan(0);
     });
 
     modelTest("should fetch a page", 120000, async (model) => {
@@ -1289,7 +1387,7 @@ if (AVAILABLE_MODELS.length > 0) {
       expect(page.content).not.toBe("");
       const stop = events[events.length - 1];
       expect(stop.finish_reason).toBe("stop");
-      expect(stop.usage_metadata?.prompt_tokens).toBeGreaterThan(0);
+      expect(webToolBilled(stop.usage_metadata!)).toBeGreaterThan(0);
     });
   });
 }
@@ -1485,9 +1583,9 @@ test("should list supported model entries", () => {
   // stored in USD (official CNY prices pre-converted at 7 CNY/USD)
   expect(kimi?.pricing).toEqual({
     currency: "USD",
-    prompt_tokens: 2.857143,
-    response_tokens: 14.285714,
-    cached_tokens: 0.285714,
+    prompt_tokens: { text: 2.857143 },
+    response_tokens: { text: 14.285714 },
+    cached_tokens: { text: 0.285714 },
   });
 
   // Pricing is always the list price: Google's launch discount on the two Gemini flash
@@ -1499,16 +1597,16 @@ test("should list supported model entries", () => {
       gemini?.pricing?.prompt_tokens,
       gemini?.pricing?.response_tokens,
       gemini?.pricing?.cached_tokens,
-    ]).toEqual([1.5, 7.5, 0.15]);
+    ]).toEqual([{ text: 1.5 }, { text: 7.5, tool: 0.014 }, { text: 0.15 }]);
   }
 
   const kimiCny = listSupportedModels("CNY").find(
     (entry) => entry.model === "kimi-k3",
   );
   expect(kimiCny?.pricing?.currency).toBe("CNY");
-  expect(kimiCny?.pricing?.prompt_tokens).toBeCloseTo(20.0, 3);
-  expect(kimiCny?.pricing?.response_tokens).toBeCloseTo(100.0, 3);
-  expect(kimiCny?.pricing?.cached_tokens).toBeCloseTo(2.0, 3);
+  expect(kimiCny?.pricing?.prompt_tokens.text).toBeCloseTo(20.0, 3);
+  expect(kimiCny?.pricing?.response_tokens.text).toBeCloseTo(100.0, 3);
+  expect(kimiCny?.pricing?.cached_tokens?.text).toBeCloseTo(2.0, 3);
 
   const glm52 = entries.find((entry) => entry.model === "z-ai/glm-5.2");
   expect(glm52?.base_url).toBe("https://openrouter.ai/api/v1");
@@ -1519,44 +1617,15 @@ test("should list supported model entries", () => {
     expect(entry.output_modalities.length).toBeGreaterThan(0);
     const client = new AutoLLMClient({
       model: entry.model,
-      apiKey: entry.base_url.startsWith("bedrock://") ? "test-access,test-secret" : "test-key",
+      apiKey: entry.base_url.startsWith("bedrock://")
+        ? "test-access,test-secret"
+        : "test-key",
       baseUrl: entry.base_url,
       clientType: entry.client,
     });
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     expect((client as any)._client).toBeDefined();
   }
-});
-
-test("should bill thinking tokens at the output price", () => {
-  // a turn's thoughts_tokens are output: no row, in either currency, stores a price for them
-  // apart, so response_tokens is the price they are billed at
-  const buckets = new Set([
-    "currency",
-    "cached_tokens",
-    "prompt_tokens",
-    "response_tokens",
-  ]);
-  for (const currency of ["USD", "CNY"] as const) {
-    const pricedApart = listSupportedModels(currency)
-      .filter(
-        (entry) =>
-          entry.pricing !== undefined &&
-          Object.keys(entry.pricing).some((key) => !buckets.has(key)),
-      )
-      .map((entry) => entry.model);
-    expect(pricedApart).toEqual([]);
-  }
-
-  // Google lists Gemini Omni's text output at $9 beside its $12 video; its thinking costs the $12
-  const omni = listSupportedModels().find(
-    (entry) => entry.model === "gemini-omni-1.2-flash",
-  );
-  expect(omni?.pricing).toEqual({
-    currency: "USD",
-    prompt_tokens: 1.5,
-    response_tokens: 12.0,
-  });
 });
 
 test("should reject non-text content items for OpenAI embeddings", () => {

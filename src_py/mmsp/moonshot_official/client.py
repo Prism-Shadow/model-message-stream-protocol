@@ -34,12 +34,21 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import fix_openrouter_usage_metadata, openai_client_options, prompt_cache_key, resolve_credentials
+from ..utils import (
+    fix_openrouter_usage_metadata,
+    openai_client_options,
+    prompt_cache_key,
+    resolve_credentials,
+)
+from . import thinking as moonshot_thinking
 
 
 class MoonshotOfficialClient(LLMClient):
     """Kimi K3-series LLM client (K3, K3.1 Pro) using the OpenAI-compatible API; also serves the K2 generation."""
+
+    _thinking = moonshot_thinking
 
     def __init__(
         self,
@@ -84,28 +93,11 @@ class MoonshotOfficialClient(LLMClient):
 
     def _convert_thinking_level_to_thinking_config(self, thinking_level: ThinkingLevel) -> dict[str, str]:
         """Convert ThinkingLevel enum to the K2-generation thinking configuration."""
-        mapping = {
-            ThinkingLevel.NONE: {"type": "disabled"},
-            ThinkingLevel.LOW: {"type": "enabled", "keep": "all"},
-            ThinkingLevel.MEDIUM: {"type": "enabled", "keep": "all"},
-            ThinkingLevel.HIGH: {"type": "enabled", "keep": "all"},
-            ThinkingLevel.XHIGH: {"type": "enabled", "keep": "all"},
-            ThinkingLevel.MAX: {"type": "enabled", "keep": "all"},
-        }
-        return mapping.get(thinking_level)
+        return moonshot_thinking.convert_thinking_level_to_thinking_config(self._model, thinking_level)
 
     def _convert_thinking_level_to_reasoning_effort(self, thinking_level: ThinkingLevel) -> str:
         """Convert ThinkingLevel enum to Kimi K3's reasoning_effort."""
-        mapping = {
-            # "none" turns reasoning off on the K3 series (verified live 2026-10-23; the docs list only low/high/max)
-            ThinkingLevel.NONE: "none",
-            ThinkingLevel.LOW: "low",
-            ThinkingLevel.MEDIUM: "high",
-            ThinkingLevel.HIGH: "high",
-            ThinkingLevel.XHIGH: "max",
-            ThinkingLevel.MAX: "max",
-        }
-        return mapping.get(thinking_level)
+        return moonshot_thinking.convert_thinking_level_to_reasoning_effort(thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str:
         """Convert ToolChoice to OpenAI's tool_choice format."""
@@ -342,6 +334,11 @@ class MoonshotOfficialClient(LLMClient):
             if delta.content:
                 content_items.append({"type": "text.delta", "text": delta.content, "fidelity": {"item_id": "content"}})
 
+            # a refusal is the answer, sent in a field of its own
+            refusal = getattr(delta, "refusal", None)
+            if refusal:
+                content_items.append({"type": "text.delta", "text": refusal, "fidelity": {"item_id": "refusal"}})
+
             if delta.tool_calls:
                 for tool_call in delta.tool_calls:
                     content_items.append(
@@ -353,6 +350,26 @@ class MoonshotOfficialClient(LLMClient):
                             "fidelity": {"item_id": "tool_calls"},
                         }
                     )
+
+            # every field a delta carries is read above, except the speaker's role, which is always
+            # the assistant, and OpenRouter's reasoning_details, whose reasoning.text blocks repeat the
+            # text it also streams as reasoning (capture of GLM-5.2 on OpenRouter); a field of another
+            # name would carry content no item maps
+            known_fields = (
+                "role",
+                "content",
+                "refusal",
+                "tool_calls",
+                "reasoning_content",
+                "reasoning",
+                "reasoning_details",
+            )
+            # the SDK keeps the fields it does not declare apart from the ones it does
+            fields = {**vars(delta), **(getattr(delta, "model_extra", None) or {})}
+            for field, value in fields.items():
+                if value not in (None, "", []) and field not in known_fields:
+                    self._skip_unrecognized(model_output, field)
+                    break
 
             if choice.finish_reason:
                 event_type = "stop"
@@ -371,6 +388,10 @@ class MoonshotOfficialClient(LLMClient):
                 cached_tokens = model_output.usage.prompt_tokens_details.cached_tokens
             else:
                 cached_tokens = None
+            if cached_tokens is None:
+                # the Kimi API schema also lists the cache hits as a top-level cached_tokens, and its
+                # examples show prompt_tokens_details with cache_write_tokens alone
+                cached_tokens = getattr(model_output.usage, "cached_tokens", None)
 
             if model_output.usage.completion_tokens_details:
                 reasoning_tokens = model_output.usage.completion_tokens_details.reasoning_tokens
@@ -387,11 +408,12 @@ class MoonshotOfficialClient(LLMClient):
             else:
                 response_tokens = model_output.usage.completion_tokens
 
+            # the endpoint reports totals only, so every bucket is text
             usage_metadata = {
-                "cached_tokens": cached_tokens,
-                "prompt_tokens": prompt_tokens,
-                "thoughts_tokens": reasoning_tokens,
-                "response_tokens": response_tokens,
+                "cached_tokens": text_counts(cached_tokens) if cached_tokens is not None else None,
+                "prompt_tokens": text_counts(prompt_tokens),
+                "thoughts_tokens": text_counts(reasoning_tokens) if reasoning_tokens is not None else None,
+                "response_tokens": text_counts(response_tokens),
             }
             usage_metadata = fix_openrouter_usage_metadata(usage_metadata, str(self._client.base_url))
 

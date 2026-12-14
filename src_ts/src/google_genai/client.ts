@@ -35,12 +35,13 @@ import {
   FunctionResponse,
   VoiceConfig,
   EmbedContentConfig,
+  MediaModality,
+  ModalityTokenCount,
 } from "@google/genai";
 import * as path from "path";
 import { LLMClient } from "../baseClient";
 import {
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
@@ -49,6 +50,7 @@ import {
   EventType,
   FinishReason,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -56,7 +58,8 @@ import {
   UniMessage,
   UsageMetadata,
 } from "../types";
-import { isDebugEnabled, resolveCredentials, speakerTurns } from "../utils";
+import { resolveCredentials, speakerTurns, splitModalityCounts } from "../utils";
+import * as genaiThinking from "./thinking";
 
 /**
  * Split a message's parts into consecutive runs of functionResponse and
@@ -92,6 +95,7 @@ function splitFunctionResponseRuns(parts: Part[]): Part[][] {
  * generations), so this client rejects them instead of sending a no-op.
  */
 export class GoogleGenaiClient extends LLMClient {
+  protected static _thinking = genaiThinking;
   protected _model: string;
   private _client: GoogleGenAI;
 
@@ -197,120 +201,17 @@ export class GoogleGenaiClient extends LLMClient {
     }
   }
 
-  // Gemini thinking levels from weakest to strongest, used to pick the
-  // closest supported level when a model rejects the requested one.
-  private static readonly GEMINI_LEVEL_ORDER: GeminiThinkingLevel[] = [
-    GeminiThinkingLevel.MINIMAL,
-    GeminiThinkingLevel.LOW,
-    GeminiThinkingLevel.MEDIUM,
-    GeminiThinkingLevel.HIGH,
-  ];
-
-  // The models that still take "minimal". Gemini 2.5, every Pro model, 3.7 onward and Gemini 4
-  // refuse it with a 400, so a model matched by no row gets the LOW/MEDIUM/HIGH that all of them
-  // take, and a new generation inherits the newest one's levels rather than the oldest's.
-  private static readonly MINIMAL_THINKING_MODELS: readonly string[] = [
-    "gemini-3-flash",
-    "gemini-3.1-flash-lite",
-    "gemini-3.5-flash",
-    "gemini-3.6-flash",
-    "gemini-robotics",
-  ];
-
-  /**
-   * Thinking levels the target model accepts (llmsdk_docs/gemini4/docs/thinking.md).
-   *
-   * An empty array means the model rejects the thinking_level parameter
-   * entirely, so it must be omitted from the request. The levels stop at HIGH
-   * even on Hydrogen and Neon: @google/genai 2.x, which this package accepts,
-   * has no XHIGH, and both packages send the same levels.
-   */
-  private _supportedThinkingLevels(): GeminiThinkingLevel[] {
-    // family routing ignores case, so the generation markers do too
-    const model = this._model.toLowerCase();
-    if (model.includes("gemini-omni")) {
-      // "minimal" and "medium" are refused: "Allowed values are: high, low." (verified live 2026-11-06)
-      return [GeminiThinkingLevel.LOW, GeminiThinkingLevel.HIGH];
-    }
-    if (model.includes("gemini-nano-banana")) {
-      // "low" and "xhigh" are refused: "Allowed values are: high, medium, minimal." (verified live 2026-11-19)
-      return [
-        GeminiThinkingLevel.MINIMAL,
-        GeminiThinkingLevel.MEDIUM,
-        GeminiThinkingLevel.HIGH,
-      ];
-    }
-    if (model.includes("-image")) {
-      return [GeminiThinkingLevel.MINIMAL, GeminiThinkingLevel.HIGH];
-    }
-    if (model.includes("gemini-2.5")) {
-      // generateContent refuses any level on 2.5, which takes a thinking budget instead: "Thinking level is
-      // not supported for this model." (verified live 2026-11-19)
-      return [];
-    }
-    if (model.includes("gemini-3-pro")) {
-      // The only pro generation without "medium".
-      return [GeminiThinkingLevel.LOW, GeminiThinkingLevel.HIGH];
-    }
-    if (
-      GoogleGenaiClient.MINIMAL_THINKING_MODELS.some((version) =>
-        model.includes(version),
-      )
-    ) {
-      return GoogleGenaiClient.GEMINI_LEVEL_ORDER;
-    }
-    return [
-      GeminiThinkingLevel.LOW,
-      GeminiThinkingLevel.MEDIUM,
-      GeminiThinkingLevel.HIGH,
-    ];
-  }
-
   /**
    * Convert ThinkingLevel enum to the closest Gemini ThinkingLevel the model supports.
    */
   private _convertThinkingLevel(
     thinkingLevel: ThinkingLevel | undefined,
   ): GeminiThinkingLevel | undefined {
-    if (!thinkingLevel) return undefined;
-
-    const mapping: { [key: string]: GeminiThinkingLevel } = {
-      [ThinkingLevel.NONE]: GeminiThinkingLevel.MINIMAL,
-      [ThinkingLevel.LOW]: GeminiThinkingLevel.LOW,
-      [ThinkingLevel.MEDIUM]: GeminiThinkingLevel.MEDIUM,
-      [ThinkingLevel.HIGH]: GeminiThinkingLevel.HIGH,
-      [ThinkingLevel.XHIGH]: GeminiThinkingLevel.HIGH,
-      // Gemini stops at "high", so both top levels land there before per-model clamping
-      [ThinkingLevel.MAX]: GeminiThinkingLevel.HIGH,
-    };
-    const level = mapping[thinkingLevel];
-    if (level === undefined) {
-      return undefined;
-    }
-    const supported = this._supportedThinkingLevels();
-    if (supported.length === 0) {
-      // A model that takes no thinking_level at all has nothing to clamp onto, so the
-      // parameter is omitted rather than turned into a failed request. thinking_summary
-      // is unaffected -- includeThoughts still rides along.
-      return undefined;
-    }
-    if (supported.includes(level)) {
-      return level;
-    }
-    // Degrade silently to the nearest supported level; ties round up,
-    // e.g. MEDIUM becomes HIGH on gemini-3-pro and NONE maps to LOW on
-    // gemini-3.7-flash. `supported` is non-empty here, so the
-    // initial-value-less reduce cannot throw.
-    const order = GoogleGenaiClient.GEMINI_LEVEL_ORDER;
-    const index = order.indexOf(level);
-    return supported.reduce((best, candidate) => {
-      const bestDistance = Math.abs(order.indexOf(best) - index);
-      const candidateDistance = Math.abs(order.indexOf(candidate) - index);
-      if (candidateDistance !== bestDistance) {
-        return candidateDistance < bestDistance ? candidate : best;
-      }
-      return order.indexOf(candidate) > order.indexOf(best) ? candidate : best;
-    });
+    // the module spells the levels as the values of @google/genai's ThinkingLevel
+    return genaiThinking.convertThinkingLevel(
+      this._model,
+      thinkingLevel,
+    ) as unknown as GeminiThinkingLevel | undefined;
   }
 
   /**
@@ -753,11 +654,17 @@ export class GoogleGenaiClient extends LLMClient {
               fidelity: { item_id: "text", ...fidelity },
             });
           }
-        } else if (isDebugEnabled()) {
-          throw new UnknownEventError({
-            client: this.constructor.name,
-            event: JSON.stringify(part),
-          });
+        } else {
+          // a part has no type: the first field it carries names its kind
+          this._skipUnrecognized(
+            part,
+            Object.entries(part).find(
+              ([key, value]) =>
+                value != null &&
+                key !== "thought" &&
+                key !== "thoughtSignature",
+            )?.[0],
+          );
         }
       }
 
@@ -772,16 +679,53 @@ export class GoogleGenaiClient extends LLMClient {
     }
 
     // Vertex AI puts a usage object carrying only its traffic type on every chunk; the counts
-    // arrive with the last one
+    // arrive with the last one. toolUsePromptTokenCount counts the prompts of built-in tools, which
+    // no request enables
     const usage = modelOutput.usageMetadata;
     if (usage?.promptTokenCount != null) {
       eventType = "stop";
+      // Each count is split by the modality details beside it (MMSP-RFC-0012 §3): the image,
+      // video and audio tokens in their own keys and the rest, text and documents, in text.
+      // promptTokenCount and promptTokensDetails include the cached tokens.
+      const media = (details: ModalityTokenCount[] | undefined) => {
+        const tokens = (modality: MediaModality) =>
+          (details ?? [])
+            .filter((detail) => detail.modality === modality)
+            .reduce((sum, detail) => sum + (detail.tokenCount ?? 0), 0);
+        return {
+          image: tokens(MediaModality.IMAGE),
+          video: tokens(MediaModality.VIDEO),
+          audio: tokens(MediaModality.AUDIO),
+        };
+      };
+      const cachedMedia = media(usage.cacheTokensDetails);
+      const promptMedia = media(usage.promptTokensDetails);
+      const responseMedia = media(usage.candidatesTokensDetails);
       usageMetadata = {
-        cached_tokens: usage.cachedContentTokenCount ?? null,
-        prompt_tokens:
+        cached_tokens:
+          usage.cachedContentTokenCount != null
+            ? splitModalityCounts(usage.cachedContentTokenCount, cachedMedia)
+            : null,
+        prompt_tokens: splitModalityCounts(
           (usage.promptTokenCount || 0) - (usage.cachedContentTokenCount || 0),
-        thoughts_tokens: usage.thoughtsTokenCount ?? null,
-        response_tokens: usage.candidatesTokenCount ?? null,
+          {
+            image: Math.max(promptMedia.image - cachedMedia.image, 0),
+            video: Math.max(promptMedia.video - cachedMedia.video, 0),
+            audio: Math.max(promptMedia.audio - cachedMedia.audio, 0),
+          },
+        ),
+        thoughts_tokens:
+          usage.thoughtsTokenCount != null
+            ? textCounts(usage.thoughtsTokenCount)
+            : null,
+        response_tokens:
+          usage.candidatesTokenCount != null ||
+          responseMedia.image + responseMedia.video + responseMedia.audio > 0
+            ? splitModalityCounts(
+                usage.candidatesTokenCount ?? 0,
+                responseMedia,
+              )
+            : null,
       };
     }
 
@@ -874,7 +818,7 @@ export class GoogleGenaiClient extends LLMClient {
       content_items: [],
       usage_metadata: {
         cached_tokens: null,
-        prompt_tokens: promptTokens,
+        prompt_tokens: promptTokens !== null ? textCounts(promptTokens) : null,
         thoughts_tokens: null,
         response_tokens: null,
       },

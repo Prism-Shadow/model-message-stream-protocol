@@ -22,7 +22,6 @@ import { Stream } from "@anthropic-ai/sdk/core/streaming";
 import { LLMClient } from "../baseClient";
 import {
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedOperationError,
   UnsupportedParameterError,
 } from "../errors";
@@ -32,29 +31,18 @@ import {
   FinishReason,
   PromptCaching,
   ThinkingLevel,
+  textCounts,
   ToolChoice,
   UniConfig,
   UniEvent,
   UniMessage,
   UsageMetadata,
 } from "../types";
-import { isDebugEnabled, resolveCredentials } from "../utils";
+import { resolveCredentials } from "../utils";
+import * as anthropicThinking from "./thinking";
 
 const REDACTED_THINKING = "_REDACTED_THINKING";
 
-// Generations told apart by explicit version, matched anywhere in the id so Bedrock's
-// anthropic.claude-opus-5-5 counts too. NONE takes "disabled" only on the generations listed for
-// it: Opus 5.5 and Fable 5.1 always think, "disabled" and "between_tools" returning 400, and
-// Fable 5 returns 400 for "disabled" too (verified live 2026-10-23), so the default is adaptive
-// thinking at the lowest effort, which every generation from 4.6 on takes; Haiku 5.5 takes
-// "disabled" but runs NONE that way too. Claude 4.5 has no adaptive thinking ("adaptive thinking is
-// not supported on this model", Opus 4.5 and Haiku 4.5 verified live 2026-11-19), so it is listed.
-// Sonnet 5.5 drops only up-front thinking, with "between_tools".
-const BETWEEN_TOOLS = ["sonnet-5-5"];
-const DISABLED_THINKING = ["4-5", "4-6", "4-7", "4-8"];
-// Opus 5 and Sonnet 5, told from their 5.5 successors by the "-5-5" those carry
-const DISABLED_THINKING_5_0 = ["opus-5", "sonnet-5"];
-const CLAUDE_5_5 = ["opus-5-5", "sonnet-5-5"];
 // The 2026-09 generation returns 400 for tool_choice "any" and "tool". Haiku 5.5 takes them but
 // answers without thinking, so it is rejected with the rest of the 5.5 family.
 const NO_FORCED_TOOL_CHOICE = [
@@ -70,6 +58,7 @@ const NO_FAST_MODE = ["4-6", "sonnet-5-5", "haiku-5-5", "fable-5-1"];
  * Claude 5-specific LLM client implementation (also serves Claude 4.6 through 4.8).
  */
 export class AnthropicOfficialClient extends LLMClient {
+  protected static _thinking = anthropicThinking;
   protected _model: string;
   private _client: Anthropic | AnthropicBedrock;
   private _use_bedrock: boolean;
@@ -191,49 +180,10 @@ export class AnthropicOfficialClient extends LLMClient {
     thinking?: { type: string; display?: string };
     output_config?: { effort: string };
   } {
-    // without a thinking block Opus 5 still runs adaptive thinking (verified live 2026-10-23)
-    const takesDisabled =
-      this._generation(DISABLED_THINKING) ||
-      (this._generation(DISABLED_THINKING_5_0) &&
-        !this._generation(CLAUDE_5_5));
-    const none = this._generation(BETWEEN_TOOLS)
-      ? { thinking: { type: "between_tools" } }
-      : takesDisabled
-        ? { thinking: { type: "disabled" } }
-        : { thinking: { type: "adaptive" }, output_config: { effort: "low" } };
-    const mapping: {
-      [key: string]: {
-        thinking?: { type: string; display?: string };
-        output_config?: { effort: string };
-      };
-    } = {
-      [ThinkingLevel.NONE]: none,
-      [ThinkingLevel.LOW]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "low" },
-      },
-      [ThinkingLevel.MEDIUM]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "medium" },
-      },
-      [ThinkingLevel.HIGH]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "high" },
-      },
-      // Claude 4.6 has no xhigh effort, so XHIGH degrades to the closest supported level
-      [ThinkingLevel.XHIGH]: {
-        thinking: { type: "adaptive" },
-        output_config: {
-          effort: this._generation(["4-6"]) ? "high" : "xhigh",
-        },
-      },
-      // every model this client serves is 4.6 or later, and max spans that whole range
-      [ThinkingLevel.MAX]: {
-        thinking: { type: "adaptive" },
-        output_config: { effort: "max" },
-      },
-    };
-    return mapping[thinkingLevel];
+    return anthropicThinking.convertThinkingLevelToThinkingConfig(
+      this._model,
+      thinkingLevel,
+    );
   }
 
   /**
@@ -312,13 +262,9 @@ export class AnthropicOfficialClient extends LLMClient {
       // adaptive thinking; a block carrying display but no output_config is accepted on
       // 4.6 through 5 (verified live 2026-09-03). A disabled block rejects display
       // ("thinking.disabled.display: Extra inputs are not permitted", 400, verified live
-      // 2026-10-23) and has no thinking to show, and between_tools takes none: its
-      // updates between tool calls always carry their text.
+      // 2026-10-23) and has no thinking to show.
       claudeConfig.thinking = claudeConfig.thinking ?? { type: "adaptive" };
-      if (
-        claudeConfig.thinking.type !== "disabled" &&
-        claudeConfig.thinking.type !== "between_tools"
-      ) {
+      if (claudeConfig.thinking.type !== "disabled") {
         claudeConfig.thinking.display = config.thinking_summary
           ? "summarized"
           : "omitted";
@@ -510,6 +456,10 @@ export class AnthropicOfficialClient extends LLMClient {
           thinking: REDACTED_THINKING,
           fidelity: { item_id: itemId, signature: block.data },
         });
+      } else if (block.type !== "text" && block.type !== "thinking") {
+        // a text or thinking block opens empty and streams its content as deltas; a block of
+        // another type (a server tool's call or result, say) carries content no item maps
+        this._skipUnrecognized(modelOutput, block.type);
       }
     } else if (claudeEventType === "content_block_delta") {
       const itemId = String(modelOutput.index);
@@ -541,6 +491,9 @@ export class AnthropicOfficialClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: itemId, signature: delta.signature },
         });
+      } else {
+        // a delta of another type (citations_delta, say) carries content no item maps
+        this._skipUnrecognized(modelOutput, delta.type);
       }
     } else if (claudeEventType === "message_start") {
       eventType = "stop";
@@ -548,8 +501,11 @@ export class AnthropicOfficialClient extends LLMClient {
       if (usage) {
         const cacheCreationTokens = usage.cache_creation_input_tokens || 0;
         usageMetadata = {
-          cached_tokens: usage.cache_read_input_tokens ?? null,
-          prompt_tokens: usage.input_tokens + cacheCreationTokens,
+          cached_tokens:
+            usage.cache_read_input_tokens != null
+              ? textCounts(usage.cache_read_input_tokens)
+              : null,
+          prompt_tokens: textCounts(usage.input_tokens + cacheCreationTokens),
           thoughts_tokens: null,
           response_tokens: null,
         };
@@ -568,12 +524,17 @@ export class AnthropicOfficialClient extends LLMClient {
       }
 
       if (modelOutput.usage) {
-        // message_delta reports the output tokens; the input side came with message_start
+        // message_delta reports the output tokens, thinking included, and the server tool calls of
+        // the turn; the input side came with message_start. A web search is billed per call, a web
+        // fetch only by its tokens
         usageMetadata = {
           cached_tokens: null,
           prompt_tokens: null,
           thoughts_tokens: null,
-          response_tokens: modelOutput.usage.output_tokens,
+          response_tokens: {
+            ...textCounts(modelOutput.usage.output_tokens),
+            tool: modelOutput.usage.server_tool_use?.web_search_requests ?? 0,
+          },
         };
       }
     } else if (
@@ -590,14 +551,10 @@ export class AnthropicOfficialClient extends LLMClient {
       // a block needs no stop: it is done when the next one begins or the stream ends. The SDK
       // drops the "ping" heartbeat at the SSE layer; it reaches here only from gateways that
       // relabel it onto another event
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
     } else {
       // a gateway injects its own events (heartbeats, cost tickers) into the stream, and
       // killing a long generation over one costs more than dropping it
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

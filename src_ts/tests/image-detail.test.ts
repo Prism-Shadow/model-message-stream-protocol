@@ -290,6 +290,12 @@ const IMAGE_DETAIL_CASES: ImageDetailCase[] = [
   },
   {
     expectedClient: "OpenAIOfficialClient",
+    model: "gpt-6.3-astra",
+    protocol: "responses",
+    shrinks: true,
+  },
+  {
+    expectedClient: "OpenAIOfficialClient",
     model: "gpt-5.5",
     protocol: "responses",
     shrinks: false,
@@ -311,6 +317,13 @@ const IMAGE_DETAIL_CASES: ImageDetailCase[] = [
   {
     expectedClient: "OpenaiResponsesClient",
     model: "openai/gpt-6.2-astra",
+    clientType: "openai-responses",
+    protocol: "responses",
+    shrinks: true,
+  },
+  {
+    expectedClient: "OpenaiResponsesClient",
+    model: "openai/gpt-6.3-astra",
     clientType: "openai-responses",
     protocol: "responses",
     shrinks: true,
@@ -354,6 +367,27 @@ const IMAGE_DETAIL_CASES: ImageDetailCase[] = [
     model: "glm-5.3-flash",
     protocol: "chat",
     shrinks: false,
+  },
+  // GLM-5.4 reads images as GLM-5.3-Flash does, on Z.AI and on a gateway alike; GLM-5.3 reads none.
+  {
+    expectedClient: "ZAIOfficialClient",
+    model: "glm-5.4",
+    protocol: "chat",
+    shrinks: false,
+  },
+  {
+    expectedClient: "ZAIOfficialClient",
+    model: "z-ai/glm-5.4",
+    clientType: "zai-official",
+    protocol: "chat",
+    shrinks: false,
+  },
+  {
+    expectedClient: "ZAIOfficialClient",
+    model: "glm-5.3",
+    protocol: "chat",
+    shrinks: false,
+    refusesImages: true,
   },
   // The DeepSeek client forwards images to every id except the text-only V4 Flash / V4 Pro
   // (bare, dated snapshot, any gateway prefix, any case).

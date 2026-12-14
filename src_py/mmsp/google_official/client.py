@@ -27,7 +27,6 @@ from ..errors import (
     InvalidMessageError,
     ProviderStreamError,
     RoutingError,
-    UnknownEventError,
     UnsupportedContentError,
     UnsupportedParameterError,
 )
@@ -42,8 +41,10 @@ from ..types import (
     UniEvent,
     UniMessage,
     UsageMetadata,
+    text_counts,
 )
-from ..utils import is_debug_enabled, resolve_credentials, speaker_turns
+from ..utils import resolve_credentials, speaker_turns, split_modality_counts
+from . import thinking as google_thinking
 
 
 class GoogleOfficialClient(LLMClient):
@@ -56,6 +57,8 @@ class GoogleOfficialClient(LLMClient):
     today, HTTP 400 in future generations), and this client applies that contract to the whole family:
     temperature is rejected everywhere.
     """
+
+    _thinking = google_thinking
 
     def __init__(
         self,
@@ -114,81 +117,9 @@ class GoogleOfficialClient(LLMClient):
 
         return {"data": image_bytes, "mime_type": mime_type}
 
-    # Gemini thinking levels from weakest to strongest, used to pick the
-    # closest supported level when a model rejects the requested one.
-    _GEMINI_LEVEL_ORDER = ("minimal", "low", "medium", "high", "xhigh")
-
-    # The models that still take "minimal". Gemini 2.5, every Pro model, 3.7 onward and Gemini 4
-    # refuse it with a 400, so a model matched by no row gets the low/medium/high that all of them
-    # take, and a new generation inherits the newest one's levels rather than the oldest's.
-    _MINIMAL_THINKING_MODELS = (
-        "gemini-3-flash",
-        "gemini-3.1-flash-lite",
-        "gemini-3.5-flash",
-        "gemini-3.6-flash",
-        "gemini-robotics",
-    )
-
-    def _supported_thinking_levels(self) -> tuple[str, ...]:
-        """Thinking levels the target model accepts (llmsdk_docs/gemini4/docs/thinking.md).
-
-        An empty tuple means the model rejects the thinking_level parameter
-        entirely, so it must be omitted from the request.
-        """
-        # family routing ignores case, so the generation markers do too
-        model = self._model.lower()
-        if "gemini-omni" in model:
-            # "minimal" and "medium" are refused: "Allowed values are: high, low." (verified live 2026-11-06)
-            return ("low", "high")
-        if "gemini-nano-banana" in model:
-            # "low" and "xhigh" are refused: "Allowed values are: high, medium, minimal." (verified live 2026-11-19)
-            return ("minimal", "medium", "high")
-        if "-image" in model:
-            return ("minimal", "high")
-        if any(version in model for version in ("gemini-3-pro", "gemini-2.5")):
-            # "medium" is refused too: "Allowed values are: high, low." (2.5 Flash and Pro verified live 2026-11-19)
-            return ("low", "high")
-        if any(version in model for version in ("gemini-4-hydrogen", "gemini-4-neon")):
-            # the generations with "xhigh"; "minimal" and "max" are refused (verified live 2026-11-16 and 2026-11-19)
-            return ("low", "medium", "high", "xhigh")
-        if any(version in model for version in self._MINIMAL_THINKING_MODELS):
-            return ("minimal", "low", "medium", "high")
-        return ("low", "medium", "high")
-
     def _convert_thinking_level(self, thinking_level: ThinkingLevel | None) -> str | None:
         """Convert ThinkingLevel enum to the closest Gemini thinking level the model supports."""
-        mapping = {
-            ThinkingLevel.NONE: "minimal",
-            ThinkingLevel.LOW: "low",
-            ThinkingLevel.MEDIUM: "medium",
-            ThinkingLevel.HIGH: "high",
-            ThinkingLevel.XHIGH: "xhigh",
-            # Gemini stops at "xhigh", which only Hydrogen and Neon take; the clamping below runs both
-            # top levels at "high" on every other model
-            ThinkingLevel.MAX: "xhigh",
-        }
-        level = mapping.get(thinking_level)
-        if level is None:
-            return None
-        supported = self._supported_thinking_levels()
-        if not supported:
-            # A model that takes no thinking_level at all has nothing to clamp onto, so the
-            # parameter is omitted rather than turned into a failed request. thinking_summary
-            # is unaffected -- thinking_summaries still rides along.
-            return None
-        if level in supported:
-            return level
-        # Degrade silently to the nearest supported level; ties round up,
-        # e.g. MEDIUM becomes HIGH on gemini-3-pro and NONE maps to LOW on
-        # gemini-3.7-flash.
-        index = self._GEMINI_LEVEL_ORDER.index(level)
-        return min(
-            supported,
-            key=lambda candidate: (
-                abs(self._GEMINI_LEVEL_ORDER.index(candidate) - index),
-                -self._GEMINI_LEVEL_ORDER.index(candidate),
-            ),
-        )
+        return google_thinking.convert_thinking_level(self._model, thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str | dict[str, Any] | None:
         """Convert ToolChoice to the Interactions API tool_choice."""
@@ -540,8 +471,8 @@ class GoogleOfficialClient(LLMClient):
             elif step.type in ("thought", "model_output"):
                 # their content arrives in the step's deltas
                 pass
-            elif is_debug_enabled():
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+            else:
+                self._skip_unrecognized(model_output, step.type)
 
         elif model_output.event_type == "step.delta":
             item_id = str(model_output.index)
@@ -619,8 +550,8 @@ class GoogleOfficialClient(LLMClient):
                         "fidelity": {"item_id": item_id},
                     }
                 )
-            elif is_debug_enabled():
-                raise UnknownEventError(self.__class__.__name__, str(model_output))
+            else:
+                self._skip_unrecognized(model_output, delta.type)
 
         elif model_output.event_type == "interaction.completed":
             event_type = "stop"
@@ -631,16 +562,44 @@ class GoogleOfficialClient(LLMClient):
             }
             finish_reason = status_mapping.get(model_output.interaction.status, "unknown")
             usage = model_output.interaction.usage or interactions.Usage()
-            # total_input_tokens includes the cached tokens; total_output_tokens excludes the thoughts
+
+            # Each total is split by its *_by_modality list (MMSP-RFC-0012 §3): the image, video and audio tokens
+            # in their own keys and the rest, text and documents, in text. total_input_tokens and
+            # input_tokens_by_modality include the cached tokens; total_output_tokens excludes the thoughts and holds
+            # the media tokens, except that an image streamed with thought summaries is left out of it (193 output
+            # tokens beside 1,120 image tokens, verified live 2026-11-28), so a total below its media tokens is the
+            # text alone. Each grounding query is a billed tool call.
+            # total_tool_use_tokens counts the prompts of built-in tools, which no request enables (0 in
+            # every capture)
+            def media(modalities: list[interactions.ModalityTokens] | None) -> dict[str, int]:
+                def tokens(modality: str) -> int:
+                    return sum(entry.tokens or 0 for entry in modalities or [] if entry.modality == modality)
+
+                return {"image": tokens("image"), "video": tokens("video"), "audio": tokens("audio")}
+
+            cached_media = media(usage.cached_tokens_by_modality)
+            input_media = media(usage.input_tokens_by_modality)
+            output_media = media(usage.output_tokens_by_modality)
+            grounding_calls = sum(entry.count or 0 for entry in usage.grounding_tool_count or [])
             usage_metadata = {
-                "cached_tokens": usage.total_cached_tokens,
-                "prompt_tokens": (
-                    usage.total_input_tokens - (usage.total_cached_tokens or 0)
-                    if usage.total_input_tokens is not None
-                    else None
-                ),
-                "thoughts_tokens": usage.total_thought_tokens,
-                "response_tokens": usage.total_output_tokens,
+                "cached_tokens": split_modality_counts(usage.total_cached_tokens, **cached_media)
+                if usage.total_cached_tokens is not None
+                else None,
+                "prompt_tokens": split_modality_counts(
+                    usage.total_input_tokens - (usage.total_cached_tokens or 0),
+                    **{key: max(input_media[key] - cached_media[key], 0) for key in input_media},
+                )
+                if usage.total_input_tokens is not None
+                else None,
+                "thoughts_tokens": text_counts(usage.total_thought_tokens)
+                if usage.total_thought_tokens is not None
+                else None,
+                "response_tokens": {
+                    **split_modality_counts(usage.total_output_tokens or 0, **output_media),
+                    "tool": grounding_calls,
+                }
+                if usage.total_output_tokens is not None or any(output_media.values()) or grounding_calls
+                else None,
             }
 
         elif model_output.event_type == "error" and model_output.error is not None:
@@ -658,8 +617,8 @@ class GoogleOfficialClient(LLMClient):
             # last item is done when the next step begins or the stream ends
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
+        else:
+            self._skip_unrecognized(model_output)
 
         # the API adds event, step and delta types over time (the SDK surfaces them as its Unknown*
         # types), and killing a long generation over one costs more than dropping it
@@ -715,7 +674,9 @@ class GoogleOfficialClient(LLMClient):
             ],
             "usage_metadata": {
                 "cached_tokens": None,
-                "prompt_tokens": result.metadata.billable_character_count if result.metadata else None,
+                "prompt_tokens": text_counts(result.metadata.billable_character_count)
+                if result.metadata and result.metadata.billable_character_count is not None
+                else None,
                 "thoughts_tokens": None,
                 "response_tokens": None,
             },

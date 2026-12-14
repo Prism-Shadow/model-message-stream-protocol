@@ -22,7 +22,6 @@ import { CLIENT_CREDENTIALS } from "../credentials";
 import {
   ApiKeyRequiredError,
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedParameterError,
 } from "../errors";
 import {
@@ -30,6 +29,7 @@ import {
   EventType,
   FinishReason,
   PromptCaching,
+  textCounts,
   ThinkingLevel,
   ToolChoice,
   UniConfig,
@@ -38,22 +38,16 @@ import {
   UsageMetadata,
 } from "../types";
 import {
-  isDebugEnabled,
   openaiClientOptions,
   promptCacheKey,
   resolveCredentials,
 } from "../utils";
+import * as minimaxThinking from "./thinking";
+import type { MiniMaxReasoningEffort } from "./thinking";
 
-type MiniMaxReasoningEffort =
-  | "none"
-  | "low"
-  | "medium"
-  | "high"
-  | "xhigh"
-  | "max";
-
-/** MiniMax M-series (M3.1-Flash, M3) client using MiniMax's Responses API. */
+/** MiniMax M-series (M4, M3.1-Flash, M3) client using MiniMax's Responses API. */
 export class MiniMaxOfficialClient extends LLMClient {
+  protected static _thinking = minimaxThinking;
   protected _model: string;
   private _client: OpenAI;
 
@@ -93,39 +87,20 @@ export class MiniMaxOfficialClient extends LLMClient {
   private _convertThinkingLevelToEffort(
     thinkingLevel: ThinkingLevel,
   ): MiniMaxReasoningEffort {
-    let mapping: Record<ThinkingLevel, MiniMaxReasoningEffort>;
-    const model = this._model.toLowerCase();
-    if (model.includes("minimax-m3") && !model.includes("minimax-m3.")) {
-      // Older MiniMax-M3 (3.0) accepts "none" and stops at "high".
-      mapping = {
-        [ThinkingLevel.NONE]: "none",
-        [ThinkingLevel.LOW]: "low",
-        [ThinkingLevel.MEDIUM]: "medium",
-        [ThinkingLevel.HIGH]: "high",
-        [ThinkingLevel.XHIGH]: "high",
-        [ThinkingLevel.MAX]: "high",
-      };
-    } else {
-      // M3.1-Flash always reasons and tunes its depth from low to max; "none" is a 400 (verified
-      // live 2026-10-19: "requires adaptive thinking; ... reasoning.effort=none is not allowed
-      // (2013)"), so NONE degrades to the lowest effort. A new generation inherits this, and M2.x
-      // take it too: they always reason and accept low, xhigh and max (MiniMax-M2.7 verified live
-      // 2026-11-19).
-      mapping = {
-        [ThinkingLevel.NONE]: "low",
-        [ThinkingLevel.LOW]: "low",
-        [ThinkingLevel.MEDIUM]: "medium",
-        [ThinkingLevel.HIGH]: "high",
-        [ThinkingLevel.XHIGH]: "xhigh",
-        [ThinkingLevel.MAX]: "max",
-      };
-    }
-    return mapping[thinkingLevel];
+    return minimaxThinking.convertThinkingLevelToEffort(
+      this._model,
+      thinkingLevel,
+    );
   }
 
   private _convertToolChoice(toolChoice: ToolChoice): "auto" | "none" {
-    if (toolChoice === "none" && this._model.toLowerCase().includes("m3.1")) {
-      // M3.1-Flash echoes "none" back and calls the tools anyway (verified live 2026-10-19).
+    const model = this._model.toLowerCase();
+    if (
+      toolChoice === "none" &&
+      ["m3.1", "minimax-m4"].some((version) => model.includes(version))
+    ) {
+      // M3.1-Flash and M4 echo "none" back and call the tools anyway (verified live 2026-10-19
+      // and 2026-12-09).
       throw new UnsupportedParameterError({
         client: this.constructor.name,
         parameter: "tool_choice",
@@ -185,9 +160,10 @@ export class MiniMaxOfficialClient extends LLMClient {
       minimaxConfig.tool_choice = this._convertToolChoice(config.tool_choice);
     }
     if (config.fast_mode) {
-      if (this._model.toLowerCase().includes("m3.1")) {
-        // M3.1-Flash ignores service_tier: a priority request runs at the standard tier and
-        // answers service_tier null (verified live 2026-10-19).
+      const model = this._model.toLowerCase();
+      if (["m3.1", "minimax-m4"].some((version) => model.includes(version))) {
+        // M3.1-Flash and M4 ignore service_tier: a priority request runs at the standard tier
+        // and answers service_tier null (verified live 2026-10-19 and 2026-12-09).
         throw new UnsupportedParameterError({
           client: this.constructor.name,
           parameter: "fast_mode",
@@ -343,13 +319,23 @@ export class MiniMaxOfficialClient extends LLMClient {
     let finishReason: FinishReason | null = null;
 
     const minimaxEventType = modelOutput.type;
-    if (minimaxEventType === "response.output_text.delta") {
+    if (
+      minimaxEventType === "response.output_text.delta" ||
+      minimaxEventType === "response.refusal.delta"
+    ) {
+      // a refusal is the answer, streamed on its own content part of the message item
       contentItems.push({
         type: "text.delta",
         text: modelOutput.delta,
         fidelity: { item_id: modelOutput.item_id },
       });
-    } else if (minimaxEventType === "response.reasoning_text.delta") {
+    } else if (
+      minimaxEventType === "response.reasoning_text.delta" ||
+      minimaxEventType === "response.reasoning_summary_text.delta"
+    ) {
+      // api.minimax.io and TokenDance (live captures 2026-12-11) stream the chain of thought as
+      // reasoning_text; a gateway that streams it on the summary channel, as TokenDance does for
+      // DeepSeek, sends the same thinking, so both spellings are read
       contentItems.push({
         type: "thinking.delta",
         thinking: modelOutput.delta,
@@ -369,6 +355,9 @@ export class MiniMaxOfficialClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: modelOutput.item.id },
         });
+      } else if (modelOutput.item.type !== "function_call") {
+        // a call is read whole from response.output_item.done
+        this._skipUnrecognized(modelOutput, modelOutput.item.type);
       }
     } else if (minimaxEventType === "response.output_item.done") {
       // MiniMax's tool calls are read from the completed item alone: the argument deltas are
@@ -386,6 +375,12 @@ export class MiniMaxOfficialClient extends LLMClient {
           // a server that sends no item id still sends the call id
           fidelity: { item_id: item.id || item.call_id },
         });
+      } else if (item.type !== "message" && item.type !== "reasoning") {
+        // only a call is read here: a completed message or reasoning item repeats what its
+        // deltas carried. TokenDance also puts encrypted_content on the reasoning item, left
+        // unread because a replay of the thinking text alone is billed the same input and cached
+        // tokens as one carrying it (replay probe 2026-12-11)
+        this._skipUnrecognized(modelOutput, item.type);
       }
     } else if (
       minimaxEventType === "response.completed" ||
@@ -407,12 +402,18 @@ export class MiniMaxOfficialClient extends LLMClient {
           response.usage.input_tokens_details?.cached_tokens ?? null;
         const reasoningTokens =
           response.usage.output_tokens_details?.reasoning_tokens ?? null;
+        // the details split the input by cache and the output by reasoning, never by modality
         usageMetadata = {
-          cached_tokens: cachedTokens,
-          prompt_tokens: response.usage.input_tokens - (cachedTokens ?? 0),
-          thoughts_tokens: reasoningTokens,
-          response_tokens:
+          cached_tokens:
+            cachedTokens !== null ? textCounts(cachedTokens) : null,
+          prompt_tokens: textCounts(
+            response.usage.input_tokens - (cachedTokens ?? 0),
+          ),
+          thoughts_tokens:
+            reasoningTokens !== null ? textCounts(reasoningTokens) : null,
+          response_tokens: textCounts(
             response.usage.output_tokens - (reasoningTokens ?? 0),
+          ),
         };
       }
     } else if (
@@ -420,20 +421,20 @@ export class MiniMaxOfficialClient extends LLMClient {
         "response.created",
         "response.in_progress",
         "response.output_text.done",
+        "response.refusal.done",
         "response.reasoning_text.done",
+        "response.reasoning_summary_part.added",
+        "response.reasoning_summary_part.done",
+        "response.reasoning_summary_text.done",
         "response.function_call_arguments.delta",
         "response.function_call_arguments.done",
         "response.content_part.added",
         "response.content_part.done",
         // gateway heartbeat on long generations; carries no content
         "keepalive",
-      ].includes(minimaxEventType) &&
-      isDebugEnabled()
+      ].includes(minimaxEventType)
     ) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

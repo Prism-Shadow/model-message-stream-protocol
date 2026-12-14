@@ -15,7 +15,13 @@
 // Client plugins: where they are enabled and where their hooks run (MMSP-RFC-0009 §9).
 
 import { expect, describe, test } from "@jest/globals";
-import { AutoLLMClient, UniConfig, UniEvent, UniMessage } from "../src";
+import {
+  AutoLLMClient,
+  textCounts,
+  UniConfig,
+  UniEvent,
+  UniMessage,
+} from "../src";
 import { ClientPlugin, enabledPlugins, type PluginClass } from "../src/plugin";
 import { assertStreamGrammar } from "./streamGrammar";
 
@@ -76,9 +82,12 @@ describe("a client's plugins", () => {
     ["z-ai/glm-5.3", "https://openrouter.ai/api/v1", "openai-chat", ["OpenRouterPlugin"]],
     ["openai/gpt-6-luna", "https://openrouter.ai/api/v1", "openai-chat", ["OpenRouterPlugin", "GptPlugin"]],
     ["anthropic/claude-sonnet-5", "https://openrouter.ai/api", "ant-messages", ["OpenRouterPlugin"]],
-    ["openai/gpt-6.1-terra", "https://openrouter.ai/api/v1", "openai-responses", ["GptPlugin"]],
+    ["openai/gpt-6.1-terra", "https://openrouter.ai/api/v1", "openai-responses", ["OpenRouterPlugin", "GptPlugin"]],
     ["google/gemini-3.8-flash-tts", "https://openrouter.ai/api/v1", "openai-speech", ["GeminiPlugin"]],
     ["fish-audio/drama-3", "https://openrouter.ai/api/v1", "openai-speech", []],
+    ["bytedance-seed/seedream-5-0-flash", "https://openrouter.ai/api/v1", "openai-image", ["OpenRouterPlugin"]],
+    ["qwen-image-2.1-turbo", "https://tokendance.space/gateway/v1", "openai-image", ["TokenDancePlugin"]],
+    ["gpt-image-2.6-flare", "https://api.openai.com/v1", "openai-image", []],
     ["qwen3.8-flash", "https://tokendance.space/gateway/v1", "openai-responses", []],
     ["glm-5.3", "https://api.test.invalid/v1", "openai-chat", []],
   ])("%s at %s on %s", (model, baseUrl, clientType, expected) => {
@@ -220,8 +229,8 @@ describe("plugin hooks", () => {
       });
       install(client, [chunk("hi"), chunk(null, "stop", usage(4, 6))], []);
       const events = await collect(client);
-      expect(events[events.length - 1].usage_metadata?.response_tokens).toBe(
-        expected,
+      expect(events[events.length - 1].usage_metadata?.response_tokens).toEqual(
+        textCounts(expected),
       );
     },
   );

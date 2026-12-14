@@ -31,6 +31,8 @@ const clientWithType = new AutoLLMClient({
 
 A key goes only where it was given for. A key passed in is used, with the `baseUrl` passed in, else the client's `<P>_BASE_URL`, else its default endpoint. Without a key, a client reads its `<P>_API_KEY` only when it is given no `baseUrl` or its own default endpoint (`deepseek-official` with `https://api.deepseek.com` uses `DEEPSEEK_API_KEY`); any other `baseUrl` throws `ApiKeyRequiredError` at construction, so pass `apiKey` with it, or drop it and set `<P>_API_KEY` (plus `<P>_BASE_URL` for another endpoint). The `mmsp` and `openai-chat-vllm-adapter` clients call a `baseUrl` given without a key keyless, as an open server, and their default endpoint too when `<P>_API_KEY` is unset. `environmentCredential(clientType, baseUrl)` from `@prismshadow/mmsp/credentials`, which imports nothing and fits a browser bundle, says what a client will do.
 
+`onUnknownEvent` is called, without `MMSP_DEBUG`, with an unthrown `UnknownEventError` for each event the client skips because it does not recognize it.
+
 ## Method signatures
 
 ```typescript
@@ -58,10 +60,47 @@ clearHistory(): void;
  * SiliconFlow. Each entry carries (model, base_url, client) - mapping onto the
  * AutoLLMClient constructor (model, baseUrl, clientType) - plus input/output
  * modalities (Text/Image/Video/Audio/Embed/Web), context_window, and
- * per-million-token pricing in the requested currency (official list prices,
- * converted at 7 CNY/USD).
+ * pricing in the requested currency (list prices, converted at 7 CNY/USD): a
+ * ModelPricing of three ModalityPrices sets, prompt_tokens, response_tokens (it
+ * prices thoughts_tokens too) and optional cached_tokens, each
+ * {text?, image?, video?, audio?} per million tokens and {tool?} per billed
+ * call. Every modality an entry inputs or outputs is priced, directly or
+ * through text. An entry carries `thinking` (a ThinkingInfo) where
+ * the model tells levels apart.
  */
 function listSupportedModels(currency?: "USD" | "CNY"): SupportedModel[];
+
+interface ThinkingInfo {
+  /** The levels that send something different, lowest to highest; "none" only if it turns thinking off. */
+  levels: ThinkingLevel[];
+  /** The level to preselect: the vendor's documented one, else the higher-middle median; always in levels. */
+  default: ThinkingLevel;
+  /** Each unlisted level, with the listed level it runs as. */
+  applies_as: Partial<Record<ThinkingLevel, ThinkingLevel>>;
+}
+
+/**
+ * The thinking levels of any model id through a client type:
+ * {levels: ["none", "low", "high", "max"], default: "high", applies_as: {medium: "high", xhigh: "high"}}
+ * for deepseek-v4-flash; undefined where no level is listed, so nothing is sent.
+ * Without a client type the model id's family picks the client.
+ */
+function thinkingInfo(model: string, clientType?: string | null): ThinkingInfo | undefined;
+
+/**
+ * One modality's price in one set: set[m], else the set's text price; a cache
+ * hit cached[m], else cached text, else the prompt price; `tool` never falls
+ * back. undefined where the row prices it nowhere.
+ */
+function priceOf(pricing: ModelPricing, set: PriceSet, modality: UsageModality): number | undefined;
+
+/**
+ * A turn's cost in pricing.currency: for text, image, video and audio,
+ * cached*P(cached) + prompt*P(prompt) + (thoughts + response)*P(response), over
+ * 1e6, plus response_tokens.tool * the per-call tool price. A null bucket or
+ * missing price is 0.
+ */
+function computeCost(usage: UsageMetadata, pricing: ModelPricing): number;
 
 /**
  * Convert messages saved before 0.5.0 to the `.done` item types; messages already
@@ -75,7 +114,9 @@ function normalizeLegacyMessages(messages: UniMessage[]): UniMessage[];
 All MMSP errors subclass `MMSPError`, an `Error`. Unsupported `UniConfig` values (e.g.
 `temperature` or `tool_choice` on models that reject them) throw
 `UnsupportedParameterError`, which carries `client` and `parameter` fields. Thinking
-levels never throw: every client maps each `ThinkingLevel` to the closest supported level.
+levels never throw: every client maps each `ThinkingLevel` to the closest supported level,
+and `thinkingInfo` lists the levels a model tells apart; `MMSP_DEBUG` logs one line when a
+level runs as another.
 Errors thrown while streaming (`ToolCallArgumentParseError`, `EmptyResponseError`,
 `IncompleteStreamError`, `StreamProtocolError`) are listed in [Data models](data-models.md#errors).
 The others, with their fields:
@@ -87,5 +128,5 @@ The others, with their fields:
 - `UnsupportedOperationError` (`client`, `operation`): a call the client cannot make at all, such as listing models on Amazon Bedrock or a web tool.
 - `ConcurrentCallError` (`client`): `streamingResponseStateful` called while another stateful call on the same client is in flight.
 - `ProviderStreamError` (`client`, `code`): the provider reported an error inside an open stream.
-- `UnknownEventError` (`client`, `event`): a wire event the client does not recognize, thrown only with `MMSP_DEBUG` set.
+- `UnknownEventError` (`client`, `event`, `eventType`): a wire event the client does not recognize, thrown only with `MMSP_DEBUG` set.
 - `UpstreamError` (`client`, `status`, `errorType`, `error`): anything the `mmsp` client's server reported; `errorType` names the server-side class and `error` carries its fields.

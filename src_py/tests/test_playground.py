@@ -15,12 +15,14 @@
 import json
 import re
 
+import pytest
 from flask import Flask
 
 from mmsp import list_supported_models
 from mmsp.abort_signal import AbortSignal
 from mmsp.integration import playground
 from mmsp.integration.playground import create_chat_app
+from mmsp.types import text_counts
 
 
 EVENTS = [
@@ -44,7 +46,12 @@ EVENTS = [
         "role": "assistant",
         "event_type": "stop",
         "content_items": [],
-        "usage_metadata": {"cached_tokens": None, "prompt_tokens": 3, "thoughts_tokens": None, "response_tokens": 1},
+        "usage_metadata": {
+            "cached_tokens": None,
+            "prompt_tokens": text_counts(3),
+            "thoughts_tokens": None,
+            "response_tokens": text_counts(1),
+        },
         "finish_reason": "stop",
         "created_at": 0,
     },
@@ -208,7 +215,9 @@ def test_chat_app_lists_the_models_the_endpoint_serves(monkeypatch):
     captured = {}
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             captured["client_options"] = {
                 "model": model,
                 "api_key": api_key,
@@ -244,7 +253,9 @@ def test_chat_app_reports_a_failed_model_listing(monkeypatch):
     """Test that a rejected listing reaches the UI as an error rather than an empty list."""
 
     class FailingClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def list_models(self):
@@ -336,12 +347,94 @@ def test_chat_app_serves_the_registry_to_the_model_menu():
     assert {"model": "gpt-6.1-sol", "client": "openai-official", "base_url": "https://api.openai.com/v1"} in models
 
 
+# the level menu follows the chosen model, client type and base URL: a registry row's ``thinking`` where
+# one matches, else the client's, and nothing where the client sends no level
+@pytest.mark.parametrize(
+    ("config", "expected"),
+    [
+        pytest.param(
+            {"model": "gpt-6.1-terra", "client_type": "openai-official"},
+            {
+                "thinking": {
+                    "levels": ["none", "low", "medium", "high", "xhigh", "max"],
+                    "default": "medium",
+                    "applies_as": {},
+                }
+            },
+            id="a model that tells all six apart",
+        ),
+        pytest.param(
+            {"model": "deepseek-flash", "client_type": "deepseek-official"},
+            {
+                "thinking": {
+                    "levels": ["none", "low", "high", "max"],
+                    "default": "high",
+                    "applies_as": {"medium": "high", "xhigh": "high"},
+                }
+            },
+            id="a model that runs some levels as others",
+        ),
+        pytest.param(
+            {"model": "gemini-3.1-flash-lite", "client_type": "google-official"},
+            {
+                "thinking": {
+                    "levels": ["low", "medium", "high"],
+                    "default": "medium",
+                    "applies_as": {"none": "low", "xhigh": "high", "max": "high"},
+                }
+            },
+            id="a model that cannot turn thinking off",
+        ),
+        pytest.param(
+            {
+                "model": "accounts/fireworks/models/glm-5p3",
+                "client_type": "openai-chat",
+                "base_url": "https://api.fireworks.ai/inference/v1",
+            },
+            {},
+            id="a catalog endpoint not verified to take reasoning_effort",
+        ),
+        pytest.param(
+            {
+                "model": "accounts/fireworks/models/kimi-k3",
+                "client_type": "openai-chat",
+                "base_url": "https://api.fireworks.ai/inference/v1/",
+            },
+            {"thinking": {"levels": ["none", "low", "high", "max"], "default": "max", "applies_as": {}}},
+            id="a catalog endpoint that states its levels",
+        ),
+        pytest.param(
+            {"model": "my-model", "client_type": "openai-chat", "base_url": "https://llm.example.test/v1"},
+            {
+                "thinking": {
+                    "levels": ["none", "low", "medium", "high", "xhigh", "max"],
+                    "default": "high",
+                    "applies_as": {},
+                }
+            },
+            id="a model id typed in for an endpoint the registry does not list",
+        ),
+        pytest.param({"model": "my-model"}, {}, id="a model id with no client type to route it"),
+    ],
+)
+def test_chat_app_lists_the_thinking_levels_of_the_chosen_model(config, expected):
+    app = create_chat_app()
+
+    with app.test_client() as client:
+        response = client.post("/api/thinking", json={"config": config})
+
+    assert response.status_code == 200
+    assert response.get_json() == expected
+
+
 def test_chat_app_uses_client_connection_options(monkeypatch):
     """Test that playground client options do not leak into request config."""
     captured = {}
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             captured["client_options"] = {
                 "model": model,
                 "api_key": api_key,
@@ -400,7 +493,9 @@ def test_chat_app_sends_the_conversation_id_as_session_id(monkeypatch):
     configs = []
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -436,7 +531,9 @@ def test_chat_app_accepts_large_image_payload(monkeypatch):
     captured = {}
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -476,7 +573,9 @@ def test_chat_app_hands_an_attached_audio_file_to_the_client_as_bytes(monkeypatc
     captured = {}
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -523,7 +622,9 @@ def test_chat_app_streams_every_event_then_the_done_marker(monkeypatch):
     """Test that the chat route forwards each event of the response and then ends the stream."""
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -556,7 +657,9 @@ def test_chat_app_reports_a_response_that_fails_midway_as_an_error_event(monkeyp
     """Test that a failure after the response started reaches the page as an error event."""
 
     class FailingClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -589,7 +692,9 @@ def test_chat_app_names_an_error_without_a_message_by_its_class(monkeypatch):
     """Test that a failure carrying no message still reaches the page as an error it shows."""
 
     class TimingOutClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -623,7 +728,9 @@ def test_chat_app_keeps_a_session_history_across_a_client_rebuild(monkeypatch):
     built = []
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             self.api_key = api_key
             self.history = []
             built.append(self)

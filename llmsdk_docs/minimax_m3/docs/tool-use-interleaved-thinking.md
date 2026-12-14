@@ -4,15 +4,15 @@
 
 # Tool Use & Interleaved Thinking
 
-> MiniMax-M3.1-Flash is an Agentic Model with exceptional Tool Use capabilities.
+> Use tool calls and interleaved thinking with MiniMax M4 for long-horizon coding and complex engineering tasks.
 
-MiniMax-M3.1-Flash natively supports Interleaved Thinking, enabling it to reason between each round of tool interactions. Before every Tool Use, the model reflects on the current environment and the tool outputs to decide its next action.
+MiniMax M4 natively supports interleaved thinking, reasoning between tool calls based on the current environment and tool outputs to decide its next action.
 
-<img src="https://filecdn.minimax.chat/public/4f4b43c1-f0a5-416a-8770-1a4f80feeb1e.png" />
+![](https://filecdn.minimax.chat/public/4f4b43c1-f0a5-416a-8770-1a4f80feeb1e.png)
 
-This ability allows the model to excel at long-horizon and complex tasks, achieving state-of-the-art (SOTA) results on benchmarks such as SWE, BrowseCamp, and xBench, which test both coding and agentic reasoning performance.
+This enables M4 to keep coding and debugging across large codebases, using successive tool calls to work through long-horizon tasks.
 
-In the following examples, we’ll illustrate best practices for Tool Use and Interleaved Thinking with MiniMax-M3.1-Flash. The key principle is to return the model’s full response each time—especially the thinking fields (`thinking` / `reasoning_content`).
+In the following examples, we’ll illustrate best practices for Tool Use and Interleaved Thinking with MiniMax-M4. The key principle is to return the model’s full response each time—especially the thinking fields (`thinking` / `reasoning_content`).
 
 ## Parameters
 
@@ -31,9 +31,9 @@ Key fields in Tool Use responses:
 * `input` / `function.arguments`: Function call parameters (a JSON string in the OpenAI format)
 * `id`: Unique identifier for the tool call
 
-<Note>
-  MiniMax-M3.1-Flash thinks on demand: for simple tool calls, the model may call the tool directly without producing thinking content, in which case that turn has no `thinking` block or `reasoning_content` field. Check whether the field exists before reading it, and always append the full returned message to the history whether or not it contains thinking.
-</Note>
+> [!NOTE]
+>
+> MiniMax-M4 thinks on demand: for simple tool calls, the model may call the tool directly without producing thinking content, in which case that turn has no `thinking` block or `reasoning_content` field. Check whether the field exists before reading it, and always append the full returned message to the history whether or not it contains thinking.
 
 ## Important Note
 
@@ -60,6 +60,8 @@ See examples below for implementation details.
 export ANTHROPIC_BASE_URL=https://api.minimax.io/anthropic
 export ANTHROPIC_API_KEY=${YOUR_API_KEY}
 ```
+
+See [Configure Environment Variables](https://platform.minimax.io/docs/guides/quickstart-preparation.md#env-vars).
 
 #### Example
 
@@ -90,7 +92,7 @@ tools = [
 
 def send_messages(messages):
     params = {
-        "model": "MiniMax-M3.1-Flash",
+        "model": "MiniMax-M4",
         "max_tokens": 4096,
         "messages": messages,
         "tools": tools,
@@ -180,7 +182,7 @@ The user asked about the weather in San Francisco. The tool returned 24°C, sunn
     "id": "0722aa34c63ce29f90ac9051ece69b22",
     "type": "message",
     "role": "assistant",
-    "model": "MiniMax-M3.1-Flash",
+    "model": "MiniMax-M4",
     "content": [
         {
             "text": "I'll check that for you.",
@@ -218,13 +220,15 @@ export OPENAI_BASE_URL=https://api.minimax.io/v1
 export OPENAI_API_KEY=${YOUR_API_KEY}
 ```
 
+See [Configure Environment Variables](https://platform.minimax.io/docs/guides/quickstart-preparation.md#env-vars).
+
 #### Example
 
-When calling MiniMax-M3.1-Flash via the OpenAI SDK, the thinking content is returned in the `reasoning_content` field and can be displayed directly.
+When calling MiniMax-M4 via the OpenAI SDK, the thinking content is returned in the `reasoning_content` field and can be displayed directly.
 
-<Note>
-  Important: To ensure that Interleaved Thinking works properly and the model’s chain of thought remains uninterrupted, the entire `response_message`, including `reasoning_content`, must be kept in the message history and passed back to the model in the next request. This is essential for achieving the model’s best performance.
-</Note>
+> [!NOTE]
+>
+> Important: To ensure that Interleaved Thinking works properly and the model’s chain of thought remains uninterrupted, the entire `response_message`, including `reasoning_content`, must be kept in the message history and passed back to the model in the next request. This is essential for achieving the model’s best performance.
 
 Pay attention to how the `send_messages` function makes the request and parses the response, and to how the history is appended with `messages.append(response_message)`:
 
@@ -260,7 +264,7 @@ tools = [
 def send_messages(messages):
     """Send messages and return response"""
     response = client.chat.completions.create(
-        model="MiniMax-M3.1-Flash",
+        model="MiniMax-M4",
         messages=messages,
         tools=tools,
     )
@@ -340,7 +344,7 @@ else:
         }
     ],
     "created": 1792243509,
-    "model": "MiniMax-M3.1-Flash",
+    "model": "MiniMax-M4",
     "object": "chat.completion",
     "usage": {
         "total_tokens": 505,
@@ -365,20 +369,18 @@ else:
 
 ## Recommended Reading
 
-<Columns cols={2}>
-  <Card title="MiniMax-M3.1-Flash for AI Coding Tools" icon="book-open" href="/docs/m-plan/openclaw" arrow="true" cta="Click here">
-    MiniMax-M3.1-Flash excels at code understanding, dialogue, and reasoning.
-  </Card>
+> [card] [MiniMax-M4 for AI Coding Tools](https://platform.minimax.io/docs/m-plan/openclaw.md)
+>
+> MiniMax-M4 excels at code understanding, dialogue, and reasoning.
 
-  <Card title="Text Generation" icon="book-open" arrow="true" href="/docs/guides/text-generation" cta="Click here">
-    Supports text generation via compatible Anthropic API and OpenAI API.
-  </Card>
+> [card] [Text Generation](https://platform.minimax.io/docs/guides/text-generation.md)
+>
+> Supports text generation via compatible Anthropic API and OpenAI API.
 
-  <Card title="Compatible Anthropic API (Recommended)" icon="book-open" href="/docs/api-reference/text-anthropic-api" arrow="true" cta="Click here">
-    Use Anthropic SDK with MiniMax models
-  </Card>
+> [card] [Compatible Anthropic API (Recommended)](https://platform.minimax.io/docs/api-reference/text-anthropic-api.md)
+>
+> Use Anthropic SDK with MiniMax models
 
-  <Card title="Compatible OpenAI API" icon="book-open" href="/docs/api-reference/text-openai-api" arrow="true" cta="Click here">
-    Use OpenAI SDK with MiniMax models
-  </Card>
-</Columns>
+> [card] [Compatible OpenAI API](https://platform.minimax.io/docs/api-reference/text-openai-api.md)
+>
+> Use OpenAI SDK with MiniMax models
