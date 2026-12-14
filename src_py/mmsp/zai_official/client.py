@@ -19,7 +19,13 @@ from openai.types.chat import ChatCompletionChunk, ChatCompletionMessageParam
 
 from ..base_client import LLMClient
 from ..credentials import CLIENT_CREDENTIALS
-from ..errors import ApiKeyRequiredError, InvalidMessageError, UnsupportedContentError, UnsupportedParameterError
+from ..errors import (
+    ApiKeyRequiredError,
+    InvalidMessageError,
+    UnknownEventError,
+    UnsupportedContentError,
+    UnsupportedParameterError,
+)
 from ..types import (
     EventContentItem,
     EventType,
@@ -32,7 +38,7 @@ from ..types import (
     UniMessage,
     UsageMetadata,
 )
-from ..utils import fix_openrouter_usage_metadata, openai_client_options, resolve_credentials
+from ..utils import fix_openrouter_usage_metadata, is_debug_enabled, openai_client_options, resolve_credentials
 
 
 # The GLM generations before 5.3, which take {"type": "disabled"} and the whole reasoning_effort
@@ -350,6 +356,11 @@ class ZAIOfficialClient(LLMClient):
             if delta.content:
                 content_items.append({"type": "text.delta", "text": delta.content, "fidelity": {"item_id": "content"}})
 
+            # a refusal is the answer, sent in a field of its own
+            refusal = getattr(delta, "refusal", None)
+            if refusal:
+                content_items.append({"type": "text.delta", "text": refusal, "fidelity": {"item_id": "refusal"}})
+
             if delta.tool_calls:
                 for tool_call in delta.tool_calls:
                     content_items.append(
@@ -361,6 +372,26 @@ class ZAIOfficialClient(LLMClient):
                             "fidelity": {"item_id": "tool_calls"},
                         }
                     )
+
+            if is_debug_enabled():
+                # every field a delta carries is read above, except the speaker's role, which is always
+                # the assistant, and OpenRouter's reasoning_details, whose reasoning.text blocks repeat the
+                # text it also streams as reasoning (capture of GLM-5.2 on OpenRouter); a field of another
+                # name would carry content no item maps
+                known_fields = (
+                    "role",
+                    "content",
+                    "refusal",
+                    "tool_calls",
+                    "reasoning_content",
+                    "reasoning",
+                    "reasoning_details",
+                )
+                # the SDK keeps the fields it does not declare apart from the ones it does
+                fields = {**vars(delta), **(getattr(delta, "model_extra", None) or {})}
+                for field, value in fields.items():
+                    if value not in (None, "", []) and field not in known_fields:
+                        raise UnknownEventError(self.__class__.__name__, str(model_output))
 
             if choice.finish_reason:
                 event_type = "stop"

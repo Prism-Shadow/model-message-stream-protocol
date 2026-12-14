@@ -772,7 +772,8 @@ export class GoogleGenaiClient extends LLMClient {
     }
 
     // Vertex AI puts a usage object carrying only its traffic type on every chunk; the counts
-    // arrive with the last one
+    // arrive with the last one. toolUsePromptTokenCount counts the prompts of built-in tools, which
+    // no request enables
     const usage = modelOutput.usageMetadata;
     if (usage?.promptTokenCount != null) {
       eventType = "stop";

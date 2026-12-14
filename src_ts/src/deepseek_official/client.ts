@@ -373,7 +373,11 @@ export class DeepSeekOfficialClient extends LLMClient {
     let finishReason: FinishReason | null = null;
 
     const deepseekEventType = modelOutput.type;
-    if (deepseekEventType === "response.output_text.delta") {
+    if (
+      deepseekEventType === "response.output_text.delta" ||
+      deepseekEventType === "response.refusal.delta"
+    ) {
+      // a refusal is the answer, streamed on its own content part of the message item
       contentItems.push({
         type: "text.delta",
         text: modelOutput.delta,
@@ -415,6 +419,12 @@ export class DeepSeekOfficialClient extends LLMClient {
           type: "thinking.delta",
           thinking: "",
           fidelity: { item_id: item.id },
+        });
+      } else if (isDebugEnabled()) {
+        // an item of another type (a built-in tool's call, say) would carry output no item maps
+        throw new UnknownEventError({
+          client: this.constructor.name,
+          event: JSON.stringify(modelOutput),
         });
       }
     } else if (deepseekEventType === "response.function_call_arguments.delta") {
@@ -458,6 +468,7 @@ export class DeepSeekOfficialClient extends LLMClient {
         "response.in_progress",
         "response.output_item.done",
         "response.output_text.done",
+        "response.refusal.done",
         "response.reasoning_text.done",
         "response.reasoning_summary_part.added",
         "response.reasoning_summary_part.done",

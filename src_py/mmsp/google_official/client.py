@@ -632,7 +632,9 @@ class GoogleOfficialClient(LLMClient):
             }
             finish_reason = status_mapping.get(model_output.interaction.status, "unknown")
             usage = model_output.interaction.usage or interactions.Usage()
-            # total_input_tokens includes the cached tokens; total_output_tokens excludes the thoughts
+            # total_input_tokens includes the cached tokens; total_output_tokens excludes the thoughts.
+            # total_tool_use_tokens counts the prompts of built-in tools, which no request enables (0 in
+            # every capture)
             usage_metadata = {
                 "cached_tokens": usage.total_cached_tokens,
                 "prompt_tokens": (

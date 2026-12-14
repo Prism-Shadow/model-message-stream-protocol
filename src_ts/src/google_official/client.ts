@@ -823,7 +823,9 @@ export class GoogleOfficialClient extends LLMClient {
       };
       finishReason = statusMapping[modelOutput.interaction.status] || "unknown";
       const usage = modelOutput.interaction.usage;
-      // total_input_tokens includes the cached tokens; total_output_tokens excludes the thoughts
+      // total_input_tokens includes the cached tokens; total_output_tokens excludes the thoughts.
+      // total_tool_use_tokens counts the prompts of built-in tools, which no request enables (0 in
+      // every capture)
       usageMetadata = {
         cached_tokens: usage?.total_cached_tokens ?? null,
         prompt_tokens:

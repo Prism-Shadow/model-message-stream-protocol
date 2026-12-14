@@ -283,7 +283,8 @@ class DeepSeekOfficialClient(LLMClient):
         finish_reason: FinishReason | None = None
 
         deepseek_event_type = model_output.type
-        if deepseek_event_type == "response.output_text.delta":
+        if deepseek_event_type in ("response.output_text.delta", "response.refusal.delta"):
+            # a refusal is the answer, streamed on its own content part of the message item
             content_items.append(
                 {
                     "type": "text.delta",
@@ -327,6 +328,9 @@ class DeepSeekOfficialClient(LLMClient):
                 content_items.append(
                     {"type": "thinking.delta", "thinking": "", "fidelity": {"item_id": getattr(item, "id", None)}}
                 )
+            elif is_debug_enabled():
+                # an item of another type (a built-in tool's call, say) would carry output no item maps
+                raise UnknownEventError(self.__class__.__name__, str(model_output))
 
         elif deepseek_event_type == "response.function_call_arguments.delta":
             content_items.append(
@@ -365,6 +369,7 @@ class DeepSeekOfficialClient(LLMClient):
             "response.in_progress",
             "response.output_item.done",
             "response.output_text.done",
+            "response.refusal.done",
             "response.reasoning_text.done",
             "response.reasoning_summary_part.added",
             "response.reasoning_summary_part.done",

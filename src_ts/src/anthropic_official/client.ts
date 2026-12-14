@@ -510,6 +510,17 @@ export class AnthropicOfficialClient extends LLMClient {
           thinking: REDACTED_THINKING,
           fidelity: { item_id: itemId, signature: block.data },
         });
+      } else if (
+        block.type !== "text" &&
+        block.type !== "thinking" &&
+        isDebugEnabled()
+      ) {
+        // a text or thinking block opens empty and streams its content as deltas; a block of
+        // another type (a server tool's call or result, say) carries content no item maps
+        throw new UnknownEventError({
+          client: this.constructor.name,
+          event: JSON.stringify(modelOutput),
+        });
       }
     } else if (claudeEventType === "content_block_delta") {
       const itemId = String(modelOutput.index);
@@ -540,6 +551,12 @@ export class AnthropicOfficialClient extends LLMClient {
           type: "thinking.delta",
           thinking: "",
           fidelity: { item_id: itemId, signature: delta.signature },
+        });
+      } else if (isDebugEnabled()) {
+        // a delta of another type (citations_delta, say) carries content no item maps
+        throw new UnknownEventError({
+          client: this.constructor.name,
+          event: JSON.stringify(modelOutput),
         });
       }
     } else if (claudeEventType === "message_start") {
