@@ -59,8 +59,8 @@ def list_supported_models(currency: Literal["USD", "CNY"] = "USD") -> list[Suppo
     constructor (model, base_url, client_type) - plus input/output modalities
     (Text/Image/Video/Audio/Embed/Web), context_window, per-million-token pricing in the
     requested currency (official list prices, converted at 7 CNY/USD), and thinking_levels,
-    default_thinking_level and thinking_can_disable where the model tells levels apart (an
-    openai-chat entry adds thinking_omitted_by_default: a request without a level sends nothing)."""
+    default_thinking_level and thinking_can_disable where the model tells levels apart; every entry
+    with levels has a default."""
 
 def thinking_levels_for(model: str, client_type: str | None = None) -> list[ThinkingLevel]:
     """The thinking levels that send something different to this model through this client type,
@@ -69,7 +69,7 @@ def thinking_levels_for(model: str, client_type: str | None = None) -> list[Thin
 
 def default_thinking_level_for(model: str, client_type: str | None = None) -> ThinkingLevel | None:
     """The default level: the one the vendor documents for a request without thinking_level, else
-    the median of the listed levels; None for openai-chat."""
+    the median of the listed levels; None without levels."""
 
 def thinking_can_disable_for(model: str, client_type: str | None = None) -> bool | None:
     """Whether none turns thinking off (False for Gemini's minimal); None without levels."""

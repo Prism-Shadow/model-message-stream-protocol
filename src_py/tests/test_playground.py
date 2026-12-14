@@ -15,6 +15,7 @@
 import json
 import re
 
+import pytest
 from flask import Flask
 
 from mmsp import list_supported_models
@@ -334,6 +335,62 @@ def test_chat_app_serves_the_registry_to_the_model_menu():
     assert len(models) == len(list_supported_models())
     assert {key for entry in models for key in entry} == {"model", "client", "base_url"}
     assert {"model": "gpt-6.1-sol", "client": "openai-official", "base_url": "https://api.openai.com/v1"} in models
+
+
+# the level menu follows the chosen model, client type and base URL: a registry row's own levels where
+# one matches, else the client's, and nothing where the client sends no level
+@pytest.mark.parametrize(
+    ("config", "expected"),
+    [
+        pytest.param(
+            {"model": "gpt-6.1-terra", "client_type": "openai-official"},
+            {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "medium", "can_disable": True},
+            id="a model that tells all six apart",
+        ),
+        pytest.param(
+            {"model": "deepseek-flash", "client_type": "deepseek-official"},
+            {"levels": ["none", "low", "high", "max"], "default": "high", "can_disable": True},
+            id="a model that runs some levels as others",
+        ),
+        pytest.param(
+            {"model": "gemini-3.1-flash-lite", "client_type": "google-official"},
+            {"levels": ["none", "low", "medium", "high"], "default": "none", "can_disable": False},
+            id="a model whose none only asks for the least thinking",
+        ),
+        pytest.param(
+            {
+                "model": "accounts/fireworks/models/glm-5p3",
+                "client_type": "openai-chat",
+                "base_url": "https://api.fireworks.ai/inference/v1",
+            },
+            {"levels": []},
+            id="a catalog endpoint not verified to take reasoning_effort",
+        ),
+        pytest.param(
+            {
+                "model": "accounts/fireworks/models/kimi-k3",
+                "client_type": "openai-chat",
+                "base_url": "https://api.fireworks.ai/inference/v1/",
+            },
+            {"levels": ["none", "low", "high", "max"], "default": "max", "can_disable": True},
+            id="a catalog endpoint that states its levels",
+        ),
+        pytest.param(
+            {"model": "my-model", "client_type": "openai-chat", "base_url": "https://llm.example.test/v1"},
+            {"levels": ["none", "low", "medium", "high", "xhigh", "max"], "default": "high", "can_disable": True},
+            id="a model id typed in for an endpoint the registry does not list",
+        ),
+        pytest.param({"model": "my-model"}, {"levels": []}, id="a model id with no client type to route it"),
+    ],
+)
+def test_chat_app_lists_the_thinking_levels_of_the_chosen_model(config, expected):
+    app = create_chat_app()
+
+    with app.test_client() as client:
+        response = client.post("/api/thinking", json={"config": config})
+
+    assert response.status_code == 200
+    assert response.get_json() == expected
 
 
 def test_chat_app_uses_client_connection_options(monkeypatch):

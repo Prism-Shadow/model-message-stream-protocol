@@ -86,7 +86,7 @@ class LLMClient(ABC):
     def default_thinking_level(cls, model: str) -> ThinkingLevel | None:
         """
         The default level of this model: the one its vendor documents, else the median of its listed levels;
-        None where it has no listed levels or the client sends nothing without a level (MMSP-RFC-0014 §3.3).
+        None where it has no listed levels (MMSP-RFC-0014 §3.3).
         """
         return default_thinking_level_of(cls._thinking, model)
 

@@ -60,8 +60,8 @@ clearHistory(): void;
  * modalities (Text/Image/Video/Audio/Embed/Web), context_window,
  * per-million-token pricing in the requested currency (official list prices,
  * converted at 7 CNY/USD), and thinking_levels, default_thinking_level and
- * thinking_can_disable where the model tells levels apart (an openai-chat entry
- * adds thinking_omitted_by_default: a request without a level sends nothing).
+ * thinking_can_disable where the model tells levels apart; every entry with levels
+ * has a default.
  */
 function listSupportedModels(currency?: "USD" | "CNY"): SupportedModel[];
 
@@ -75,7 +75,7 @@ function thinkingLevelsFor(model: string, clientType?: string | null): ThinkingL
 
 /**
  * The default level: the one the vendor documents for a request without
- * thinking_level, else the median of the listed levels; undefined for openai-chat.
+ * thinking_level, else the median of the listed levels; undefined without levels.
  */
 function defaultThinkingLevelFor(model: string, clientType?: string | null): ThinkingLevel | undefined;
 

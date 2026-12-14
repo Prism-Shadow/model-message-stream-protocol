@@ -162,7 +162,7 @@ const FAMILY_CASES: Array<
   ["x-ai/grok-5", "openai-responses", ALL, "high", true],
   ["claude-sonnet-5-5", "ant-messages", ON, "high", false],
   // any reasoning_effort, sent only when a level is asked for
-  ["qwen3.6-plus", "openai-chat", ALL, undefined, true],
+  ["qwen3.6-plus", "openai-chat", ALL, "high", true],
   // the server routes a model of a known family to its vendor's client
   ["gpt-6.1-terra", "mmsp", ALL, "medium", true],
   [
@@ -379,8 +379,7 @@ describe("thinking levels of the catalog", () => {
       if (listed.length === 0) {
         if (
           row.default_thinking_level !== undefined ||
-          row.thinking_can_disable !== undefined ||
-          row.thinking_omitted_by_default !== undefined
+          row.thinking_can_disable !== undefined
         ) {
           wrong.push(`${where}: thinking fields without levels`);
         }
@@ -396,7 +395,7 @@ describe("thinking levels of the catalog", () => {
       ) {
         wrong.push(`${where}: default ${defaultLevel} is not derived`);
       }
-      if (!isStated(row) && defaultLevel === undefined) {
+      if (defaultLevel === undefined) {
         wrong.push(`${where}: no default`);
       }
       const canDisable = isStated(row)
@@ -404,9 +403,6 @@ describe("thinking levels of the catalog", () => {
         : thinkingCanDisableFor(row.model, row.client);
       if (row.thinking_can_disable !== canDisable) {
         wrong.push(`${where}: off switch ${row.thinking_can_disable}`);
-      }
-      if ((row.thinking_omitted_by_default === true) !== isStated(row)) {
-        wrong.push(`${where}: thinking_omitted_by_default`);
       }
     }
     expect(wrong).toEqual([]);

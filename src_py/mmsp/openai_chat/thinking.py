@@ -19,7 +19,7 @@ Completions names after the six (MMSP-RFC-0014 §3.6). It imports no SDK, mirror
 
 The endpoint behind this client varies, and many do not take the field, so a request without
 ``thinking_level`` sends none, and a registry row lists levels only where it states the ones its endpoint
-takes.
+takes, with their default.
 """
 
 from typing import Any
@@ -27,7 +27,7 @@ from typing import Any
 from ..types import ThinkingLevel
 
 
-OMITTED_BY_DEFAULT = True
+STATED_PER_ROW = True
 
 
 def thinking_params(model: str, level: ThinkingLevel) -> dict[str, Any]:
@@ -36,5 +36,6 @@ def thinking_params(model: str, level: ThinkingLevel) -> dict[str, Any]:
 
 
 def default_thinking_level(model: str) -> ThinkingLevel | None:
-    """None: a request without a level sends no effort, and the endpoint decides."""
+    """Not documented here: a request without a level sends no effort, and the endpoint decides, so a model
+    takes its registry row's stated default, else the median of the levels."""
     return None

@@ -115,8 +115,7 @@ def default_thinking_level_for(model: str, client_type: str | None = None) -> Th
     """
     The default level of this model through this client type (MMSP-RFC-0014 §3.3): the listed level of the
     one its vendor documents, else the median of its listed levels, the higher middle one for an even count.
-    None where the model has no listed levels, and for openai-chat, whose request without a level sends
-    nothing.
+    None where the model has no listed levels.
 
     Raises:
         RoutingError: Where AutoLLMClient would raise it.

@@ -410,6 +410,90 @@ describe("Playground", () => {
     });
   });
 
+  // the level menu follows the chosen model, client type and base URL: a registry row's own levels
+  // where one matches, else the client's, and nothing where the client sends no level
+  test.each([
+    [
+      "a model that tells all six apart",
+      { model: "gpt-6.1-terra", client_type: "openai-official" },
+      {
+        levels: ["none", "low", "medium", "high", "xhigh", "max"],
+        default: "medium",
+        can_disable: true,
+      },
+    ],
+    [
+      "a model that runs some levels as others",
+      { model: "deepseek-flash", client_type: "deepseek-official" },
+      {
+        levels: ["none", "low", "high", "max"],
+        default: "high",
+        can_disable: true,
+      },
+    ],
+    [
+      "a model whose none only asks for the least thinking",
+      { model: "gemini-3.1-flash-lite", client_type: "google-official" },
+      {
+        levels: ["none", "low", "medium", "high"],
+        default: "none",
+        can_disable: false,
+      },
+    ],
+    [
+      "a catalog endpoint not verified to take reasoning_effort",
+      {
+        model: "accounts/fireworks/models/glm-5p3",
+        client_type: "openai-chat",
+        base_url: "https://api.fireworks.ai/inference/v1",
+      },
+      { levels: [] },
+    ],
+    [
+      "a catalog endpoint that states its levels",
+      {
+        model: "accounts/fireworks/models/kimi-k3",
+        client_type: "openai-chat",
+        base_url: "https://api.fireworks.ai/inference/v1/",
+      },
+      {
+        levels: ["none", "low", "high", "max"],
+        default: "max",
+        can_disable: true,
+      },
+    ],
+    [
+      "a model id typed in for an endpoint the registry does not list",
+      {
+        model: "my-model",
+        client_type: "openai-chat",
+        base_url: "https://llm.example.test/v1",
+      },
+      {
+        levels: ["none", "low", "medium", "high", "xhigh", "max"],
+        default: "high",
+        can_disable: true,
+      },
+    ],
+    [
+      "a model id with no client type to route it",
+      { model: "my-model" },
+      { levels: [] },
+    ],
+  ])(
+    "should list the thinking levels of %s",
+    async (_name, config, expected) => {
+      const app = createChatApp();
+
+      const response = await request(app)
+        .post("/api/thinking")
+        .send({ config });
+
+      expect(response.status).toBe(200);
+      expect(response.body).toEqual(expected);
+    },
+  );
+
   test("should mount tracer on the same app", async () => {
     const app = createChatApp();
 

@@ -90,7 +90,7 @@ FAMILY_CASES = [
     ("x-ai/grok-5", "openai-responses", ALL, "high", True),
     ("claude-sonnet-5-5", "ant-messages", ON, "high", False),
     # any reasoning_effort, sent only when a level is asked for
-    ("qwen3.6-plus", "openai-chat", ALL, None, True),
+    ("qwen3.6-plus", "openai-chat", ALL, "high", True),
     # the server routes a model of a known family to its vendor's client
     ("gpt-6.1-terra", "mmsp", ALL, "medium", True),
     ("gemini-3.6-flash", "mmsp", ["none", "low", "medium", "high"], "medium", False),
@@ -210,10 +210,7 @@ def test_every_row_lists_a_subset_of_what_its_client_derives_low_to_high_with_a_
         if "thinking_levels" in row and not row["thinking_levels"]:
             wrong.append(f"{where}: an empty list is omitted")
         if not listed:
-            if any(
-                field in row
-                for field in ("default_thinking_level", "thinking_can_disable", "thinking_omitted_by_default")
-            ):
+            if any(field in row for field in ("default_thinking_level", "thinking_can_disable")):
                 wrong.append(f"{where}: thinking fields without levels")
             continue
         default_level = row.get("default_thinking_level")
@@ -221,15 +218,13 @@ def test_every_row_lists_a_subset_of_what_its_client_derives_low_to_high_with_a_
             wrong.append(f"{where}: default {default_level} is not listed")
         if not _is_stated(row) and default_level != default_thinking_level_for(row["model"], row["client"]):
             wrong.append(f"{where}: default {default_level} is not derived")
-        if not _is_stated(row) and default_level is None:
+        if default_level is None:
             wrong.append(f"{where}: no default")
         can_disable = (
             ThinkingLevel.NONE in listed if _is_stated(row) else thinking_can_disable_for(row["model"], row["client"])
         )
         if row.get("thinking_can_disable") is not can_disable:
             wrong.append(f"{where}: off switch {row.get('thinking_can_disable')}")
-        if (row.get("thinking_omitted_by_default") is True) != _is_stated(row):
-            wrong.append(f"{where}: thinking_omitted_by_default")
     assert wrong == []
 
 

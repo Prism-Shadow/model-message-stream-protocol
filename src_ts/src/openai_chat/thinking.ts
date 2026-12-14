@@ -19,12 +19,12 @@
  *
  * The endpoint behind this client varies, and many do not take the field, so a request without
  * `thinking_level` sends none, and a registry row lists levels only where it states the ones its
- * endpoint takes.
+ * endpoint takes, with their default.
  */
 
 import { ThinkingLevel } from "../types";
 
-export const omittedByDefault = true;
+export const statedPerRow = true;
 
 /**
  * The reasoning effort a request at this level sends: the level's own name.
@@ -37,7 +37,8 @@ export function thinkingParams(
 }
 
 /**
- * None: a request without a level sends no effort, and the endpoint decides.
+ * Not documented here: a request without a level sends no effort, and the endpoint decides, so a
+ * model takes its registry row's stated default, else the median of the levels.
  */
 export function defaultThinkingLevel(): ThinkingLevel | undefined {
   return undefined;

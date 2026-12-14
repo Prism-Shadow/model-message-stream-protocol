@@ -61,15 +61,14 @@ class SupportedModel(TypedDict):
     ``default_thinking_level`` is the level its vendor documents for a request without ``thinking_level``,
     else the median of the listed levels (§3.3). ``thinking_can_disable`` says whether ``none`` is listed
     and turns thinking off; where it is False, a listed ``none`` only asks for the least thinking, and a
-    consumer labels it so. ``thinking_omitted_by_default`` marks an openai-chat row: a request without a
-    level sends no ``reasoning_effort`` and leaves the level to the endpoint, the choice to offer by
-    default beside the levels; ``default_thinking_level`` is then the level the endpoint documents for
-    that, where it does.
+    consumer labels it so. Every row that lists levels has a default, so a consumer always stores and shows
+    an explicit level.
 
     A row sets ``thinking_levels`` itself only for a model that never reasons, a gateway that treats the
     levels otherwise, or an openai-chat endpoint, with a comment saying why, and only to a subset of what
     its client derives. An openai-chat row lists levels only where its endpoint is verified to take
-    ``reasoning_effort``, and may set ``default_thinking_level`` to the one the endpoint documents.
+    ``reasoning_effort``, and sets ``default_thinking_level`` to the one the endpoint documents, else leaves
+    it to the median.
     """
 
     model: str
@@ -82,7 +81,6 @@ class SupportedModel(TypedDict):
     thinking_levels: NotRequired[list[ThinkingLevel]]
     default_thinking_level: NotRequired[ThinkingLevel]
     thinking_can_disable: NotRequired[bool]
-    thinking_omitted_by_default: NotRequired[Literal[True]]
 
 
 _GOOGLE = "https://generativelanguage.googleapis.com"

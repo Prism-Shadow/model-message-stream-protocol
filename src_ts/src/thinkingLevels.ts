@@ -55,11 +55,10 @@ export interface ClientThinking {
    */
   thinkingCanDisable?(model: string): boolean;
   /**
-   * True for a client whose endpoint varies, so that a request without `thinking_level` sends no
-   * thinking parameter and leaves the level to the endpoint (openai-chat): it has no default level,
-   * and a registry row lists levels only where it states the ones its endpoint takes.
+   * True for a client whose endpoint varies (openai-chat): a registry row lists levels only where
+   * it states the ones its endpoint takes, with their default.
    */
-  readonly omittedByDefault?: boolean;
+  readonly statedPerRow?: boolean;
 }
 
 /**
@@ -168,14 +167,13 @@ export function medianThinkingLevel(
 
 /**
  * The default level of a model (MMSP-RFC-0014 §3.3): the listed level of the one its vendor
- * documents, else the median of its listed levels. Undefined where the model has no listed levels,
- * and for a client that sends nothing without `thinking_level` (openai-chat).
+ * documents, else the median of its listed levels. Undefined where the model has no listed levels.
  */
 export function defaultThinkingLevelOf(
   thinking: ClientThinking | null,
   model: string,
 ): ThinkingLevel | undefined {
-  if (thinking === null || thinking.omittedByDefault) return undefined;
+  if (thinking === null) return undefined;
 
   const documented = thinking.defaultThinkingLevel(model);
   return documented === undefined
@@ -207,13 +205,11 @@ export interface ThinkingFields {
   thinking_levels?: ThinkingLevel[];
   default_thinking_level?: ThinkingLevel;
   thinking_can_disable?: boolean;
-  thinking_omitted_by_default?: true;
 }
 
 /**
  * The thinking fields of a model through a client: its listed levels, or the ones a registry row
- * states, with the default level, whether thinking can be turned off, and whether a request
- * without a level sends nothing.
+ * states, with the default level and whether thinking can be turned off.
  *
  * @param thinking - The client's level mapping, or null for a client that sends no thinking
  *   parameter
@@ -230,7 +226,7 @@ export function thinkingFieldsOf(
 ): ThinkingFields {
   const levels = [
     ...(stated.thinking_levels ??
-      (thinking?.omittedByDefault ? [] : thinkingLevelsOf(thinking, model))),
+      (thinking?.statedPerRow ? [] : thinkingLevelsOf(thinking, model))),
   ];
   if (levels.length === 0) return {};
 
@@ -242,8 +238,5 @@ export function thinkingFieldsOf(
       ? { default_thinking_level: defaultLevel }
       : {}),
     thinking_can_disable: thinkingCanDisableOf(thinking, model, levels),
-    ...(thinking?.omittedByDefault
-      ? { thinking_omitted_by_default: true as const }
-      : {}),
   };
 }

@@ -25,7 +25,6 @@ export const GET: APIRoute = ({ site }) => {
       thinking_levels: entry.thinking_levels,
       default_thinking_level: entry.default_thinking_level,
       thinking_can_disable: entry.thinking_can_disable,
-      thinking_omitted_by_default: entry.thinking_omitted_by_default,
       api_key_env: provider.keyEnv,
       api_key_format: provider.keyHint?.en,
     };

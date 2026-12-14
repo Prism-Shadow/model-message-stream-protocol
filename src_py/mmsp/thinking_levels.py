@@ -23,7 +23,7 @@ site read without the SDKs.
 
 import json
 from collections.abc import Mapping, Sequence
-from typing import Any, Literal, Protocol, TypedDict
+from typing import Any, Protocol, TypedDict
 
 from .types import ThinkingLevel
 
@@ -56,10 +56,8 @@ class ClientThinking(Protocol):
     # thinking off; absent means they do. False where the lowest level only asks for the least thinking
     # the model does (Gemini's "minimal", Claude Sonnet 5.5's "between_tools").
     #
-    # Optional: ``OMITTED_BY_DEFAULT = True`` for a client whose endpoint varies, so that a request without
-    # ``thinking_level`` sends no thinking parameter and leaves the level to the endpoint (openai-chat): it
-    # has no default level, and a registry row lists levels only where it states the ones its endpoint
-    # takes.
+    # Optional: ``STATED_PER_ROW = True`` for a client whose endpoint varies (openai-chat): a registry row
+    # lists levels only where it states the ones its endpoint takes, with their default.
 
 
 class ThinkingFields(TypedDict, total=False):
@@ -68,12 +66,11 @@ class ThinkingFields(TypedDict, total=False):
     thinking_levels: list[ThinkingLevel]
     default_thinking_level: ThinkingLevel
     thinking_can_disable: bool
-    thinking_omitted_by_default: Literal[True]
 
 
-def _omitted_by_default(thinking: ClientThinking | None) -> bool:
-    """Whether a request without ``thinking_level`` sends nothing through this client."""
-    return thinking is not None and bool(getattr(thinking, "OMITTED_BY_DEFAULT", False))
+def _stated_per_row(thinking: ClientThinking | None) -> bool:
+    """Whether a registry row states the levels this client's endpoint takes."""
+    return thinking is not None and bool(getattr(thinking, "STATED_PER_ROW", False))
 
 
 def _client_can_disable(thinking: ClientThinking | None, model: str) -> bool:
@@ -152,10 +149,9 @@ def median_thinking_level(levels: Sequence[ThinkingLevel]) -> ThinkingLevel | No
 def default_thinking_level_of(thinking: ClientThinking | None, model: str) -> ThinkingLevel | None:
     """
     The default level of a model (MMSP-RFC-0014 §3.3): the listed level of the one its vendor documents,
-    else the median of its listed levels. None where the model has no listed levels, and for a client that
-    sends nothing without ``thinking_level`` (openai-chat).
+    else the median of its listed levels. None where the model has no listed levels.
     """
-    if thinking is None or _omitted_by_default(thinking):
+    if thinking is None:
         return None
 
     documented = thinking.default_thinking_level(model)
@@ -182,8 +178,7 @@ def thinking_fields_of(
 ) -> ThinkingFields:
     """
     The thinking fields of a model through a client: its listed levels, or the ones a registry row states,
-    with the default level, whether thinking can be turned off, and whether a request without a level sends
-    nothing.
+    with the default level and whether thinking can be turned off.
 
     Args:
         thinking: The client's level mapping, or None for a client that sends no thinking parameter
@@ -195,7 +190,7 @@ def thinking_fields_of(
     stated_levels = stated.get("thinking_levels")
     if stated_levels is not None:
         levels = list(stated_levels)
-    elif _omitted_by_default(thinking):
+    elif _stated_per_row(thinking):
         levels = []
     else:
         levels = thinking_levels_of(thinking, model)
@@ -209,7 +204,5 @@ def thinking_fields_of(
     if default_level is not None and default_level in levels:
         fields["default_thinking_level"] = default_level
     fields["thinking_can_disable"] = thinking_can_disable_of(thinking, model, levels)
-    if _omitted_by_default(thinking):
-        fields["thinking_omitted_by_default"] = True
 
     return fields

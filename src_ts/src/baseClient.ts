@@ -119,8 +119,7 @@ export abstract class LLMClient {
 
   /**
    * The default level of this model: the one its vendor documents, else the median of its listed
-   * levels; undefined where it has no listed levels or the client sends nothing without a level
-   * (MMSP-RFC-0014 §3.3).
+   * levels; undefined where it has no listed levels (MMSP-RFC-0014 §3.3).
    */
   static defaultThinkingLevel(model: string): ThinkingLevel | undefined {
     return defaultThinkingLevelOf(this._thinking, model);
