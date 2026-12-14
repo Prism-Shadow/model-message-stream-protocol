@@ -21,7 +21,6 @@ import type {
 import { LLMClient } from "../baseClient";
 import {
   InvalidMessageError,
-  UnknownEventError,
   UnsupportedContentError,
   UnsupportedParameterError,
 } from "../errors";
@@ -41,7 +40,6 @@ import {
 } from "../types";
 import { enabledPlugins } from "../plugin";
 import {
-  isDebugEnabled,
   openaiAudioPart,
   openaiClientOptions,
   promptCacheKey,
@@ -407,7 +405,11 @@ export class OpenaiResponsesClient extends LLMClient {
     let finishReason: FinishReason | null = null;
 
     const openaiEventType = modelOutput.type;
-    if (openaiEventType === "response.output_text.delta") {
+    if (
+      openaiEventType === "response.output_text.delta" ||
+      openaiEventType === "response.refusal.delta"
+    ) {
+      // a refusal is the answer, streamed on its own content part of the message item
       contentItems.push({
         type: "text.delta",
         text: modelOutput.delta,
@@ -449,6 +451,9 @@ export class OpenaiResponsesClient extends LLMClient {
           thinking: "",
           fidelity: { item_id: item.id },
         });
+      } else {
+        // an item of another type (a built-in tool's call, say) would carry output no item maps
+        this._skipUnrecognized(modelOutput, modelOutput.item?.type);
       }
     } else if (openaiEventType === "response.output_item.done") {
       const item = modelOutput.item;
@@ -520,6 +525,7 @@ export class OpenaiResponsesClient extends LLMClient {
         "response.created",
         "response.in_progress",
         "response.output_text.done",
+        "response.refusal.done",
         "response.function_call_arguments.done",
         "response.reasoning_text.done",
         "response.reasoning_summary_part.added",
@@ -532,14 +538,10 @@ export class OpenaiResponsesClient extends LLMClient {
       ].includes(openaiEventType)
     ) {
       // lifecycle events, and repeats of what the deltas carry
-    } else if (isDebugEnabled()) {
-      throw new UnknownEventError({
-        client: this.constructor.name,
-        event: JSON.stringify(modelOutput),
-      });
     } else {
       // a gateway injects its own events (heartbeats, cost tickers) into the stream, and
       // killing a long generation over one costs more than dropping it
+      this._skipUnrecognized(modelOutput);
     }
 
     return {

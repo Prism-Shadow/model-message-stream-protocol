@@ -214,7 +214,9 @@ def test_chat_app_lists_the_models_the_endpoint_serves(monkeypatch):
     captured = {}
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             captured["client_options"] = {
                 "model": model,
                 "api_key": api_key,
@@ -250,7 +252,9 @@ def test_chat_app_reports_a_failed_model_listing(monkeypatch):
     """Test that a rejected listing reaches the UI as an error rather than an empty list."""
 
     class FailingClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def list_models(self):
@@ -347,7 +351,9 @@ def test_chat_app_uses_client_connection_options(monkeypatch):
     captured = {}
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             captured["client_options"] = {
                 "model": model,
                 "api_key": api_key,
@@ -406,7 +412,9 @@ def test_chat_app_sends_the_conversation_id_as_session_id(monkeypatch):
     configs = []
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -442,7 +450,9 @@ def test_chat_app_accepts_large_image_payload(monkeypatch):
     captured = {}
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -482,7 +492,9 @@ def test_chat_app_hands_an_attached_audio_file_to_the_client_as_bytes(monkeypatc
     captured = {}
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -529,7 +541,9 @@ def test_chat_app_streams_every_event_then_the_done_marker(monkeypatch):
     """Test that the chat route forwards each event of the response and then ends the stream."""
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -562,7 +576,9 @@ def test_chat_app_reports_a_response_that_fails_midway_as_an_error_event(monkeyp
     """Test that a failure after the response started reaches the page as an error event."""
 
     class FailingClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -595,7 +611,9 @@ def test_chat_app_names_an_error_without_a_message_by_its_class(monkeypatch):
     """Test that a failure carrying no message still reaches the page as an error it shows."""
 
     class TimingOutClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             pass
 
         async def streaming_response_stateful(self, message, config, signal=None):
@@ -629,7 +647,9 @@ def test_chat_app_keeps_a_session_history_across_a_client_rebuild(monkeypatch):
     built = []
 
     class FakeClient:
-        def __init__(self, model, api_key=None, base_url=None, client_type=None, default_headers=None):
+        def __init__(
+            self, model, api_key=None, base_url=None, client_type=None, default_headers=None, on_unknown_event=None
+        ):
             self.api_key = api_key
             self.history = []
             built.append(self)

@@ -27,7 +27,15 @@ import httpx
 import pytest
 from stream_grammar import assert_stream_grammar
 
-from mmsp import AutoLLMClient, RoutingError, ThinkingLevel, UnsupportedParameterError, list_supported_models
+from mmsp import (
+    AutoLLMClient,
+    RoutingError,
+    ThinkingLevel,
+    UnsupportedParameterError,
+    UsageMetadata,
+    list_supported_models,
+    sum_modality_counts,
+)
 
 
 IMAGE = "https://sghimages.shobserver.com/img/catch/2022/01/22/c1ae0300-9402-4128-a7e6-1244d3874167.jpg"
@@ -159,6 +167,11 @@ async def _create_client(model: Model) -> AutoLLMClient:
     return AutoLLMClient(model=model.name, api_key=api_key, base_url=base_url, client_type=model.client_type)
 
 
+def _web_tool_billed(usage: UsageMetadata) -> int:
+    """A web tool's billed quantity: the tokens Jina reads (prompt) or the calls DeepSeek bills (response tool)."""
+    return sum_modality_counts(usage["prompt_tokens"]) + (usage["response_tokens"] or {}).get("tool", 0)
+
+
 async def _check_event_integrity(event: dict) -> None:
     """Check event integrity."""
     assert "role" in event
@@ -205,14 +218,12 @@ async def _check_event_integrity(event: dict) -> None:
         assert "thoughts_tokens" in event["usage_metadata"]
         assert "response_tokens" in event["usage_metadata"]
 
-        if event["usage_metadata"]["cached_tokens"] is not None:
-            assert event["usage_metadata"]["cached_tokens"] >= 0
-        if event["usage_metadata"]["prompt_tokens"] is not None:
-            assert event["usage_metadata"]["prompt_tokens"] >= 0
-        if event["usage_metadata"]["thoughts_tokens"] is not None:
-            assert event["usage_metadata"]["thoughts_tokens"] >= 0
-        if event["usage_metadata"]["response_tokens"] is not None:
-            assert event["usage_metadata"]["response_tokens"] >= 0
+        # each bucket is a ModalityCounts or None
+        for bucket in ("cached_tokens", "prompt_tokens", "thoughts_tokens", "response_tokens"):
+            counts = event["usage_metadata"][bucket]
+            if counts is not None:
+                assert set(counts) == {"text", "image", "video", "audio", "tool"}
+                assert all(value >= 0 for value in counts.values())
 
 
 @pytest.mark.asyncio
@@ -1047,7 +1058,7 @@ async def test_transcription(model: Model):
     text = "".join(item["text"] for event in events for item in event["content_items"] if item["type"] == "text.done")
     assert "country" in text.lower()
     assert events[-1]["finish_reason"] == "stop"
-    assert events[-1]["usage_metadata"]["prompt_tokens"] > 0
+    assert events[-1]["usage_metadata"]["prompt_tokens"]["audio"] > 0
 
 
 @pytest.mark.asyncio
@@ -1112,7 +1123,7 @@ async def test_web_search(model: Model):
             assert page["url"].startswith("http")
             assert page["title"] or page["content"]
     assert events[-1]["finish_reason"] == "stop"
-    assert events[-1]["usage_metadata"]["prompt_tokens"] > 0
+    assert _web_tool_billed(events[-1]["usage_metadata"]) > 0
 
 
 @pytest.mark.asyncio
@@ -1138,7 +1149,7 @@ async def test_web_fetch(model: Model):
     assert "Example Domain" in page["title"]
     assert page["content"]
     assert events[-1]["finish_reason"] == "stop"
-    assert events[-1]["usage_metadata"]["prompt_tokens"] > 0
+    assert _web_tool_billed(events[-1]["usage_metadata"]) > 0
 
 
 if __name__ == "__main__":

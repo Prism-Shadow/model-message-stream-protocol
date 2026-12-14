@@ -18,7 +18,7 @@ from openai import AsyncOpenAI
 from openai.types.responses import ResponseInputParam, ResponseStreamEvent
 
 from ..base_client import LLMClient
-from ..errors import InvalidMessageError, UnknownEventError, UnsupportedContentError, UnsupportedParameterError
+from ..errors import InvalidMessageError, UnsupportedContentError, UnsupportedParameterError
 from ..types import (
     EventContentItem,
     EventType,
@@ -34,7 +34,6 @@ from ..types import (
     text_counts,
 )
 from ..utils import (
-    is_debug_enabled,
     openai_audio_part,
     openai_client_options,
     openai_image_detail,
@@ -345,7 +344,8 @@ class OpenAIOfficialClient(LLMClient):
         finish_reason: FinishReason | None = None
 
         openai_event_type = model_output.type
-        if openai_event_type == "response.output_text.delta":
+        if openai_event_type in ("response.output_text.delta", "response.refusal.delta"):
+            # a refusal is the answer, streamed on its own content part of the message item
             content_items.append(
                 {
                     "type": "text.delta",
@@ -394,6 +394,9 @@ class OpenAIOfficialClient(LLMClient):
                 content_items.append(
                     {"type": "thinking.delta", "thinking": "", "fidelity": {"item_id": getattr(item, "id", None)}}
                 )
+            else:
+                # an item of another type (a built-in tool's call, say) would carry output no item maps
+                self._skip_unrecognized(model_output, model_output.item.type)
 
         elif openai_event_type == "response.output_item.done":
             item = model_output.item
@@ -462,6 +465,7 @@ class OpenAIOfficialClient(LLMClient):
             "response.created",
             "response.in_progress",
             "response.output_text.done",
+            "response.refusal.done",
             "response.function_call_arguments.done",
             "response.reasoning_summary_part.added",
             "response.reasoning_summary_part.done",
@@ -474,13 +478,10 @@ class OpenAIOfficialClient(LLMClient):
             # lifecycle events, and repeats of what the deltas carry
             pass
 
-        elif is_debug_enabled():
-            raise UnknownEventError(self.__class__.__name__, str(model_output))
-
         else:
             # a gateway injects its own events (heartbeats, cost tickers) into the stream, and
             # killing a long generation over one costs more than dropping it
-            pass
+            self._skip_unrecognized(model_output)
 
         return {
             "role": "assistant",
