@@ -43,6 +43,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       # the status page and the catalog are built with the status probe's files
       - name: Check out the status data
@@ -67,8 +69,18 @@ jobs:
         working-directory: ./site
         run: npm ci
 
+      - name: Restore RFC PR status cache
+        uses: actions/cache@v4
+        with:
+          path: node_modules/.cache/artspec
+          key: artspec-rfc-prs-${{ runner.os }}-${{ github.run_id }}
+          restore-keys: |
+            artspec-rfc-prs-${{ runner.os }}-
+
       - name: Build
         working-directory: ./site
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: npm run build
 
       - name: Upload the site

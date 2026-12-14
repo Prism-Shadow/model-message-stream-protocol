@@ -45,6 +45,7 @@ export const STRINGS = {
       copied: "Copied",
       copyFailed: "Copy failed",
       markdown: "Open as Markdown",
+      rfcMeta: { version: "Version", updated: "Updated", latestPr: "Latest PR" },
     },
     search: { label: "Search", placeholder: "Search", noMatch: "No match.", close: "Close", keys: { move: "Move", open: "Open", close: "Close" } },
     changelog: {
@@ -186,6 +187,7 @@ export const STRINGS = {
       copied: "已复制",
       copyFailed: "复制失败",
       markdown: "以 Markdown 打开",
+      rfcMeta: { version: "版本", updated: "更新于", latestPr: "最新 PR" },
     },
     search: { label: "搜索", placeholder: "搜索", noMatch: "没有匹配的内容。", close: "关闭", keys: { move: "移动", open: "打开", close: "关闭" } },
     changelog: {
