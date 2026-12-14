@@ -1,4 +1,4 @@
-# Unreleased
+# 0.6.0
 
 [中文版](README.zh.md)
 
