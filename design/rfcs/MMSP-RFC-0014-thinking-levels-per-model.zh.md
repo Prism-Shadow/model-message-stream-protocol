@@ -10,7 +10,7 @@
 
 ## Abstract
 
-注册表的每一行携带 **`thinking`**，一个含三个字段的对象：**`levels`**，即向该模型发送**互不相同的思考参数**的思考等级，**只有 `none` 能关闭思考时才包含 `none`**；**`default`**，即厂商为不带等级的请求写明的等级，否则取 `levels` 的**中位数**；**`appliesAs`**，即其他每个等级实际运行的列出等级。它**由客户端自身的等级映射推导**，从不逐行手写；一个函数 **`thinkingInfo`** / **`thinking_info`** 可为任意模型 id 与客户端类型推导出它。**`openai-chat`** 现在在请求指定等级时发送 `reasoning_effort`，默认从不发送；目录中的行只在其端点经过验证接受该字段时才列出等级。
+注册表的每一行携带 **`thinking`**，一个含三个字段的对象：**`levels`**，即向该模型发送**互不相同的思考参数**的思考等级，**只有 `none` 能关闭思考时才包含 `none`**；**`default`**，即厂商为不带等级的请求写明的等级，否则取 `levels` 的**中位数**；**`applies_as`**，即其他每个等级实际运行的列出等级。它**由客户端自身的等级映射推导**，从不逐行手写；一个函数 **`thinkingInfo`** / **`thinking_info`** 可为任意模型 id 与客户端类型推导出它。**`openai-chat`** 现在在请求指定等级时发送 `reasoning_effort`，默认从不发送；目录中的行只在其端点经过验证接受该字段时才列出等级。
 
 ## 1. Introduction
 
@@ -69,13 +69,13 @@
 interface ThinkingInfo {
   levels: ThinkingLevel[];                                  // 互不相同的等级，从低到高
   default: ThinkingLevel;                                   // 总在 levels 之中
-  appliesAs: Partial<Record<ThinkingLevel, ThinkingLevel>>; // 每个未列出的等级 → 其实际运行的列出等级
+  applies_as: Partial<Record<ThinkingLevel, ThinkingLevel>>; // 每个未列出的等级 → 其实际运行的列出等级
 }
 function thinkingInfo(model: string, clientType?: string): ThinkingInfo | undefined;
 ```
 
-- **Python**：`thinking_info(model, client_type=None) -> ThinkingInfo | None`，其中 `ThinkingInfo` 是带同样三个键的 TypedDict；`appliesAs` 与 TypeScript 拼写相同，使两种服务端列出相同的 JSON。
-- **undefined 即不发送**：没有列出等级时（§3.1），函数必须返回 `undefined` / `None`；否则返回一个新对象，其 `default` 在 `levels` 之中，`appliesAs` 列出每个不在 `levels` 中、按其中某个等级运行的等级。
+- **Python**：`thinking_info(model, client_type=None) -> ThinkingInfo | None`，其中 `ThinkingInfo` 是带同样三个键的 TypedDict。与 MMSP 的所有数据与传输字段一样，`applies_as` 在两种语言中都使用 snake_case，使两种服务端列出相同的 JSON。
+- **undefined 即不发送**：没有列出等级时（§3.1），函数必须返回 `undefined` / `None`；否则返回一个新对象，其 `default` 在 `levels` 之中，`applies_as` 列出每个不在 `levels` 中、按其中某个等级运行的等级。
 - **导出**：本 RFC 新增的公开名称只有 `ThinkingInfo` 与 `thinkingInfo` / `thinking_info`。各客户端的等级映射以及调整映射的插件钩子都保持内部，客户端类不暴露任何等级方法。
 - **路由**：函数必须像 `AutoLLMClient` 对同一模型 id 与客户端类型那样选出客户端，但不读取 `CLIENT_TYPE`；在 `AutoLLMClient` 会抛出 `RoutingError` 的情况下也必须抛出。它适用于任意模型 id，不限于注册表中的行；`openai-chat` 的模型 id 按没有注册表行的端点作答，该端点会收到每个请求的等级（§3.6）。
 - **插件**：等级必须包含仅凭模型 id 启用的插件的效果（`openai-responses` 上的 `gpt` 插件在 GPT-6 上对 `none` 发送 `low`）。按主机启用的插件（`openai-chat` 上的 `mistral`）不在其中，因为调用时不提供 base URL。
@@ -85,7 +85,7 @@ function thinkingInfo(model: string, clientType?: string): ThinkingInfo | undefi
 
 - **由客户端填入**：`SupportedModel` 新增可选的 `thinking`，即一个 `ThinkingInfo`。`listSupportedModels` / `list_supported_models` 必须按该行的客户端填入，没有列出等级时必须省略。
 - **覆盖**：只有以下情况，一行可以自行写明其等级，并须以注释说明原因：其模型从不推理但其客户端仍发送思考参数（OpenRouter 未为它列出 `reasoning` 参数）、其客户端背后的网关以不同方式处理等级、或其客户端为 `openai-chat`（§3.6）。覆盖值必须是推导等级的子集；覆盖为空时省略 `thinking`。
-- **`openai-chat` 的行**：此类行不列出等级，除非它写明其端点经提供方文档或实测调用验证接受的等级；端点写明不带等级的请求按什么运行时，同时写明默认等级；未写明默认等级的行取中位数。其 `appliesAs` 为空，因为未列出的等级不发送任何内容。
+- **`openai-chat` 的行**：此类行不列出等级，除非它写明其端点经提供方文档或实测调用验证接受的等级；端点写明不带等级的请求按什么运行时，同时写明默认等级；未写明默认等级的行取中位数。其 `applies_as` 为空，因为未列出的等级不发送任何内容。
 
 ### 3.6 请求
 
@@ -111,7 +111,7 @@ function thinkingInfo(model: string, clientType?: string): ThinkingInfo | undefi
 - **为空即只有一组**：`thinking` 缺省当且仅当六次请求全部相同且不指明任何等级。
 - **经由中转**：`mmsp` 的行按其厂商客户端的请求检验。
 - **`openai-chat` 的行**：每个列出等级发送其自身的 `reasoning_effort`，其他等级发送不带它的请求。
-- **`thinking`**：每行的 `default` 都在列出等级中且与推导一致；`appliesAs` 列出每个未列出的等级，`openai-chat` 的行除外，其 `appliesAs` 为空；覆盖值是推导等级的子集；每个 Penguin Go 行的 `thinking` 与同一模型的厂商行相同。
+- **`thinking`**：每行的 `default` 都在列出等级中且与推导一致；`applies_as` 列出每个未列出的等级，`openai-chat` 的行除外，其 `applies_as` 为空；覆盖值是推导等级的子集；每个 Penguin Go 行的 `thinking` 与同一模型的厂商行相同。
 
 ### 3.9 默认等级一览
 

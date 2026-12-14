@@ -10,7 +10,7 @@
 
 ## Abstract
 
-A registry row carries **`thinking`**, one object with three fields: **`levels`**, the thinking levels that send **distinct thinking parameters** to its model, with `none` **only where it turns thinking off**; **`default`**, the level its vendor documents for a request without one or else the **median** of `levels`; and **`appliesAs`**, the listed level each other level runs as. It is **derived from the client's own level mapping**, never written per row, and one function, **`thinkingInfo`** / **`thinking_info`**, derives it for any model id and client type. **`openai-chat`** now sends `reasoning_effort` when a level is asked for, never by default, and a catalog row lists levels only where its endpoint is verified to take it.
+A registry row carries **`thinking`**, one object with three fields: **`levels`**, the thinking levels that send **distinct thinking parameters** to its model, with `none` **only where it turns thinking off**; **`default`**, the level its vendor documents for a request without one or else the **median** of `levels`; and **`applies_as`**, the listed level each other level runs as. It is **derived from the client's own level mapping**, never written per row, and one function, **`thinkingInfo`** / **`thinking_info`**, derives it for any model id and client type. **`openai-chat`** now sends `reasoning_effort` when a level is asked for, never by default, and a catalog row lists levels only where its endpoint is verified to take it.
 
 ## 1. Introduction
 
@@ -69,13 +69,13 @@ The key words MUST, MUST NOT, SHOULD, SHOULD NOT and MAY in this document are to
 interface ThinkingInfo {
   levels: ThinkingLevel[];                                  // distinct levels, low to high
   default: ThinkingLevel;                                   // always one of levels
-  appliesAs: Partial<Record<ThinkingLevel, ThinkingLevel>>; // each unlisted level → the listed one it runs as
+  applies_as: Partial<Record<ThinkingLevel, ThinkingLevel>>; // each unlisted level → the listed one it runs as
 }
 function thinkingInfo(model: string, clientType?: string): ThinkingInfo | undefined;
 ```
 
-- **Python**: `thinking_info(model, client_type=None) -> ThinkingInfo | None`, where `ThinkingInfo` is a TypedDict with the same three keys, `appliesAs` spelled as in TypeScript so that both servers list the same JSON.
-- **Undefined means nothing is sent**: The function MUST return `undefined` / `None` where no level is listed (§3.1), and otherwise a new object whose `default` is in `levels` and whose `appliesAs` names every level not in `levels` that runs as one of them.
+- **Python**: `thinking_info(model, client_type=None) -> ThinkingInfo | None`, where `ThinkingInfo` is a TypedDict with the same three keys. Like every MMSP data and wire field, `applies_as` is snake_case in both languages, so both servers list the same JSON.
+- **Undefined means nothing is sent**: The function MUST return `undefined` / `None` where no level is listed (§3.1), and otherwise a new object whose `default` is in `levels` and whose `applies_as` names every level not in `levels` that runs as one of them.
 - **Exports**: `ThinkingInfo` and `thinkingInfo` / `thinking_info` are the only public names this RFC adds. The clients keep their level mappings, and the plugin hook that adjusts them, internal; no client class exposes a level method.
 - **Routing**: The function MUST pick the client as `AutoLLMClient` does for the same model id and client type, without reading `CLIENT_TYPE`, and MUST raise `RoutingError` where `AutoLLMClient` would. It works for any model id, not only registry rows; an `openai-chat` model id answers for an endpoint without a registry row, which receives every requested level (§3.6).
 - **Plugins**: The levels MUST include the effect of the plugins a model id alone enables (`gpt` on `openai-responses` sends `low` for `none` on GPT-6). A plugin enabled by a host (`mistral` on `openai-chat`) is not seen, since no base URL is given.
@@ -85,7 +85,7 @@ function thinkingInfo(model: string, clientType?: string): ThinkingInfo | undefi
 
 - **Filled from the client**: `SupportedModel` gains optional `thinking`, a `ThinkingInfo`. `listSupportedModels` / `list_supported_models` MUST fill it from the row's client and MUST omit it when no level is listed.
 - **Overrides**: A row MAY state its own levels, with a comment saying why, only where its model never reasons although its client sends a thinking parameter (OpenRouter lists no `reasoning` parameter for it), a gateway behind its client treats the levels otherwise, or its client is `openai-chat` (§3.6). An override MUST be a subset of the derived levels; an empty override omits `thinking`.
-- **`openai-chat` rows**: Such a row lists no level unless it states the ones its endpoint is verified to take, by the provider's documentation or a live call, with a stated default where the endpoint documents what a request without one runs at; a row that states no default takes the median. Its `appliesAs` is empty, since a level it does not list is sent nothing.
+- **`openai-chat` rows**: Such a row lists no level unless it states the ones its endpoint is verified to take, by the provider's documentation or a live call, with a stated default where the endpoint documents what a request without one runs at; a row that states no default takes the median. Its `applies_as` is empty, since a level it does not list is sent nothing.
 
 ### 3.6 Requests
 
@@ -111,7 +111,7 @@ Both packages MUST test, for every client type and every registry row, by buildi
 - **Empty means one group**: `thinking` is absent exactly when the six requests are equal and name no level.
 - **Through the relay**: An `mmsp` row is checked against the requests of its vendor client.
 - **`openai-chat` rows**: Each listed level sends its own `reasoning_effort`, and every other level sends the request without one.
-- **`thinking`**: Every row's `default` is listed and derived; `appliesAs` names every unlisted level, except on an `openai-chat` row, where it is empty; an override is a subset of the derived levels; each Penguin Go row's `thinking` equals that of the same model's vendor row.
+- **`thinking`**: Every row's `default` is listed and derived; `applies_as` names every unlisted level, except on an `openai-chat` row, where it is empty; an override is a subset of the derived levels; each Penguin Go row's `thinking` equals that of the same model's vendor row.
 
 ### 3.9 Defaults
 
