@@ -2,6 +2,7 @@
 
 [中文版](README.zh.md)
 
+- [2026-12-11] `openai-official` and OpenRouter's `openai-responses` served GPT-6.3 Astra, `none` running at `low`, priced like GPT-6.2 Astra, and the registry listed it at 417 entries. ([details](2026-12-11-gpt-6-3-astra.md), [#376](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/376))
 - [2026-12-11] MMSP-RFC-0013 proposed `on_unknown_event` / `onUnknownEvent` on `AutoLLMClient`, which receives every unrecognized event as an unraised `UnknownEventError` outside `MMSP_DEBUG`, and a Python `DEBUG` record on the `mmsp` logger. ([details](2026-12-11-rfc-0013-unknown-event-reports.md), [#379](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/379))
 - [2026-12-11] MMSP-RFC-0003 §4.1 counted unknown items, blocks, delta types and delta fields inside a known event as unrecognized events, and required a client to name every event and field it leaves unread. ([details](2026-12-11-rfc-0003-unrecognized-content.md), [#378](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/378))
 - [2026-12-11] `AutoLLMClient` took `on_unknown_event` / `onUnknownEvent`, called outside `MMSP_DEBUG` with an unraised `UnknownEventError` for each event a client skips, the Python clients logged each one at `DEBUG` on the `mmsp` logger, and the MMSP server and the playground wrote each as one line naming the client, event type and model (MMSP-RFC-0013). ([details](2026-12-11-unknown-event-reports.md), [#380](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/380))

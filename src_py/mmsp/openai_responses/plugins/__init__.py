@@ -16,6 +16,7 @@
 
 from ...plugin import ClientPlugin
 from .gpt import GptPlugin
+from .openrouter import OpenRouterPlugin
 
 
-PLUGINS: tuple[type[ClientPlugin], ...] = (GptPlugin,)
+PLUGINS: tuple[type[ClientPlugin], ...] = (OpenRouterPlugin, GptPlugin)

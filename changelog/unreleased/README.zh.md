@@ -2,6 +2,7 @@
 
 [English](README.md)
 
+- [2026-12-11] `openai-official` 与 OpenRouter 的 `openai-responses` 支持 GPT-6.3 Astra，`none` 以 `low` 运行，价格与 GPT-6.2 Astra 相同；注册表增至 417 个条目。([详情](2026-12-11-gpt-6-3-astra.zh.md), [#376](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/376))
 - [2026-12-11] MMSP-RFC-0013 提出在 `AutoLLMClient` 上增加 `on_unknown_event` / `onUnknownEvent`：未设置 `MMSP_DEBUG` 时，每个不认识的事件都作为不抛出的 `UnknownEventError` 交给它；Python 另在 `mmsp` logger 上记 `DEBUG` 日志。([详情](2026-12-11-rfc-0013-unknown-event-reports.zh.md), [#379](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/379))
 - [2026-12-11] MMSP-RFC-0003 §4.1 将已知事件中的未知条目、块、delta 类型与 delta 字段视为不认识的事件，并要求客户端逐一列明它不读取的事件与字段。([详情](2026-12-11-rfc-0003-unrecognized-content.zh.md), [#378](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/378))
 - [2026-12-11] `AutoLLMClient` 新增 `on_unknown_event` / `onUnknownEvent`：未设置 `MMSP_DEBUG` 时，客户端每跳过一个事件就以不抛出的 `UnknownEventError` 调用它；Python 客户端另在 `mmsp` logger 上记 `DEBUG` 日志；MMSP 服务端与 playground 把每次上报写成一行，写明客户端、事件类型与模型（MMSP-RFC-0013）。([详情](2026-12-11-unknown-event-reports.zh.md), [#380](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/380))

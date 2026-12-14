@@ -14,6 +14,7 @@
 
 from typing import Any
 
+from ...errors import UnsupportedContentError
 from ...plugin import ClientPlugin
 from ...types import ThinkingLevel, UniConfig
 from ...utils import openai_image_detail
@@ -24,8 +25,12 @@ from ...utils import openai_image_detail
 # and 2026-11-02). A gateway serving GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra or GPT-6.2 Sol forwards the
 # effort to OpenAI, which rejects "none" and "minimal" with a 400 (verified live 2026-09-09 against
 # api.openai.com; OpenRouter answers GPT-6.2's "none" with 400 "Reasoning is mandatory for this
-# endpoint", verified live 2026-11-18).
+# endpoint", verified live 2026-11-18). OpenRouter lists GPT-6.3 Astra's reasoning as mandatory, with
+# efforts "low" to "max" (GET /api/v1/models, read 2026-12-11).
 _NONE_EFFORT_MODELS = ("gpt-5.", "gpt-6-luna", "gpt-6.1-terra")
+# The models this plugin runs on that read audio, the same list openai-official keeps: only GPT-6.3
+# Astra (developers.openai.com/api/docs/guides/audio-understanding, read 2026-12-11).
+_AUDIO_INPUT_MODELS = ("gpt-6.3-astra",)
 
 
 class GptPlugin(ClientPlugin):
@@ -35,7 +40,7 @@ class GptPlugin(ClientPlugin):
     The rest of GPT-6 has no off switch, so `none` runs at the lowest effort it accepts. And both
     generations read an image at its own size by default and refuse one over 30,000 patches, so an
     image part of a message or of a tool result asks for `detail: "high"`, which has the API fit the
-    image into its patch budget instead.
+    image into its patch budget instead. Audio goes only to the model that reads it.
     """
 
     models = r"gpt-5\.6|gpt-6"
@@ -53,6 +58,12 @@ class GptPlugin(ClientPlugin):
                 continue
 
             for part in parts:
+                if part.get("type") == "input_audio" and not any(
+                    model in self.model.lower() for model in _AUDIO_INPUT_MODELS
+                ):
+                    raise UnsupportedContentError(
+                        "OpenaiResponsesClient", "inline_data", f"{self.model} does not support audio inputs."
+                    )
                 if part.get("type") == "input_image":
                     if detail := openai_image_detail(self.model, part["image_url"]):
                         part["detail"] = detail
