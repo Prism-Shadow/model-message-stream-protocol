@@ -967,8 +967,8 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _cny(4.0, 21.0, cached=0.7),
     },
     {
-        # DeepSeek-V4.1-Flash-1017 (api-docs.deepseek.com/zh-cn/quick_start/pricing, read
-        # 2026-11-10)
+        # DeepSeek-V4.1-Flash-1214 since 2026-12-14, at unchanged prices
+        # (api-docs.deepseek.com/zh-cn/quick_start/pricing and /zh-cn/updates, read 2026-12-14)
         "model": "deepseek-flash",
         "base_url": _DEEPSEEK,
         "client": "deepseek-official",
@@ -1054,7 +1054,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "output_modalities": ["Web"],
         "pricing": _usd(0.05, None, tool=0.0),
     },
-    # --- OpenRouter (147 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
+    # --- OpenRouter (148 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
     # from the live models API https://openrouter.ai/api/v1/models and each model's
     # /api/v1/models/{slug}/endpoints list, read 2026-10-24, the rows added 2026-11-16 naming their
     # read date). The API quotes one endpoint per model; where that endpoint runs a promotion (a
@@ -1276,14 +1276,26 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(0.02, 1.0, cached=0.015),
     },
     {
-        # DeepSeek's own endpoint; its weekday peak hours (UTC 01:00-04:00, 06:00-10:00) cost double
-        "model": "deepseek/deepseek-v4.1-flash-1017",
+        # DeepSeek's own endpoint (read 2026-12-14); its weekday peak hours (UTC 01:00-04:00,
+        # 06:00-10:00) cost double
+        "model": "deepseek/deepseek-v4.1-flash-1214",
         "base_url": _OPENROUTER,
         "client": "deepseek-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
         "pricing": _usd(0.15, 0.6, cached=0.003),
+    },
+    {
+        # the quoted Sail Research endpoint (fp4), no discount; DeepSeek moved its own endpoint to
+        # the 1214 snapshot and serves none for this id (read 2026-12-14)
+        "model": "deepseek/deepseek-v4.1-flash-1017",
+        "base_url": _OPENROUTER,
+        "client": "deepseek-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(0.026, 0.26, cached=0.0013),
     },
     {
         # DeepSeek's own endpoint; its weekday peak hours (UTC 01:00-04:00, 06:00-10:00) cost double
@@ -2827,7 +2839,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "context_window": 1000000,
         "pricing": _usd(3.0, 15.0, cached=0.3),
     },
-    # --- TokenDance (79 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
+    # --- TokenDance (81 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
     # catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the rows added or
     # repriced since naming their read date). The `items` rate is what TokenDance bills, below the
     # `reference` price the catalog shows beside some models. Each row's client speaks a protocol
@@ -2839,16 +2851,41 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
     # resolution, stored at the 1080P rate, DashScope's default, per million video response tokens
     # at 1,000 a second.
     {
+        # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double: 2/8/0.04 CNY (read
+        # 2026-12-14). The gateway's Responses path relays DeepSeek's own: it streams the chain of
+        # thought as reasoning_text and takes reasoning.effort from none to max, so the row takes
+        # deepseek-official, as api.deepseek.com does
+        "model": "deepseek-v4.1-flash-1214",
+        "base_url": _TOKENDANCE,
+        "client": "deepseek-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _cny(1.0, 4.0, cached=0.02),
+    },
+    {
+        # the gateway's alias for DeepSeek's newest Flash, DeepSeek-V4.1-Flash-1214 as of
+        # 2026-12-14 by its catalog description; priced, scheduled and served exactly as the row
+        # above, and a live call reports the same upstream model, deepseek-flash
+        "model": "deepseek-flash-latest",
+        "base_url": _TOKENDANCE,
+        "client": "deepseek-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _cny(1.0, 4.0, cached=0.02),
+    },
+    {
         # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double on this row and the
         # next. This one takes the gateway's Messages path, the catalog pricing Responses for it
-        # not at all; the next takes Responses through openai-responses
+        # not at all (repriced 2026-12-14); the next takes Responses through openai-responses
         "model": "deepseek-v4.1-flash-1017",
         "base_url": _TOKENDANCE_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(0.8, 3.2, cached=0.016),
+        "pricing": _cny(0.75, 3.0, cached=0.015),
     },
     {
         # the gateway's Responses path streams DeepSeek's chain of thought on the summary channel,
