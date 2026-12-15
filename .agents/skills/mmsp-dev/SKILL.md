@@ -134,7 +134,7 @@ The system they share:
 
 What the owner has asked for, and keeps asking for:
 
-- As few words as possible; logos and icons over sentences. The site home page is modeled on https://penguin.ooo/: the mark, the fixed slogan with its turning verb, the second line, two buttons, the vendor logos, and the recorded streams beside them, visible without scrolling. The top bar ends with language, theme and GitHub.
+- As few words as possible; logos and icons over sentences. The site home page is modeled on https://penguin.ooo/: the mark, the fixed slogan with its turning verb, the second line, two buttons (the first, Quickstart, carrying the release version as penguin.ooo's Download does), the vendor logos, and the recorded streams beside them, visible without scrolling. The top bar ends with language, theme and GitHub.
 - A list is carried by alignment, spacing and hierarchy: no tinted boxes, no colored left bars, no pills for words that are not a status. Roles read as uppercase words.
 - Side panels float and take no width, so a page's column sits in the same place whatever else is open. Navigation in the tracer reads like a file explorer: back, forward and up, then the address.
 

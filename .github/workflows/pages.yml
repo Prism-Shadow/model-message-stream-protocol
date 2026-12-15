@@ -13,6 +13,9 @@ on:
       # the model catalog is built from the SDK's registry and its family table
       - "src_ts/src/registry.ts"
       - "src_ts/src/credentials.ts"
+      # the home page shows the release version, which the fold bumps in both packages
+      - "src_ts/package.json"
+      - "src_py/pyproject.toml"
       - ".github/workflows/pages.yml"
   pull_request:
     branches:
@@ -27,6 +30,9 @@ on:
       # the model catalog is built from the SDK's registry and its family table
       - "src_ts/src/registry.ts"
       - "src_ts/src/credentials.ts"
+      # the home page shows the release version, which the fold bumps in both packages
+      - "src_ts/package.json"
+      - "src_py/pyproject.toml"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
