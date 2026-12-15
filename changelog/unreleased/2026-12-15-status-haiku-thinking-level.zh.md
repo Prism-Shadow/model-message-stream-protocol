@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** process
 - **Scope:** `.github`, `tests`
+- **PR:** [#396](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/396)
 
 [English](2026-12-15-status-haiku-thinking-level.md)
 
