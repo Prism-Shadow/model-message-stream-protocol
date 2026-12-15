@@ -167,7 +167,7 @@ cost = Σ over m in text, image, video, audio of
 - **只有总数时全算文本**：上游报告某个分桶却不给模态明细时，其中的媒体 token 按 `text` 计数与计价；在为该模态另行定价的行上，算出的费用与账单不符。OpenRouter 把 GPT Image（`openai/gpt-image-2.6-sunburst`）的提示作为一个总数报告，其参考图因而按 $5 的文本单价而非 $8 计价，发送参考图时算出的费用低于账单。
 - **一项数量未计入**：`google-official` 上的 `gemini-embedding-2` 不报告 `prompt_tokens`，算出的费用因而为 0：端点报告 `usageMetadata.promptTokenCount`，而 Google 的 SDK 从 3.1.0 起才传出它，Vertex AI 上的 `google-genai` 会计入。
 - **一个数字要多调用一次**：想把分桶读成一个数字的使用方都要调用 `sumModalityCounts`，它不含 `tool`，因此 token 总数从不包含调用次数。
-- **搜索费用低于账单**：对话或图像模型的搜索调用只计数、不计价，因此进行了搜索的一轮调用，算出的费用比账单少厂商的搜索费用。
+- **有搜索时费用低于账单**：对话或图像模型的搜索调用只计数、不计价，因此进行了搜索的一轮调用，算出的费用比账单少厂商的搜索费用。
 - **跨版本形状不一**：0.6.0 的 `mmsp` 客户端读取 0.5 的 MMSP 服务端（或反之）时，收到的是另一种形状的用量，MMSP 不做转换。
 
 ## 10. Rationale and Alternatives
