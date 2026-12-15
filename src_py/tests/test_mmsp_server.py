@@ -22,7 +22,7 @@ from types import SimpleNamespace
 from typing import Any, AsyncIterator, Callable
 
 import pytest
-from flask import Flask
+from flask import Flask, Response
 from stream_grammar import assert_stream_grammar
 from werkzeug.serving import make_server
 
@@ -823,6 +823,133 @@ async def test_a_stateful_turn_through_the_client_records_both_messages_with_the
     assert [entry["role"] for entry in history] == ["user", "assistant"]
     assert history[0]["created_at"] == message["created_at"]
     assert all(isinstance(entry["created_at"], int) for entry in history)
+
+
+# What a server of MMSP 0.5 streams, as Penguin Go's did on 2026-12-15: its usage buckets are numbers.
+OLD_SERVER_STREAM: list[dict[str, Any]] = [
+    {
+        "role": "assistant",
+        "event_type": "delta",
+        "content_items": [{"type": "text.delta", "text": "", "fidelity": {"phase": "final_answer"}}],
+        "usage_metadata": None,
+        "finish_reason": None,
+        "created_at": 1797308464287,
+    },
+    {
+        "role": "assistant",
+        "event_type": "delta",
+        "content_items": [{"type": "text.delta", "text": "ok"}],
+        "usage_metadata": None,
+        "finish_reason": None,
+        "created_at": 1797308464287,
+    },
+    {
+        "role": "assistant",
+        "event_type": "delta",
+        "content_items": [{"type": "text.done", "text": "ok", "fidelity": {"phase": "final_answer"}}],
+        "usage_metadata": None,
+        "finish_reason": None,
+        "created_at": 1797308464369,
+    },
+    {
+        "role": "assistant",
+        "event_type": "stop",
+        "content_items": [],
+        "usage_metadata": {"cached_tokens": 0, "prompt_tokens": 12, "thoughts_tokens": 0, "response_tokens": 1},
+        "finish_reason": "stop",
+        "created_at": 1797308464369,
+    },
+]
+
+
+def _old_server(*events: dict[str, Any]) -> Flask:
+    """A server of MMSP 0.5 that answers every stream request with the events as written, then [DONE]."""
+    app = Flask(__name__)
+
+    @app.post("/v1/stream")
+    def stream() -> Response:
+        body = "".join(f"data: {json.dumps(event)}\n\n" for event in events) + "data: [DONE]\n\n"
+        return Response(body, mimetype="text/event-stream")
+
+    return app
+
+
+@pytest.mark.asyncio
+async def test_the_numeric_usage_of_an_mmsp_0_5_server_is_read_as_text_tokens(serve):
+    url = serve(_old_server(*OLD_SERVER_STREAM))
+
+    events = [event async for event in _mmsp_client(url).streaming_response(_messages(), {})]
+
+    assert events[:-1] == OLD_SERVER_STREAM[:-1]
+    assert events[-1] == OLD_SERVER_STREAM[-1] | {
+        "usage_metadata": {
+            "cached_tokens": text_counts(0),
+            "prompt_tokens": text_counts(12),
+            "thoughts_tokens": text_counts(0),
+            "response_tokens": text_counts(1),
+        }
+    }
+
+
+@pytest.mark.asyncio
+async def test_the_numeric_usage_an_error_of_an_mmsp_0_5_server_carries_is_read_as_text_tokens(serve):
+    error = {
+        "type": "EmptyResponseError",
+        "message": "OpenaiResponsesClient returned no content other than thinking (finish_reason='length').",
+        "client": "OpenaiResponsesClient",
+        "finish_reason": "length",
+        "usage_metadata": {"cached_tokens": None, "prompt_tokens": 299, "thoughts_tokens": 1024, "response_tokens": 0},
+    }
+    url = serve(_old_server({"error": error}))
+
+    with pytest.raises(UpstreamError) as exc_info:
+        async for _ in _mmsp_client(url).streaming_response(_messages(), {}):
+            pass
+
+    assert exc_info.value.error_type == "EmptyResponseError"
+    assert exc_info.value.error == error | {
+        "usage_metadata": {
+            "cached_tokens": None,
+            "prompt_tokens": text_counts(299),
+            "thoughts_tokens": text_counts(1024),
+            "response_tokens": text_counts(0),
+        }
+    }
+
+
+def test_the_numeric_usage_in_the_history_of_an_mmsp_0_5_client_reaches_the_upstream_as_text_tokens(use_upstream):
+    received: list[UniMessage] = []
+
+    class RecordingClient(ScriptedClient):
+        async def _streaming_response_internal(
+            self,
+            messages: list[UniMessage],
+            config: UniConfig,
+        ) -> AsyncIterator[UniEvent]:
+            received.extend(messages)
+            async for event in super()._streaming_response_internal(messages, config):
+                yield event
+
+    use_upstream(lambda model: RecordingClient([_delta({"type": "text.delta", "text": "Hi"}), _stop()], model))
+    answer = {
+        "role": "assistant",
+        "content_items": [{"type": "text.done", "text": "ok"}],
+        "usage_metadata": {"cached_tokens": 0, "prompt_tokens": 12, "thoughts_tokens": 0, "response_tokens": 1},
+        "finish_reason": "stop",
+    }
+    history = [*_messages(), answer, {"role": "user", "content_items": [{"type": "text.done", "text": "Again."}]}]
+
+    with _server_app().test_client() as client:
+        response = client.post("/v1/stream", json={"model": "gpt-5.5", "messages": history})
+        events = _sse_events(response.data)
+
+    assert [json.loads(event)["event_type"] for event in events[:-1]] == ["delta", "delta", "stop"]
+    assert received[1]["usage_metadata"] == {
+        "cached_tokens": text_counts(0),
+        "prompt_tokens": text_counts(12),
+        "thoughts_tokens": text_counts(0),
+        "response_tokens": text_counts(1),
+    }
 
 
 @pytest.mark.parametrize(
