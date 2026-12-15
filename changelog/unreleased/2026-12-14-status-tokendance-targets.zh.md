@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** process
 - **Scope:** `.github`
+- **PR:** [#393](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/393)
 
 [English](2026-12-14-status-tokendance-targets.md)
 
