@@ -116,7 +116,10 @@ class SupportedModel(TypedDict):
     modality the row inputs and outputs, directly or through ``text``: a free endpoint stores 0, a
     model billed per image stores that price × 1,000 per million ``image`` response tokens (its
     client counts 1,000 an image), and one billed per request stores the request's price as the
-    response set's per-call ``tool`` price.
+    response set's per-call ``tool`` price. That per-call price is a web tool's alone: a chat or
+    image row stores none for the search its vendor bills on top (Google's grounding, Anthropic's
+    and Perplexity's web search), though its client still counts those calls in
+    ``response_tokens.tool``.
 
     ``pricing`` is the standing price the row's platform publishes, which is not always the
     model vendor's list price. A vendor's own endpoint stores its list price. A gateway stores
@@ -288,16 +291,14 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
     # vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-4-neon
-        # (read 2026-11-19); on this and the other Gemini 3+ text and image rows, grounding with
-        # Google Search or Maps costs $14 per 1,000 queries past the 5,000 free a month (pricing for
-        # tools, read 2026-12-09), counted per query in response_tokens.tool
+        # (read 2026-11-19); grounding with Google Search or Maps is deliberately not priced
         "model": "gemini-4-neon",
         "base_url": _GOOGLE,
         "client": "google-official",
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(3.0, 15.0, cached=0.15, tool=0.014),
+        "pricing": _usd(3.0, 15.0, cached=0.15),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-16)
@@ -307,7 +308,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(1.5, 7.5, cached=0.075, tool=0.014),
+        "pricing": _usd(1.5, 7.5, cached=0.075),
     },
     {
         "model": "gemini-4-argon",
@@ -316,7 +317,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(4.0, 20.0, cached=0.2, tool=0.014),
+        "pricing": _usd(4.0, 20.0, cached=0.2),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-10); the introductory price runs through
@@ -327,7 +328,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(4.0, 20.0, cached=0.2, tool=0.014),
+        "pricing": _usd(4.0, 20.0, cached=0.2),
     },
     {
         "model": "gemini-3.8-flash",
@@ -339,7 +340,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         # Google runs a launch discount through 2026-12-31 on this row and on gemini-3.6-flash
         # below; the list price is stored regardless, because applying a running
         # promotion belongs to the consumer, not to the registry.
-        "pricing": _usd(1.5, 7.5, cached=0.15, tool=0.014),
+        "pricing": _usd(1.5, 7.5, cached=0.15),
     },
     {
         "model": "gemini-3.6-flash",
@@ -348,7 +349,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(1.5, 7.5, cached=0.15, tool=0.014),
+        "pricing": _usd(1.5, 7.5, cached=0.15),
     },
     {
         "model": "gemini-3.5-flash-lite",
@@ -357,7 +358,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.3, 2.5, cached=0.03, tool=0.014),
+        "pricing": _usd(0.3, 2.5, cached=0.03),
     },
     {
         # ai.google.dev/gemini-api/docs/pricing (read 2026-10-24), the tier for prompts up to 200K
@@ -368,7 +369,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(2.0, 12.0, cached=0.2, tool=0.014),
+        "pricing": _usd(2.0, 12.0, cached=0.2),
     },
     {
         # ai.google.dev/gemini-api/docs/pricing (read 2026-10-24); audio input costs $0.50 and its
@@ -379,7 +380,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.25, 1.5, cached=0.025, audio={"prompt": 0.5, "cached": 0.05}, tool=0.014),
+        "pricing": _usd(0.25, 1.5, cached=0.025, audio={"prompt": 0.5, "cached": 0.05}),
     },
     {
         # ai.google.dev/gemini-api/docs/pricing (read 2026-10-24); audio input costs $1 and its cache
@@ -390,7 +391,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image", "Video", "Audio"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.5, 3.0, cached=0.05, audio={"prompt": 1.0, "cached": 0.1}, tool=0.014),
+        "pricing": _usd(0.5, 3.0, cached=0.05, audio={"prompt": 1.0, "cached": 0.1}),
     },
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-3
@@ -401,7 +402,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image", "Video"],
         "output_modalities": ["Image"],
         "context_window": 131072,
-        "pricing": _usd(1.5, 7.5, image={"response": 30.0}, tool=0.014),
+        "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
     },
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-nano-banana-2.1
@@ -412,7 +413,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image", "Video"],
         "output_modalities": ["Image"],
         "context_window": 131072,
-        "pricing": _usd(1.5, 7.5, image={"response": 30.0}, tool=0.014),
+        "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $0.25 input, $1.50 text output and thinking,
@@ -422,7 +423,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "client": "google-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(0.25, 1.5, image={"response": 30.0}, tool=0.014),
+        "pricing": _usd(0.25, 1.5, image={"response": 30.0}),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $0.50 input, $3 text output and thinking, $60
@@ -432,7 +433,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "client": "google-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
-        "pricing": _usd(0.5, 3.0, image={"response": 60.0}, tool=0.014),
+        "pricing": _usd(0.5, 3.0, image={"response": 60.0}),
     },
     {
         # aistudio.google.com/docs/pricing (read 2026-11-28): $1.00 text input, $18.00 audio output (25
@@ -476,16 +477,14 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(0.2, 0.0),
     },
     {
-        # cache reads are 2.5% of the input price; on this and every anthropic-official row, web
-        # search costs $10 per 1,000 searches (platform.claude.com pricing, read 2026-12-09), counted
-        # per search in response_tokens.tool
+        # cache reads are 2.5% of the input price; web search is deliberately not priced
         "model": "claude-fable-5-1",
         "base_url": _ANTHROPIC,
         "client": "anthropic-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(10.0, 50.0, cached=0.25, tool=0.01),
+        "pricing": _usd(10.0, 50.0, cached=0.25),
     },
     {
         # cache reads are 5% of the input price
@@ -495,7 +494,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(4.0, 20.0, cached=0.2, tool=0.01),
+        "pricing": _usd(4.0, 20.0, cached=0.2),
     },
     {
         "model": "claude-sonnet-5-5",
@@ -504,7 +503,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(2.0, 10.0, cached=0.1, tool=0.01),
+        "pricing": _usd(2.0, 10.0, cached=0.1),
     },
     {
         "model": "claude-haiku-5-5",
@@ -514,7 +513,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "output_modalities": ["Text"],
         "context_window": 1000000,
         # official list price for prompts up to 100K tokens; every rate is 5x above it
-        "pricing": _usd(0.1, 0.5, cached=0.01, tool=0.01),
+        "pricing": _usd(0.1, 0.5, cached=0.01),
     },
     {
         "model": "claude-fable-5",
@@ -523,7 +522,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(10.0, 50.0, cached=1.0, tool=0.01),
+        "pricing": _usd(10.0, 50.0, cached=1.0),
     },
     {
         "model": "claude-opus-5",
@@ -532,7 +531,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(5.0, 25.0, cached=0.5, tool=0.01),
+        "pricing": _usd(5.0, 25.0, cached=0.5),
     },
     {
         "model": "claude-sonnet-5",
@@ -541,7 +540,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(2.0, 10.0, cached=0.2, tool=0.01),
+        "pricing": _usd(2.0, 10.0, cached=0.2),
     },
     {
         "model": "claude-opus-4-8",
@@ -550,7 +549,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(5.0, 25.0, cached=0.5, tool=0.01),
+        "pricing": _usd(5.0, 25.0, cached=0.5),
     },
     {
         # platform.claude.com/docs/en/about-claude/pricing (read 2026-10-24); the 1M window as the
@@ -561,7 +560,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(5.0, 25.0, cached=0.5, tool=0.01),
+        "pricing": _usd(5.0, 25.0, cached=0.5),
     },
     {
         "model": "claude-sonnet-4-6",
@@ -570,7 +569,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(3.0, 15.0, cached=0.3, tool=0.01),
+        "pricing": _usd(3.0, 15.0, cached=0.3),
     },
     {
         # developers.openai.com/api/docs/models/gpt-6.3-astra and /api/docs/pricing (standard tier, read
@@ -2076,36 +2075,36 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(0.0, 0.0),
     },
     {
-        # web search is billed on top, at $5 per 1,000 requests
+        # web search, billed on top per request, is deliberately not priced
         "model": "perplexity/sonar-pro",
         "base_url": _OPENROUTER,
         "client": "openai-responses",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 200000,
-        "pricing": _usd(3.0, 15.0, tool=0.005),
+        "pricing": _usd(3.0, 15.0),
         # never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
         "thinking_levels": [],
     },
     {
-        # web search is billed on top, at $5 per 1,000 requests
+        # web search, billed on top per request, is deliberately not priced
         "model": "perplexity/sonar-reasoning-pro",
         "base_url": _OPENROUTER,
         "client": "openai-responses",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 128000,
-        "pricing": _usd(2.0, 8.0, tool=0.005),
+        "pricing": _usd(2.0, 8.0),
     },
     {
-        # web search is billed on top, at $5 per 1,000 requests
+        # web search, billed on top per request, is deliberately not priced
         "model": "perplexity/sonar",
         "base_url": _OPENROUTER,
         "client": "openai-responses",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 127072,
-        "pricing": _usd(1.0, 1.0, tool=0.005),
+        "pricing": _usd(1.0, 1.0),
         # never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
         "thinking_levels": [],
     },
@@ -2765,7 +2764,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(10.0, 50.0, cached=0.25, tool=0.01),
+        "pricing": _usd(10.0, 50.0, cached=0.25),
     },
     {
         "model": "global.anthropic.claude-opus-5-5",
@@ -2774,7 +2773,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(4.0, 20.0, cached=0.2, tool=0.01),
+        "pricing": _usd(4.0, 20.0, cached=0.2),
     },
     {
         "model": "global.anthropic.claude-sonnet-5-5",
@@ -2783,7 +2782,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(2.0, 10.0, cached=0.1, tool=0.01),
+        "pricing": _usd(2.0, 10.0, cached=0.1),
     },
     {
         "model": "global.anthropic.claude-haiku-5-5",
@@ -2793,7 +2792,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "output_modalities": ["Text"],
         "context_window": 1000000,
         # list price for prompts up to 100K tokens; every rate is 5x above it
-        "pricing": _usd(0.1, 0.5, cached=0.01, tool=0.01),
+        "pricing": _usd(0.1, 0.5, cached=0.01),
     },
     {
         "model": "global.anthropic.claude-fable-5",
@@ -2802,7 +2801,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(10.0, 50.0, cached=1.0, tool=0.01),
+        "pricing": _usd(10.0, 50.0, cached=1.0),
     },
     {
         "model": "global.anthropic.claude-opus-5",
@@ -2811,7 +2810,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(5.0, 25.0, cached=0.5, tool=0.01),
+        "pricing": _usd(5.0, 25.0, cached=0.5),
     },
     {
         "model": "global.anthropic.claude-sonnet-5",
@@ -2820,7 +2819,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(2.0, 10.0, cached=0.2, tool=0.01),
+        "pricing": _usd(2.0, 10.0, cached=0.2),
     },
     {
         "model": "global.anthropic.claude-opus-4-8",
@@ -2829,7 +2828,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(5.0, 25.0, cached=0.5, tool=0.01),
+        "pricing": _usd(5.0, 25.0, cached=0.5),
     },
     {
         "model": "global.anthropic.claude-sonnet-4-6",
@@ -2838,7 +2837,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(3.0, 15.0, cached=0.3, tool=0.01),
+        "pricing": _usd(3.0, 15.0, cached=0.3),
     },
     # --- TokenDance (81 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
     # catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the rows added or
@@ -2877,7 +2876,6 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _cny(1.0, 4.0, cached=0.02),
     },
     {
-        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # weekday peak rates (09:00-12:00, 14:00-18:00 Beijing) are double on this row and the
         # next. This one takes the gateway's Messages path, the catalog pricing Responses for it
         # not at all (repriced 2026-12-14); the next takes Responses through openai-responses
@@ -2887,7 +2885,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(0.75, 3.0, cached=0.015, tool=0.07),
+        "pricing": _cny(0.75, 3.0, cached=0.015),
     },
     {
         # the gateway's Responses path streams DeepSeek's chain of thought on the summary channel,
@@ -2955,7 +2953,6 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _cny(2.1, 8.4, cached=0.42),
     },
     {
-        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # its Chat Completions stream ends in a chunk without `delta`, which openai-chat cannot read
         "model": "minimax-m3.1-flash",
         "base_url": _TOKENDANCE_ANTHROPIC,
@@ -2963,10 +2960,9 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(1.0, 4.0, cached=0.1, tool=0.07),
+        "pricing": _cny(1.0, 4.0, cached=0.1),
     },
     {
-        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # this row and the next follow minimax-m3.1-flash onto Messages, assuming the gateway's
         # Chat Completions stream ends without `delta` for them too
         "model": "minimax-m2.7",
@@ -2975,17 +2971,16 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 200000,
-        "pricing": _cny(1.68, 6.72, cached=0.336, tool=0.07),
+        "pricing": _cny(1.68, 6.72, cached=0.336),
     },
     {
-        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         "model": "minimax-m2.5",
         "base_url": _TOKENDANCE_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 200000,
-        "pricing": _cny(1.89, 7.56, cached=0.189, tool=0.07),
+        "pricing": _cny(1.89, 7.56, cached=0.189),
     },
     {
         # catalog 2026-10-23, whose context window is 1000000 rather than Moonshot's 1048576
@@ -3307,7 +3302,6 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _cny(7.0, 20.0, cached=0.35),
     },
     {
-        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # the catalog's Messages rate (read 2026-12-09); cache writes (1.6875 CNY) are not stored.
         # Messages rather than Responses: a tool result carrying an image never finished on the
         # gateway's Responses path
@@ -3317,7 +3311,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 256000,
-        "pricing": _cny(1.35, 8.1, cached=0.135, tool=0.07),
+        "pricing": _cny(1.35, 8.1, cached=0.135),
     },
     {
         "model": "step-3.5-flash",
@@ -3367,7 +3361,6 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _cny(1.0, 4.0, cached=0.25),
     },
     {
-        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         # the catalog's Messages rate for prompts up to 16K tokens; 1.6/6.4/0.16 CNY to 32K and
         # 2/8/0.2 above. Cache writes (1.5 CNY at this tier) are not stored
         "model": "hy3-preview",
@@ -3376,7 +3369,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 256000,
-        "pricing": _cny(1.2, 4.0, cached=0.12, tool=0.07),
+        "pricing": _cny(1.2, 4.0, cached=0.12),
     },
     {
         # the catalog serves it on Chat Completions only; its 08:00-22:00 (Beijing) rates are 1/4/0.1 CNY
@@ -3465,14 +3458,13 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _cny(2.0, 8.0, cached=0.04),
     },
     {
-        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         "model": "ling-3.1-flash",
         "base_url": _TOKENDANCE_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(0.5, 1.5, cached=0.1, tool=0.07),
+        "pricing": _cny(0.5, 1.5, cached=0.1),
     },
     {
         # Chat Completions: the catalog also lists Messages but prices Chat Completions only
@@ -3485,24 +3477,22 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _cny(0.14, 0.42, cached=0.028),
     },
     {
-        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         "model": "spark-x2.5-4b",
         "base_url": _TOKENDANCE_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(0.0, 0.0, cached=0.0, tool=0.07),
+        "pricing": _cny(0.0, 0.0, cached=0.0),
     },
     {
-        # tool ¥0.07 a call, Anthropic's web search: official price; platform publishes none
         "model": "spark-x2.5-1.7b",
         "base_url": _TOKENDANCE_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(0.0, 0.0, cached=0.0, tool=0.07),
+        "pricing": _cny(0.0, 0.0, cached=0.0),
     },
     {
         # Chat Completions: the gateway's Messages path rejected every request (2026-12-09)
@@ -3732,7 +3722,6 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(0.2, 1.2, cached=0.02),
     },
     {
-        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         # base tier for prompts up to 100K tokens; every rate is 5x above it
         "model": "claude-haiku-5-5",
         "base_url": _OPENCODE_GO_ANTHROPIC,
@@ -3740,7 +3729,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(0.1, 0.5, cached=0.01, tool=0.01),
+        "pricing": _usd(0.1, 0.5, cached=0.01),
     },
     {
         # list price; the docs' 50% discount through 2026-11-30 is not recorded
@@ -3853,7 +3842,6 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(0.15, 0.6, cached=0.015),
     },
     {
-        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         # the docs list one rate; models.dev adds a 2x tier above 512K input tokens
         "model": "minimax-m3",
         "base_url": _OPENCODE_GO_ANTHROPIC,
@@ -3861,7 +3849,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(0.3, 1.2, cached=0.06, tool=0.01),
+        "pricing": _usd(0.3, 1.2, cached=0.06),
     },
     {
         # this row and the next need the workspace privacy setting that allows paid endpoints
@@ -3884,7 +3872,6 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(0.1, 0.2, cached=0.002),
     },
     {
-        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         # cache writes cost $1.875 (5 minutes) and $3 (1 hour)
         "model": "qwen4-max",
         "base_url": _OPENCODE_GO_ANTHROPIC,
@@ -3892,30 +3879,27 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(1.5, 4.5, cached=0.075, tool=0.01),
+        "pricing": _usd(1.5, 4.5, cached=0.075),
     },
     {
-        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         "model": "qwen3.8-max",
         "base_url": _OPENCODE_GO_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(2.0, 6.0, cached=0.25, tool=0.01),
+        "pricing": _usd(2.0, 6.0, cached=0.25),
     },
     {
-        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         "model": "qwen3.8-flash",
         "base_url": _OPENCODE_GO_ANTHROPIC,
         "client": "ant-messages",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(0.15, 0.47, cached=0.016, tool=0.01),
+        "pricing": _usd(0.15, 0.47, cached=0.016),
     },
     {
-        # tool $0.01 a call, Anthropic's web search: official price; platform publishes none
         # base tier for prompts up to 256K tokens; every rate is 3x above it
         "model": "qwen3.7-plus",
         "base_url": _OPENCODE_GO_ANTHROPIC,
@@ -3923,7 +3907,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _usd(0.4, 1.6, cached=0.04, tool=0.01),
+        "pricing": _usd(0.4, 1.6, cached=0.04),
     },
     {
         # off-peak rate for this row and the next; weekday peak hours (UTC 01:00-04:00,
@@ -4421,7 +4405,6 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
     # the off-peak rate, half the peak price billed in DeepSeek's weekday windows (Beijing
     # 9:00-12:00, 14:00-18:00).
     {
-        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         # the relay's list price for this row and the next two is Google's introductory rate
         "model": "gemini-4-argon",
         "base_url": _PENGUIN_GO,
@@ -4429,67 +4412,61 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(2.0, 10.0, cached=0.1, tool=0.014),
+        "pricing": _usd(2.0, 10.0, cached=0.1),
     },
     {
-        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-3.8-flash",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.75, 3.75, cached=0.075, tool=0.014),
+        "pricing": _usd(0.75, 3.75, cached=0.075),
     },
     {
-        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-3.6-flash",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.75, 3.75, cached=0.075, tool=0.014),
+        "pricing": _usd(0.75, 3.75, cached=0.075),
     },
     {
-        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-4-hydrogen",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(1.5, 7.5, cached=0.075, tool=0.014),
+        "pricing": _usd(1.5, 7.5, cached=0.075),
     },
     {
-        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-3.5-flash-lite",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.3, 2.5, cached=0.03, tool=0.014),
+        "pricing": _usd(0.3, 2.5, cached=0.03),
     },
     {
-        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-3.1-flash-lite",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.25, 1.5, cached=0.025, tool=0.014),
+        "pricing": _usd(0.25, 1.5, cached=0.025),
     },
     {
-        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         "model": "gemini-3.1-pro-preview",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(2.0, 12.0, cached=0.2, tool=0.014),
+        "pricing": _usd(2.0, 12.0, cached=0.2),
     },
     {
         "model": "deepseek-flash",
@@ -4510,7 +4487,6 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _cny(4.5, 13.5, cached=0.15),
     },
     {
-        # tool $0.014 a call, Google's grounding: official price; platform publishes none
         # $1.50 input, $7.50 text output and thinking, $30 image output
         "model": "gemini-nano-banana-2.1",
         "base_url": _PENGUIN_GO,
@@ -4518,7 +4494,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Image"],
         "context_window": 131072,
-        "pricing": _usd(1.5, 7.5, image={"response": 30.0}, tool=0.014),
+        "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
     },
     {
         # the catalog carries one output rate, for text, thinking and video alike
