@@ -245,6 +245,27 @@ class TargetStatusTest(unittest.TestCase):
         self.assertEqual(entry["status"], "down")
         self.assertEqual(entry["checks"]["completion"], {"pass": 0, "of": 1, "reason": "error"})
 
+    def test_an_answer_the_probe_cannot_read_fails_that_target_alone(self):
+        # usage buckets that are numbers, as mmsp 0.6.0 passed them on from a server of MMSP 0.5
+        numbers = {"cached_tokens": 0, "prompt_tokens": 200, "thoughts_tokens": 40, "response_tokens": 500}
+        answers = {"unreadable": [thinking("Plan."), *call(GOOD_ARGUMENTS), stop(numbers)], "fine": GOOD}
+        targets = [TARGET | {"model": model, "thinking": "text"} for model in answers]
+
+        def client(model: str, **_: Any) -> FakeClient:
+            return FakeClient(list(answers[model]))
+
+        with (
+            mock.patch.object(probe, "AutoLLMClient", client),
+            mock.patch.dict(os.environ, {"STATUS_TEST_KEY": "not-a-real-key"}),
+        ):
+            entries = asyncio.run(probe.probe_all(targets, SETTINGS, probe.uni_config(SETTINGS), {}))
+
+        unreadable, fine = entries["c+b+unreadable"], entries["c+b+fine"]
+        self.assertEqual(unreadable["status"], "down")
+        self.assertEqual(unreadable["checks"]["completion"], {"pass": 0, "of": 1, "reason": "error"})
+        self.assertTrue(unreadable["error"].startswith("TypeError: "))
+        self.assertEqual(fine["status"], "up")
+
     def test_a_target_without_a_key_is_nokey_and_not_judged(self):
         entry = asyncio.run(
             probe.probe_target(TARGET, SETTINGS, probe.uni_config(SETTINGS), None, [], asyncio.Semaphore(1))

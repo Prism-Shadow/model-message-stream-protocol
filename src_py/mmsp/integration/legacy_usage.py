@@ -12,9 +12,10 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# Compatibility for trace files written by MMSP 0.5.x and earlier, whose usage buckets are numbers:
-# each number is read as text tokens. Applied only where saved files are read back (the tracer's
-# file viewer); kept until MMSP 1.0, then removed with every call to it.
+# Compatibility for usage written by MMSP 0.5.x and earlier, whose buckets are numbers: each number is
+# read as text tokens. Applied where saved trace files are read back (the tracer's file viewer) and
+# where a record arrives over the MMSP wire from a peer of 0.5 (decode_wire, and the errors the mmsp
+# client raises); kept until MMSP 1.0, then removed with every call to it.
 
 from typing import Any
 

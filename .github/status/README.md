@@ -25,7 +25,7 @@ To add a target, copy the triple of a registry entry and name its key variable. 
 - **TTFT**: from the request to the first non-empty text, thinking or tool-call argument delta.
 - **TPS**: thoughts plus response tokens, over the time from the first such delta to the last.
 - **Checks**: one request per target per run, judged three ways.
-  - `completion`: the answer completed. It fails (`error`) on any error or after 120 s, with one exception: an answer that is all thinking and stopped at `max_tokens` (`EmptyResponseError` with finish reason `length`) means the budget was too small for that answer, not that the channel failed, so it is asked once more with twice the `max_tokens`, and only that second answer decides it.
+  - `completion`: the answer completed. It fails (`error`) on any error, the probe's own failure to read the answer included, or after 120 s, with one exception: an answer that is all thinking and stopped at `max_tokens` (`EmptyResponseError` with finish reason `length`) means the budget was too small for that answer, not that the channel failed, so it is asked once more with twice the `max_tokens`, and only that second answer decides it.
   - `thinking`: the answer carried non-empty thinking text, or for a `"tokens"` target reported `thoughts_tokens > 0`; else `no_thinking`.
   - `tool_args`: exactly one call of `tool` came back, and its arguments parse as JSON that fits the tool's schema (`type`, `enum`, `properties`, `required`, `additionalProperties: false`, `minLength`, `items`); else `no_tool_call`, `many_tool_calls` or `bad_arguments`.
   An answer that did not complete is judged on `completion` only.

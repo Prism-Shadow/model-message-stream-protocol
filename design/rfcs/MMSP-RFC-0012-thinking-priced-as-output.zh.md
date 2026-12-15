@@ -3,8 +3,8 @@
 - Feature Name: `thinking_price`
 - Start Date: 2026-11-20
 - RFC PR: [#359](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/359)
-- Updated by: [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365), [#390](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/390)
-- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366), [#367](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/367), [#369](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/369), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381), [#389](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/389)
+- Updated by: [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365), [#390](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/390), [#392](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/392)
+- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366), [#367](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/367), [#369](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/369), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381), [#389](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/389), [#391](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/391)
 - Kind: change
 
 [English](MMSP-RFC-0012-thinking-priced-as-output.md)
@@ -22,6 +22,7 @@
 - **按张计费的价格曾按 token 存放**：TokenDance 的图像模型按张计费（`qwen-image-2.1-turbo` ¥0.1、`qwen-image-2.1-pro` ¥0.25，读取于 2026-11-28；`seedream-5.0-lite` ¥0.22，读取于 2026-11-04），OpenRouter 的 `bytedance-seed/seedream-5-5`（$0.02，读取于 2026-11-16）与 `bytedance-seed/seedream-5-0-flash`（$0.018，读取于 2026-11-04）也是如此。注册表把每张的价格摊到某一尺寸的 token 数上存放（TokenDance 的 2048x2048 为 16,384，OpenRouter 的 1K 约 4,096），于是更大的图像算出的费用是其固定单张价格的数倍。OpenRouter 还对发给 `bytedance-seed/seedream-5-5` 的每张参考图收费 $0.008（其 endpoints API，读取于 2026-11-28），用量未计入。
 - **输入按模态计价**：OpenAI 为 `gpt-image-2.6-sunburst` 标价每百万 token 文本输入 $5、图像输入 $8，缓存 $1.25 与 $2，图像输出 $30（`llmsdk_docs/openai_images/`）。若输入只有一个单价，其参考图会按文本单价计费。
 - **按次计费**：Anthropic 的网页搜索每 1,000 次收费 $10（`llmsdk_docs/claude5_5/docs/pricing.md`），OpenRouter 在 `perplexity/sonar` 的 token 之外按每 1,000 次请求 $5 收取网页搜索费用，DeepSeek 的 Search 与 Fetch 每 1,000 次成功请求收费 ¥5。用量里没有调用次数的计数：DeepSeek 的每次请求记作 1,000 个提示 token（[#336](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/336)），其他调用则完全未计入。
+- **线路上的 0.5 服务端**：2026-12-15，Penguin Go 的 MMSP 服务端（`https://go.penguin.ooo/api/v1`）仍发送 0.5 的数字分桶（`"usage_metadata": {"cached_tokens": 0, "prompt_tokens": 12, "thoughts_tokens": 0, "response_tokens": 1}`），0.6.0 的 `mmsp` 客户端将其原样传出。0.6.0 上的第一次状态运行（2026-12-14）因此以 `TypeError: 'int' object is not subscriptable` 中止，未发布任何数据（[#391](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/391)）。中继按自己的节奏升级，其客户端无法选择所读取的版本。
 
 | 日期 / PR | 变更与原因 |
 | --- | --- |
@@ -29,6 +30,7 @@
 | 2026-11-28（[#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)） | **输出按模态计价**：上述负责人决定推翻了 2026-11-20 的规则。`thoughts_tokens` 重新成为单价，每一行必填；在按模态拆分的响应上，它也涵盖文本。此前的规则并未发布：0.5.12 仍带有该键。各节均已重写；本 RFC 原题为“思考按输出计价”，随之改名。 |
 | 2026-12-09（[#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)） | **按模态计量与计价**：负责人在 2026-11-28 的方案发布前将其取代（「现在我觉得不可避免我们要引入模态 token 和模态价格了。token usage 现在重构一下：cached tokens、prompt tokens、thoughts tokens、responses tokens 都要用同一种数据结构表示，都要有模态结构在里面，比如 text、image、video、audio、tool，tool 表示按次计算的价格。价格还是按照三套计算：输入、输出、缓存，但是模型索引外面显示的是文本的价格，实际存档时候也要用类似的模态结构来存，和 token 的模态结构一一对应。」；对几个待定点，「都按照你推荐的方案做吧」）。每个用量分桶都成为 `ModalityCounts`，`thoughts_tokens` 只含思考，`tool` 计计费调用次数，`ModelPricing` 含三套 `ModalityPrices`，不设思考单价；模型索引显示每套价格的文本单价。按张计费的参考图每张记 1,000 个 `prompt_tokens.image`（负责人当天交由协调者决定）。0.5.13 发布的是 2026-11-20 的规则，即三个标量单价，因此四档价格的键无需兼容。各节均已重写；本 RFC 原题为“输出按模态计价”，随之改名。 |
 | 2026-12-14（[#390](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/390)） | **搜索计数但不计价**：负责人决定，厂商在对话模型的 token 之外另收的搜索费用无需存储（「输出不需要存入谷歌那种带搜索的价格,没有保存的必要,现在用不到它」）。0.6.0 在 59 个对话与图像行上存放了它：Gemini 行上 Google grounding 每次查询 $0.014，Claude 行上 Anthropic 网页搜索每次 $0.01，未公布价格的网关行沿用同一价格，Perplexity 搜索每次请求 $0.005。如今按次单价只属于网页工具；客户端仍对搜索调用计数。 |
+| 2026-12-14（[#392](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/392)，由 [#391](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/391) 实现） | **线路成为第二处读取侧例外**：§8 曾规定用量跨版本不做转换（§9）。现在 0.6 的读取方把 0.5 对端在事件、请求消息与错误对象中发送的数字分桶读作文本 token，直至 1.0，与读取旧 trace 文件的方式相同；反方向仍不转换。 |
 
 ## 2. Conventions and Terminology
 
@@ -157,8 +159,9 @@ cost = Σ over m in text, image, video, audio of
 ## 8. 兼容性
 
 - **破坏性变更**：此变更破坏 `UsageMetadata` 与 `ModelPricing` 的每个使用方，因此随 MMSP 0.6.0 发布。
-- **API 不提供兼容层**：MMSP 的 API 不得读写 0.5 的标量形状：使用方在原先读取计数处改读 `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)`，在原先读取单价处改读 `pricing.<价格套>.text`，计算费用时调用 `computeCost` / `compute_cost`。
-- **唯一的读取侧例外**：tracer 的文件查看器（playground 也在 `/tracer` 提供它）必须能读取 MMSP 0.5.x 及更早版本写入、用量分桶为数字的 trace 文件，把每个数字 `n` 读作 `textCounts(n)`。磁盘上的文件不做改写，该例外在 1.0 时移除（`integration/legacyUsage.ts`、`legacy_usage.py`）。
+- **API 不提供兼容层**：MMSP 不得写出 0.5 的标量形状，除下述两处读取侧例外外也不得读取它：使用方在原先读取计数处改读 `sumModalityCounts(bucket)` / `sum_modality_counts(bucket)`，在原先读取单价处改读 `pricing.<价格套>.text`，计算费用时调用 `computeCost` / `compute_cost`。
+- **旧 trace 文件**：tracer 的文件查看器（playground 也在 `/tracer` 提供它）必须能读取 MMSP 0.5.x 及更早版本写入、用量分桶为数字的 trace 文件，把每个数字 `n` 读作 `textCounts(n)`。磁盘上的文件不做改写，该例外在 1.0 时移除（`integration/legacyUsage.ts`、`legacy_usage.py`）。
+- **线路上的 0.5 对端**：`decodeWire` / `decode_wire` 必须读取分桶为数字的 `usage_metadata`，包括 `mmsp` 客户端从 MMSP 服务端读到的事件与 MMSP 服务端从客户端读到的消息，把每个数字 `n` 读作 `textCounts(n)`；null 分桶保持 null，`ModalityCounts` 原样通过。`mmsp` 客户端必须以同样方式读取服务端所报告错误的 `usage_metadata`（保存在 `UpstreamError.error` 中）。0.5 线路上的其他内容一概不转换；该例外与上一条一起在 1.0 时移除，使用同一组函数。
 
 ## 9. Drawbacks
 
@@ -168,7 +171,7 @@ cost = Σ over m in text, image, video, audio of
 - **一项数量未计入**：`google-official` 上的 `gemini-embedding-2` 不报告 `prompt_tokens`，算出的费用因而为 0：端点报告 `usageMetadata.promptTokenCount`，而 Google 的 SDK 从 3.1.0 起才传出它，Vertex AI 上的 `google-genai` 会计入。
 - **一个数字要多调用一次**：想把分桶读成一个数字的使用方都要调用 `sumModalityCounts`，它不含 `tool`，因此 token 总数从不包含调用次数。
 - **有搜索时费用低于账单**：对话或图像模型的搜索调用只计数、不计价，因此进行了搜索的一轮调用，算出的费用比账单少厂商的搜索费用。
-- **跨版本形状不一**：0.6.0 的 `mmsp` 客户端读取 0.5 的 MMSP 服务端（或反之）时，收到的是另一种形状的用量，MMSP 不做转换。
+- **跨版本只转换一个方向**：0.6 的读取方会转换 0.5 对端发送的用量（§8），但 0.5 的 `mmsp` 客户端读取 0.6 的 MMSP 服务端时，会在期望数字的位置收到 `ModalityCounts` 对象，任何 0.6 版本都无法改变这一点：中继只能在其客户端升级之后再升级到 0.6。
 
 ## 10. Rationale and Alternatives
 
@@ -184,4 +187,5 @@ cost = Σ over m in text, image, video, audio of
 - **估算 Gemini TTS，而非省略其价格**：省略价格会留下一行无法计价的计费模型，这是 §4 所禁止的。Google 用同一换算率表述其 TTS 价格（每秒 25 个 token 使每百万 $9 等于每 10 秒音频 $0.00225）。
 - **模型索引显示文本单价**：负责人选定在页面上显示每套价格的文本单价，它是每个对话模型行都有、也最便于跨行比较的单价；没有文本单价的行显示带模态标注的媒体单价，`/models.json` 带有全部单价。
 - **搜索只计数、不计价**：负责人不需要对话模型的搜索价格（2026-12-14）。存放时，它是同一个厂商的工具价格，在每个未公布价格的网关上重复出现，还使每个 Gemini 与 Claude 行的输出成为含多个价格的价格集合。计数仍保留，因为每个计费数量都要计数（§6），需要这项费用的使用方可以自行计价。
-- **破坏性发布，而非两种形状并存**：同时读取标量与模态两种形状，会让每个使用方的代码路径在两者并存期间加倍；负责人选定发布 0.6.0，API 不提供兼容层；旧的 trace 文件是唯一的例外，它们存放在磁盘上，无法随版本升级改写。
+- **破坏性发布，而非两种形状并存**：同时读取标量与模态两种形状，会让每个使用方的代码路径在两者并存期间加倍；负责人选定发布 0.6.0，API 不提供兼容层；旧的 trace 文件与线路上的 0.5 对端是例外：trace 文件存放在磁盘上，无法随版本升级改写，而 Penguin Go 这样的中继按自己的节奏升级。
+- **在线路处转换，而非在每个使用方中转换**：否则 `mmsp` 客户端的每个使用方（包括状态探测与 PenguinHarness）都要重复一段从数字到文本的分支；在解码线路的地方统一读取旧形状，可让其后的一切都遵守 `ModalityCounts` 约定。
