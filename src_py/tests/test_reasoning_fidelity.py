@@ -721,6 +721,262 @@ async def test_deepseek_official_reads_summary_channel_reasoning_as_thinking_and
     }
 
 
+# DeepSeek-V4.1-Flash-1214 streams its chain of thought as reasoning_text on DeepSeek's own Responses
+# API and on the two gateways that relay it: live captures of 2026-12-14 (one round with thinking and a
+# tool call), trimmed to two deltas per item, the response lifecycle events kept. OpenRouter's items
+# carry no encrypted_content, and it names the call again on function_call_arguments.done; DeepSeek
+# and TokenDance add a message item before the call whose phase goes from "final_answer" when added
+# to "commentary" when done. TokenDance is captured twice: its dated id and its deepseek-flash-latest
+# alias, which reports the same upstream model.
+@dataclass(frozen=True)
+class DeepseekReasoningTextCapture:
+    endpoint: str
+    model: str
+    base_url: str
+    response_id: str
+    response_model: str
+    reasoning_id: str
+    encrypted_content: str | None
+    thought_deltas: tuple[str, str]
+    message: tuple[str, tuple[str, str]] | None
+    call_item_id: str
+    call_id: str
+    argument_deltas: tuple[str, str]
+    repeats_call_name: bool
+    usage: dict[str, int]
+
+
+DEEPSEEK_REASONING_TEXT_CAPTURES = [
+    DeepseekReasoningTextCapture(
+        endpoint="DeepSeek",
+        model="deepseek-flash",
+        base_url="https://api.deepseek.com",
+        response_id="5515c9cc-78ed-4b68-a9ba-4ac1bb5016cb",
+        response_model="deepseek-flash",
+        reasoning_id="01cf0891-7dfd-4bea-ad5c-e3c4e31c3d19",
+        encrypted_content="5515c9cc-78ed-4b68-a9ba-4ac1bb5016cb-0",
+        thought_deltas=("09:47 + 3h = 12:47;", " +38 min = 13:25."),
+        message=("4ccb242c-708b-43d4-8322-a1a719c2471e", ("Arrival time: ", "**13:25**.")),
+        call_item_id="f32ea24d-30d1-4b88-87d9-690ee431548d",
+        call_id="call_00_9nNreBkeR7lk8foHXgZV0090",
+        argument_deltas=('{"location": ', '"Hangzhou"}'),
+        repeats_call_name=False,
+        usage={"input_tokens": 356, "cached_tokens": 0, "output_tokens": 213, "reasoning_tokens": 132},
+    ),
+    DeepseekReasoningTextCapture(
+        endpoint="TokenDance",
+        model="deepseek-v4.1-flash-1214",
+        base_url="https://tokendance.space/gateway/v1",
+        response_id="242ea72f-3d64-4d6b-a713-5ff0bf821785",
+        response_model="deepseek-flash",
+        reasoning_id="4a8a9347-d56f-4114-bfa7-c64118e1c034",
+        encrypted_content="242ea72f-3d64-4d6b-a713-5ff0bf821785-0",
+        thought_deltas=("Add hours: 09:47 +3h =12:47.", " Add 38 min = 13:25."),
+        message=("0a4b5dea-139f-4be4-9996-bf8fd5f32a8e", ("Arrival time is ", "**13:25**.")),
+        call_item_id="2b7fcf3a-8860-4f2f-b877-234666ee8730",
+        call_id="call_00_VwJsVpDWCsSozO1OQVHl8305",
+        argument_deltas=('{"location": ', '"Hangzhou"}'),
+        repeats_call_name=False,
+        usage={"input_tokens": 356, "cached_tokens": 0, "output_tokens": 249, "reasoning_tokens": 167},
+    ),
+    DeepseekReasoningTextCapture(
+        endpoint="TokenDance deepseek-flash-latest",
+        model="deepseek-flash-latest",
+        base_url="https://tokendance.space/gateway/v1",
+        response_id="5ffaa97e-2f77-4e17-9fdb-cd70b42943db",
+        response_model="deepseek-flash",
+        reasoning_id="533d8a6c-cf37-4b80-ad71-9283ede40608",
+        encrypted_content="5ffaa97e-2f77-4e17-9fdb-cd70b42943db-0",
+        thought_deltas=(
+            "Need compute arrival time step by step: 09:47 + 3h38 = 13:25.",
+            " Then call get_weather Hangzhou.",
+        ),
+        message=("6f2d027d-66e5-46bd-9ca7-799768149b3a", ("Arrival time: ", "**13:25**.")),
+        call_item_id="7272c095-e071-43dd-918b-42c1ab109cfe",
+        call_id="call_00_CkJLt0RDOCv0bYd7p4xf1049",
+        argument_deltas=('{"location": ', '"Hangzhou"}'),
+        repeats_call_name=False,
+        usage={"input_tokens": 356, "cached_tokens": 128, "output_tokens": 171, "reasoning_tokens": 90},
+    ),
+    DeepseekReasoningTextCapture(
+        endpoint="OpenRouter",
+        model="deepseek/deepseek-v4.1-flash-1214",
+        base_url="https://openrouter.ai/api/v1",
+        response_id="gen-1797256259-3Dbw6JKqb6QrEmdr20qU",
+        response_model="deepseek/deepseek-v4.1-flash-1214",
+        reasoning_id="rs_tmp_l0c786lg0qo",
+        encrypted_content=None,
+        thought_deltas=("Need compute arrival 09:47 + 3h38 = 13:25.", " Then call get_weather Hangzhou."),
+        message=None,
+        call_item_id="fc_tmp_b3e6l5bb1",
+        call_id="chatcmpl-tool-9472e0f1e8cc78b4",
+        argument_deltas=('{"location": "', 'Hangzhou"}'),
+        repeats_call_name=True,
+        usage={"input_tokens": 356, "cached_tokens": 192, "output_tokens": 86, "reasoning_tokens": 38},
+    ),
+]
+
+
+def _deepseek_reasoning_text_events(capture: DeepseekReasoningTextCapture) -> list[object]:
+    thought = "".join(capture.thought_deltas)
+    encrypted = {} if capture.encrypted_content is None else {"encrypted_content": capture.encrypted_content}
+
+    def reasoning_item(status: str, content: list[object]) -> object:
+        return SimpleNamespace(
+            type="reasoning", id=capture.reasoning_id, status=status, content=content, summary=[], **encrypted
+        )
+
+    def item_event(event_type: str, item_id: str, output_index: int, **fields: object) -> object:
+        return SimpleNamespace(type=event_type, item_id=item_id, output_index=output_index, **fields)
+
+    def response(status: str, usage: object = None) -> object:
+        return SimpleNamespace(
+            id=capture.response_id, object="response", model=capture.response_model, status=status, usage=usage
+        )
+
+    reasoning_part = SimpleNamespace(type="reasoning_text", text=thought)
+    rid = capture.reasoning_id
+    events: list[object] = [
+        SimpleNamespace(type="response.created", response=response("in_progress")),
+        SimpleNamespace(type="response.in_progress", response=response("in_progress")),
+        SimpleNamespace(type="response.output_item.added", item=reasoning_item("in_progress", []), output_index=0),
+        item_event(
+            "response.content_part.added",
+            rid,
+            0,
+            content_index=0,
+            part=SimpleNamespace(type="reasoning_text", text=""),
+        ),
+        *[
+            item_event("response.reasoning_text.delta", rid, 0, content_index=0, delta=delta)
+            for delta in capture.thought_deltas
+        ],
+        item_event("response.reasoning_text.done", rid, 0, content_index=0, text=thought),
+        item_event("response.content_part.done", rid, 0, content_index=0, part=reasoning_part),
+        SimpleNamespace(
+            type="response.output_item.done", item=reasoning_item("completed", [reasoning_part]), output_index=0
+        ),
+    ]
+
+    call_index = 1
+    if capture.message is not None:
+        message_id, deltas = capture.message
+        text = "".join(deltas)
+
+        def text_part(value: str) -> object:
+            return SimpleNamespace(type="output_text", annotations=[], logprobs=[], text=value)
+
+        def message_item(status: str, content: list[object], phase: str) -> object:
+            return SimpleNamespace(
+                type="message", id=message_id, status=status, content=content, phase=phase, role="assistant"
+            )
+
+        events += [
+            SimpleNamespace(
+                type="response.output_item.added", item=message_item("in_progress", [], "final_answer"), output_index=1
+            ),
+            item_event("response.content_part.added", message_id, 1, content_index=0, part=text_part("")),
+            *[
+                item_event("response.output_text.delta", message_id, 1, content_index=0, delta=delta, logprobs=[])
+                for delta in deltas
+            ],
+            item_event("response.output_text.done", message_id, 1, content_index=0, text=text, logprobs=[]),
+            item_event("response.content_part.done", message_id, 1, content_index=0, part=text_part(text)),
+            SimpleNamespace(
+                type="response.output_item.done",
+                item=message_item("completed", [text_part(text)], "commentary"),
+                output_index=1,
+            ),
+        ]
+        call_index = 2
+
+    arguments = "".join(capture.argument_deltas)
+
+    def call_item(status: str, value: str) -> object:
+        return SimpleNamespace(
+            type="function_call",
+            id=capture.call_item_id,
+            status=status,
+            arguments=value,
+            call_id=capture.call_id,
+            name="get_weather",
+        )
+
+    named = {"name": "get_weather"} if capture.repeats_call_name else {}
+    usage = capture.usage
+    events += [
+        SimpleNamespace(type="response.output_item.added", item=call_item("in_progress", ""), output_index=call_index),
+        *[
+            item_event("response.function_call_arguments.delta", capture.call_item_id, call_index, delta=delta)
+            for delta in capture.argument_deltas
+        ],
+        item_event(
+            "response.function_call_arguments.done", capture.call_item_id, call_index, arguments=arguments, **named
+        ),
+        SimpleNamespace(
+            type="response.output_item.done", item=call_item("completed", arguments), output_index=call_index
+        ),
+        SimpleNamespace(
+            type="response.completed",
+            response=response(
+                "completed",
+                SimpleNamespace(
+                    input_tokens=usage["input_tokens"],
+                    input_tokens_details=SimpleNamespace(cached_tokens=usage["cached_tokens"]),
+                    output_tokens=usage["output_tokens"],
+                    output_tokens_details=SimpleNamespace(reasoning_tokens=usage["reasoning_tokens"]),
+                    total_tokens=usage["input_tokens"] + usage["output_tokens"],
+                ),
+            ),
+        ),
+    ]
+    return events
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("capture", DEEPSEEK_REASONING_TEXT_CAPTURES, ids=lambda capture: capture.endpoint)
+async def test_deepseek_1214_rows_read_reasoning_text_with_deepseek_official_and_replay_it(
+    monkeypatch: pytest.MonkeyPatch, capture: DeepseekReasoningTextCapture
+):
+    # a debug run raises on any event the client does not know
+    monkeypatch.setenv("MMSP_DEBUG", "1")
+    row = next(
+        entry
+        for entry in list_supported_models()
+        if entry["model"] == capture.model and entry["base_url"] == capture.base_url
+    )
+    client = AutoLLMClient(model=row["model"], api_key="test-key", client_type=row["client"], base_url=row["base_url"])
+    assert client._client.__class__.__name__ == "DeepSeekOfficialClient"  # noqa: SLF001
+    _install_fake_responses_stream(client, _deepseek_reasoning_text_events(capture))
+
+    _events, history_message, model_input = await _run_turn_and_replay(client)
+
+    thought = "".join(capture.thought_deltas)
+    text = None if capture.message is None else "".join(capture.message[1])
+    arguments = "".join(capture.argument_deltas)
+    assert history_message["content_items"] == [
+        {"type": "thinking.done", "thinking": thought},
+        *([] if text is None else [{"type": "text.done", "text": text}]),
+        {"type": "tool_call.done", "name": "get_weather", "arguments": arguments, "tool_call_id": capture.call_id},
+    ]
+    usage = capture.usage
+    assert history_message["usage_metadata"] == {
+        "cached_tokens": text_counts(usage["cached_tokens"]),
+        "prompt_tokens": text_counts(usage["input_tokens"] - usage["cached_tokens"]),
+        "thoughts_tokens": text_counts(usage["reasoning_tokens"]),
+        "response_tokens": text_counts(usage["output_tokens"] - usage["reasoning_tokens"]),
+    }
+    assert model_input[1:] == [
+        {"type": "reasoning", "summary": [], "content": [{"type": "reasoning_text", "text": thought}]},
+        *(
+            []
+            if text is None
+            else [{"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": text}]}]
+        ),
+        {"type": "function_call", "call_id": capture.call_id, "name": "get_weather", "arguments": arguments},
+    ]
+
+
 # A message item's phase is known when the item is added, so it goes out once, on an empty delta,
 # and the item's done carries it. Nothing merges items after the fact: the message keeps one text
 # item per message item, and the replay starts a new message only where the phase changes.

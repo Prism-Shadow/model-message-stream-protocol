@@ -17,7 +17,7 @@ const VENDORS = ["openai", "anthropic", "gemini", "deepseek", "zai", "moonshot",
 <div class:list={["flex flex-wrap items-center gap-x-4 gap-y-3", className]}>
   {
     VENDORS.map((id) => (
-      <span title={MARKS[id].title} class="inline-flex items-center">
+      <span data-tip={MARKS[id].title} class="inline-flex items-center">
         <VendorMark id={id} class="h-7 w-7" inline />
       </span>
     ))

@@ -70,6 +70,18 @@ export function formatPriceList(set: ModalityPrices, names: Record<UsageModality
     .join(separator);
 }
 
+/** Whether a set has more than one price, so that the column's one figure hides the others. */
+export function pricedMany(set: ModalityPrices): boolean {
+  return PRICE_ORDER.filter((m) => set[m] !== undefined).length > 1;
+}
+
+/** A set's prices as the rows of a tooltip (Tooltip.astro): one "name<TAB>figure" line each. */
+export function formatPriceRows(set: ModalityPrices, names: Record<UsageModality, string>): string {
+  return PRICE_ORDER.filter((m) => set[m] !== undefined)
+    .map((m) => `${names[m]}\t${formatPrice(set[m]!)}`)
+    .join("\n");
+}
+
 export interface ServerRow {
   model_id: string;
   base_url: string;

@@ -14,7 +14,8 @@
 
 import { LLMClient, stampCreatedAt } from "../baseClient";
 import { IncompleteStreamError, UpstreamError } from "../errors";
-import { UniConfig, UniEvent, UniMessage } from "../types";
+import { normalizeLegacyUsage } from "../integration/legacyUsage";
+import { UniConfig, UniEvent, UniMessage, UsageMetadata } from "../types";
 import { resolveCredentials } from "../utils";
 import * as mmspThinking from "./thinking";
 import {
@@ -51,12 +52,22 @@ async function errorPayload(
 
 /**
  * The UpstreamError an error the server reported is raised as: a refusal's status, else the
- * error's own.
+ * error's own. The usage an EmptyResponseError or IncompleteStreamError carries is read as
+ * decodeWire reads an event's, so a server of MMSP 0.5 that sends its buckets as numbers has them
+ * read as text tokens.
  */
 function upstreamError(
   error: Record<string, unknown>,
   status: number | null,
 ): UpstreamError {
+  if (error.usage_metadata) {
+    error = {
+      ...error,
+      usage_metadata: normalizeLegacyUsage(
+        error.usage_metadata as UsageMetadata,
+      ),
+    };
+  }
   return new UpstreamError({
     client: "MmspClient",
     status: status ?? (error.status as number | undefined) ?? null,

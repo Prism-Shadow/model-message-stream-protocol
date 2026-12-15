@@ -17,7 +17,7 @@ import http from "http";
 import { AddressInfo } from "net";
 import * as os from "os";
 import * as path from "path";
-import { Express } from "express";
+import express, { Express } from "express";
 import request from "supertest";
 import {
   afterEach,
@@ -327,6 +327,70 @@ function row(
     client_type: "openai-responses",
     ...overrides,
   };
+}
+
+/**
+ * What a server of MMSP 0.5 streams, as Penguin Go's did on 2026-12-15: its usage buckets are
+ * numbers.
+ */
+const OLD_SERVER_STREAM = [
+  {
+    role: "assistant",
+    event_type: "delta",
+    content_items: [
+      { type: "text.delta", text: "", fidelity: { phase: "final_answer" } },
+    ],
+    usage_metadata: null,
+    finish_reason: null,
+    created_at: 1797308464287,
+  },
+  {
+    role: "assistant",
+    event_type: "delta",
+    content_items: [{ type: "text.delta", text: "ok" }],
+    usage_metadata: null,
+    finish_reason: null,
+    created_at: 1797308464287,
+  },
+  {
+    role: "assistant",
+    event_type: "delta",
+    content_items: [
+      { type: "text.done", text: "ok", fidelity: { phase: "final_answer" } },
+    ],
+    usage_metadata: null,
+    finish_reason: null,
+    created_at: 1797308464369,
+  },
+  {
+    role: "assistant",
+    event_type: "stop",
+    content_items: [],
+    usage_metadata: {
+      cached_tokens: 0,
+      prompt_tokens: 12,
+      thoughts_tokens: 0,
+      response_tokens: 1,
+    },
+    finish_reason: "stop",
+    created_at: 1797308464369,
+  },
+];
+
+/**
+ * A server of MMSP 0.5 that answers every stream request with the events as written, then
+ * [DONE].
+ */
+function oldServer(...events: unknown[]): Express {
+  const app = express();
+  app.post("/v1/stream", (_request, response) => {
+    response.type("text/event-stream");
+    response.send(
+      events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join("") +
+        "data: [DONE]\n\n",
+    );
+  });
+  return app;
 }
 
 function serverApp(
@@ -1176,6 +1240,108 @@ describe("MMSP server stream", () => {
     for (const entry of history) {
       expect(typeof entry.created_at).toBe("number");
     }
+  });
+
+  test("the numeric usage of an MMSP 0.5 server is read as text tokens", async () => {
+    const url = await serve(oldServer(...OLD_SERVER_STREAM));
+
+    const events = await collect(mmspClient(url));
+
+    expect(events.slice(0, -1)).toEqual(OLD_SERVER_STREAM.slice(0, -1));
+    expect(events[events.length - 1]).toEqual({
+      ...OLD_SERVER_STREAM[OLD_SERVER_STREAM.length - 1],
+      usage_metadata: {
+        cached_tokens: textCounts(0),
+        prompt_tokens: textCounts(12),
+        thoughts_tokens: textCounts(0),
+        response_tokens: textCounts(1),
+      },
+    });
+  });
+
+  test("the numeric usage an error of an MMSP 0.5 server carries is read as text tokens", async () => {
+    const error = {
+      type: "EmptyResponseError",
+      message:
+        "OpenaiResponsesClient returned no content other than thinking (finish_reason='length').",
+      client: "OpenaiResponsesClient",
+      finish_reason: "length",
+      usage_metadata: {
+        cached_tokens: null,
+        prompt_tokens: 299,
+        thoughts_tokens: 1024,
+        response_tokens: 0,
+      },
+    };
+    const url = await serve(oldServer({ error }));
+
+    const relayed = await raised(mmspClient(url));
+
+    expect(relayed).toBeInstanceOf(UpstreamError);
+    expect((relayed as UpstreamError).errorType).toBe("EmptyResponseError");
+    expect((relayed as UpstreamError).error).toEqual({
+      ...error,
+      usage_metadata: {
+        cached_tokens: null,
+        prompt_tokens: textCounts(299),
+        thoughts_tokens: textCounts(1024),
+        response_tokens: textCounts(0),
+      },
+    });
+  });
+
+  test("the numeric usage in the history of an MMSP 0.5 client reaches the upstream as text tokens", async () => {
+    const received: UniMessage[] = [];
+
+    class RecordingClient extends ScriptedClient {
+      async *_streamingResponseInternal(options: {
+        messages: UniMessage[];
+        config: UniConfig;
+        signal?: AbortSignal;
+      }): AsyncGenerator<UniEvent> {
+        received.push(...options.messages);
+        yield* super._streamingResponseInternal(options);
+      }
+    }
+
+    useUpstream(
+      (model) =>
+        new RecordingClient(
+          [delta({ type: "text.delta", text: "Hi" }), stop()],
+          model,
+        ),
+    );
+    const answer = {
+      role: "assistant",
+      content_items: [{ type: "text.done", text: "ok" }],
+      usage_metadata: {
+        cached_tokens: 0,
+        prompt_tokens: 12,
+        thoughts_tokens: 0,
+        response_tokens: 1,
+      },
+      finish_reason: "stop",
+    };
+    const history = [
+      ...messages(),
+      answer,
+      { role: "user", content_items: [{ type: "text.done", text: "Again." }] },
+    ];
+
+    const response = await request(serverApp())
+      .post("/v1/stream")
+      .send({ model: "gpt-5.5", messages: history });
+
+    const events = sseEvents(response.text);
+    expect(
+      events.slice(0, -1).map((data) => JSON.parse(data).event_type),
+    ).toEqual(["delta", "delta", "stop"]);
+    expect(received[1].usage_metadata).toEqual({
+      cached_tokens: textCounts(0),
+      prompt_tokens: textCounts(12),
+      thoughts_tokens: textCounts(0),
+      response_tokens: textCounts(1),
+    });
   });
 
   test("aborting the client cancels the upstream through the server", async () => {
