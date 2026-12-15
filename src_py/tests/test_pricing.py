@@ -197,16 +197,29 @@ def test_a_web_tool_billed_by_the_request_prices_the_call():
     assert compute_cost(_usage(response_tokens=_counts(tool=2)), search) == pytest.approx(0.01, abs=1e-8)
 
 
-def test_the_server_side_tool_calls_a_vendor_client_counts_are_priced_per_call():
-    claude = _pricing_of("claude-opus-5-5", "https://api.anthropic.com")
-    assert compute_cost(_usage(response_tokens=_counts(tool=2)), claude) == pytest.approx(0.02, abs=1e-8)
-    gemini = _pricing_of("gemini-4-neon", "https://generativelanguage.googleapis.com")
-    assert compute_cost(_usage(response_tokens=_counts(tool=3)), gemini) == pytest.approx(0.042, abs=1e-8)
+# Anthropic's web search, Google's grounding and Perplexity's search, billed on top of the tokens, on
+# the vendor's endpoint and through a gateway or the relay
+@pytest.mark.parametrize(
+    ("model", "base_url", "currency"),
+    [
+        ("claude-opus-5-5", "https://api.anthropic.com", "USD"),
+        ("gemini-4-neon", _GOOGLE, "USD"),
+        ("gemini-nano-banana-2.1", _GOOGLE, "USD"),
+        ("perplexity/sonar", "https://openrouter.ai/api/v1", "USD"),
+        ("minimax-m3.1-flash", "https://tokendance.space/gateway", "CNY"),
+        ("gemini-4-argon", "https://go.penguin.ooo/api/v1", "USD"),
+    ],
+)
+def test_the_search_calls_a_chat_models_client_counts_cost_nothing(model, base_url, currency):
+    pricing = _pricing_of(model, base_url, currency)
+    assert price_of(pricing, "response_tokens", "tool") is None
+    assert compute_cost(_usage(response_tokens=_counts(tool=2)), pricing) == 0
 
 
-def test_a_gateway_that_publishes_no_search_price_bills_the_vendors_official_one():
-    searches = _usage(response_tokens=_counts(tool=2))
-    messages = _pricing_of("minimax-m3.1-flash", "https://tokendance.space/gateway", "CNY")
-    assert compute_cost(searches, messages) == pytest.approx(0.14, abs=1e-8)
-    relay = _pricing_of("gemini-4-argon", "https://go.penguin.ooo/api/v1")
-    assert compute_cost(searches, relay) == pytest.approx(0.028, abs=1e-8)
+def test_only_a_web_tool_prices_a_call():
+    priced = [
+        (entry["model"], entry["base_url"])
+        for entry in list_supported_models()
+        if "tool" in entry["pricing"]["response_tokens"] and "Web" not in entry["output_modalities"]
+    ]
+    assert priced == []
