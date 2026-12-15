@@ -18,6 +18,7 @@ Node 22.23.4 or newer.
 | Path | Holds |
 | --- | --- |
 | `src/components/Home.astro` | The overview page, with its copy in both languages |
+| `src/shared/version.ts` | The release version the overview page's Quickstart button shows, read from `../src_ts/package.json` as the site is built; the build stops when `../src_py/pyproject.toml` names another |
 | `src/docs/<page>.en.md`, `<page>.zh.md` | The documentation, one file per page and language |
 | `../design/README.md`, `../design/rfcs/MMSP-RFC-*.md` | The RFC area at `/rfcs/`, rendered from the repository's files by `src/shared/docs.ts`; a new RFC file is a new page |
 | `src/pages/docs/[slug].md.ts`, `src/pages/rfcs/[slug].md.ts`, `src/shared/markdown.ts` | Every page as Markdown at its URL plus `.md`: what Copy Markdown copies |

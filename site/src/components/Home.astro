@@ -4,6 +4,7 @@ import ModelLogos from "./ModelLogos.astro";
 import StreamPlayer from "./StreamPlayer.astro";
 import { localePath, type Locale } from "../shared/i18n";
 import { REPO_URL } from "../shared/site";
+import { RELEASE_VERSION } from "../shared/version";
 
 interface Props {
   locale: Locale;
@@ -78,14 +79,20 @@ const [before, verbs, after] = COPY.slogan as [string, string[], string];
       </p>
 
       <div class="rise mt-8 flex flex-wrap gap-3" style="animation-delay: 180ms">
+        <!-- the release the quickstart installs, after the label, as penguin.ooo's Download button
+             carries its own; on a phone, where the two no longer fit one row, they stack at full
+             width -->
         <a
           href={href("/docs/quickstart/")}
-          class="inline-flex h-11 items-center gap-2 rounded-lg bg-black px-5 text-[15px] font-medium text-white transition-colors hover:bg-gray-800 dark:bg-white dark:text-black dark:hover:bg-gray-200"
+          class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg bg-black px-4 text-[15px] font-medium whitespace-nowrap text-white transition-colors hover:bg-gray-800 sm:w-auto dark:bg-white dark:text-black dark:hover:bg-gray-200"
         >
           <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"></path>
           </svg>
-          {COPY.quickstart}
+          <span>{COPY.quickstart}</span>
+          <span class="text-xs font-medium text-gray-400 tabular-nums dark:text-gray-600">
+            {RELEASE_VERSION}
+          </span>
         </a>
         <button
           type="button"
@@ -93,7 +100,7 @@ const [before, verbs, after] = COPY.slogan as [string, string[], string];
           data-copy-prompt={installPrompt}
           data-copied={COPY.copied}
           data-failed={COPY.copyFailed}
-          class="inline-flex h-11 items-center gap-2 rounded-lg border border-gray-200 bg-white px-5 text-[15px] font-medium text-gray-900 transition-colors hover:bg-gray-50 dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-900"
+          class="inline-flex h-11 w-full items-center justify-center gap-2 rounded-lg border border-gray-200 bg-white px-4 text-[15px] font-medium whitespace-nowrap text-gray-900 transition-colors hover:bg-gray-50 sm:w-auto dark:border-gray-700 dark:bg-gray-950 dark:text-gray-100 dark:hover:bg-gray-900"
         >
           <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="m4 17 6-6-6-6"></path>
