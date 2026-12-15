@@ -55,9 +55,9 @@ const ROW_ICONS = {
 
 // the thinking levels (MMSP-RFC-0014): a row draws a power mark where none is listed, since only
 // then does it turn thinking off, then a pip for each of the five levels above it, filled where the
-// model lists the level and a dot where it does not, then the default level's short name; the
-// default, pip or mark, takes the accent. The tooltip names the levels, the default and what each
-// level not listed runs as.
+// model lists the level and a dot where it does not; the default, pip or mark, takes the accent,
+// which the header's legend names. The cell writes no level's name: its hidden text and its tooltip
+// name the levels and the default, and the tooltip adds what each level not listed runs as.
 const LEVELS = ["none", "low", "medium", "high", "xhigh", "max"] as const;
 const STEPS = LEVELS.slice(1);
 type Thinking = { levels: string[]; default: string; applies_as: Partial<Record<string, string>> };
@@ -186,8 +186,9 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       {/* four input slots, the arrow and the outputs; from 1280 px, where the thinking column follows,
           as wide as they are, so the outputs keep their distance from it */}
       <col class="col-modalities w-28" />
-      {/* the power mark, five pips and the default level's short name, xhigh the longest */}
-      <col class="col-thinking w-30" />
+      {/* the power mark and five pips, 53 px; in English the header, its name and the legend, is
+          wider, so the column takes the header's width there and the pips' in Chinese */}
+      <col class:list={["col-thinking", locale === "zh" ? "w-20" : "w-30"]} />
       <col class="w-16" />
       {/* a price is up to seven characters, 0.00286; the output, where most sets without a text price
           are, has room for the tag before its figure */}
@@ -334,7 +335,6 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
                         <span class:list={["pip", levels.includes(level) && "pip-on", level === defaultLevel && "pip-default"]} />
                       ))}
                     </span>
-                    <span class="thinking-default mono" aria-hidden="true">{s.thinking.short[defaultLevel as (typeof LEVELS)[number]]}</span>
                   </span>
                 ) : (
                   <span class="text-gray-300 dark:text-gray-600">—</span>
@@ -566,9 +566,9 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     flex: none;
   }
   /* the thinking cell: the power mark where none turns thinking off (an empty slot of its width
-     elsewhere, so the pips start at one place in every row), a pip per level from low to max, filled
-     where the model lists it and a dot where it does not, and the default's short name; the default
-     takes the accent, which the header's legend names */
+     elsewhere, so the pips start at one place in every row), and a pip per level from low to max,
+     filled where the model lists it and a dot where it does not; the default takes the accent, which
+     the header's legend names */
   .thinking {
     display: inline-flex;
     align-items: center;
@@ -625,12 +625,6 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
   .pip-on::after,
   .pip-default::after {
     content: none;
-  }
-  .thinking-default {
-    margin-left: 0.125rem;
-    font-size: 12px;
-    font-weight: 500;
-    color: var(--accent);
   }
   /* the header's legend: the accent pip, then the word it stands for, on the header's line */
   .catalog-table th[data-head="thinking"] {
