@@ -2,6 +2,7 @@
 import "../styles/global.css";
 import Nav from "../components/Nav.astro";
 import Footer from "../components/Footer.astro";
+import Tooltip from "../components/Tooltip.astro";
 import { STRINGS, localePath, stripLocale, type Locale } from "../shared/i18n";
 import { SITE_NAME } from "../shared/site";
 
@@ -126,6 +127,7 @@ const structured = JSON.stringify(
       <slot />
     </main>
     <Footer locale={locale} />
+    <Tooltip />
     <script>
       const stored = (key: string) => {
         try {
@@ -157,7 +159,7 @@ const structured = JSON.stringify(
           icon.classList.toggle("hidden", icon.dataset.themeIcon !== mode);
         }
         const name = `${themeButton.dataset.label}: ${themeButton.dataset[mode]}`;
-        themeButton.title = name;
+        themeButton.dataset.tip = name;
         themeButton.setAttribute("aria-label", name);
       };
       themeButton.addEventListener("click", () => {

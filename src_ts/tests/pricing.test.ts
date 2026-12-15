@@ -281,30 +281,33 @@ describe("the registry's prices", () => {
     expect(cost).toBeCloseTo(0.01, 8);
   });
 
-  test("the server-side tool calls a vendor client counts are priced per call", () => {
-    const claude = pricingOf("claude-opus-5-5", "https://api.anthropic.com");
+  test("the search calls a chat model's client counts cost nothing", () => {
+    // Anthropic's web search, Google's grounding and Perplexity's search, billed on top of the
+    // tokens, on the vendor's endpoint and through a gateway or the relay
     const searches = usage({ response_tokens: counts({ tool: 2 }) });
-    expect(computeCost(searches, claude as ModelPricing)).toBeCloseTo(0.02, 8);
-    const gemini = pricingOf(
-      "gemini-4-neon",
-      "https://generativelanguage.googleapis.com",
-    );
-    const queries = usage({ response_tokens: counts({ tool: 3 }) });
-    expect(computeCost(queries, gemini as ModelPricing)).toBeCloseTo(0.042, 8);
+    const rows: [string, string, "USD" | "CNY"][] = [
+      ["claude-opus-5-5", "https://api.anthropic.com", "USD"],
+      ["gemini-4-neon", google, "USD"],
+      ["gemini-nano-banana-2.1", google, "USD"],
+      ["perplexity/sonar", "https://openrouter.ai/api/v1", "USD"],
+      ["minimax-m3.1-flash", "https://tokendance.space/gateway", "CNY"],
+      ["gemini-4-argon", "https://go.penguin.ooo/api/v1", "USD"],
+    ];
+    for (const [model, baseUrl, currency] of rows) {
+      const pricing = pricingOf(model, baseUrl, currency);
+      expect(pricing).toBeDefined();
+      expect(
+        priceOf(pricing as ModelPricing, "response_tokens", "tool"),
+      ).toBeUndefined();
+      expect(computeCost(searches, pricing as ModelPricing)).toBe(0);
+    }
   });
 
-  test("a gateway that publishes no search price bills the vendor's official one", () => {
-    const searches = usage({ response_tokens: counts({ tool: 2 }) });
-    const messages = pricingOf(
-      "minimax-m3.1-flash",
-      "https://tokendance.space/gateway",
-      "CNY",
-    );
-    expect(computeCost(searches, messages as ModelPricing)).toBeCloseTo(
-      0.14,
-      8,
-    );
-    const relay = pricingOf("gemini-4-argon", "https://go.penguin.ooo/api/v1");
-    expect(computeCost(searches, relay as ModelPricing)).toBeCloseTo(0.028, 8);
+  test("only a web tool prices a call", () => {
+    const priced = listSupportedModels()
+      .filter((entry) => entry.pricing.response_tokens.tool !== undefined)
+      .filter((entry) => !entry.output_modalities.includes("Web"))
+      .map((entry) => [entry.model, entry.base_url]);
+    expect(priced).toEqual([]);
   });
 });

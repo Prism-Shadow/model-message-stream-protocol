@@ -1,29 +1,35 @@
 # Thinking Mode
 
-> Source: https://api-docs.deepseek.com/guides/thinking_mode (snapshot 2026-08-19)
+> Source: https://api-docs.deepseek.com/guides/thinking_mode (snapshot 2026-08-19; the toggle and effort section refreshed 2026-12-14)
 
 The DeepSeek model supports the thinking mode: before outputting the final answer, the model will first output a chain-of-thought reasoning to improve the accuracy of the final response.
 
 ## Thinking Mode Toggle and Effort Control
 
-|  | Control Parameter (OpenAI Format) | Control Parameter (Anthropic Format) |
-| --- | --- | --- |
-| Thinking Mode Toggle (1) | `{"thinking": {"type": "enabled/disabled"}}` | `{"thinking": {"type": "enabled/disabled"}}` |
-| Thinking Effort Control (2)(3) | `{"reasoning_effort": "low/high/max"}` | `{"output_config": {"effort": "low/high/max"}}` |
+|  | Control Parameter (OpenAI Format) | Control Parameter (Anthropic Format) | Control Parameter (Responses API Format) |
+| --- | --- | --- | --- |
+| Thinking Mode Toggle (1) | `{"thinking": {"type": "enabled/disabled"}}` | `{"thinking": {"type": "enabled/disabled"}}` | `{"reasoning": {"effort": "none/low/high/max"}}` (`none` disables thinking mode); one parameter for both rows |
+| Thinking Effort Control (2) | `{"reasoning_effort": "low/high/max"}` | `{"output_config": {"effort": "low/high/max"}}` | (as above) |
 
-(1) The thinking toggle defaults to `enabled`.
+(1) Thinking mode is enabled by default, with the default effort being `high`.
 
-(2) In thinking mode, the default effort is `high` for regular requests; for some complex agent requests (such as Claude Code, OpenCode), effort is automatically set to `max`.
+(2) The mapping between the effort set by the user and the model's actual reasoning effort is as follows:
 
-(3) In thinking mode, a requested effort maps to an actual effort as follows: `low` to `low`,
-`medium` to `high`, `high` to `high`, `xhigh` to `high`, and `max` to `max`. The same mapping
-applies to `deepseek-v4-flash` and `deepseek-v4-pro`.
+| Requested effort | Actual mapped effort |
+| --- | --- |
+| `minimal` | `low` |
+| `low` | `low` |
+| `medium` | `high` |
+| `high` | `high` |
+| `xhigh` | `high` |
+| `max` | `max` |
+| `ultra` | `max` |
 
-When using the OpenAI SDK, you need to pass the `thinking` parameter within `extra_body`:
+When using Chat Completion with the OpenAI SDK to set the thinking parameter, you need to pass the `thinking` parameter within `extra_body`:
 
 ```python
 response = client.chat.completions.create(
-    model="deepseek-v4-pro",
+    model="deepseek-flash",
     # ...
     reasoning_effort="high",
     extra_body={"thinking": {"type": "enabled"}},
