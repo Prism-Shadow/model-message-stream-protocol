@@ -7,11 +7,11 @@
 // moves the window of days shown back and forth, a switch of its length (7, 30 or 90, kept for the
 // next visit), and one block per channel: a head line with its state icon, vendor, model, provider,
 // its three checks (completion, thinking, tool arguments: an icon each, the result in its tooltip),
-// TTFT, TPS and uptime over the window, and under it one bar per day, each of which opens a
-// card with that day's result. The page is built with the probe's files (status-build.ts), the last
-// 180 days of history, and draws itself from them at once, then again from the status-data branch
-// in the browser when the branch holds a newer run; older days come from the branch's 365-day
-// history.json and, paged back further, its yearly archives. The provider and vendor of
+// TTFT, TPS and uptime over the window, and under it one bar per day up to the newest run's, each
+// of which opens a card with that day's result. The page is built with the probe's files
+// (status-build.ts), the last 180 days of history, and draws itself from them at once, then again
+// from the status-data branch in the browser when the branch holds a newer run; older days come
+// from the branch's 365-day history.json and, paged back further, its yearly archives. The provider and vendor of
 // each channel come from its base URL and model id, as the catalog names them. Run a check now
 // opens the status workflow on GitHub, for a repository member to run; the page then follows that
 // run and redraws itself from the commit it publishes. Marks point into the page's MarkSprite.
@@ -583,13 +583,13 @@ const TIME_VALUE = "mt-1 text-[15px] leading-6 font-semibold tabular-nums";
     const windowLabel = pager.querySelector<HTMLElement>("[data-status-window]")!;
     let range = Number(rangeButtons.find((button) => button.getAttribute("aria-checked") === "true")!.dataset.value);
     const addDays = (date: string, count: number) => new Date(Date.parse(`${date}T00:00:00Z`) + count * 86_400_000).toISOString().slice(0, 10);
-    // the newest day a strip shows: today once a run has probed it, yesterday until then. Yesterday's
-    // bar stays even when no run probed it, so a day that passed without a run still shows as a gap
-    const newestDay = () => {
-      const today = todayUtc();
-      return shown?.generated_at.slice(0, 10) === today ? today : addDays(today, -1);
-    };
-    // the window follows the newest day, as a run lands or a day begins, until ‹ moves it back
+    // the newest day a strip shows: the day of the newest run, by the UTC date the probe keys its
+    // days with. A day no run has reached yet, today until its run lands or one whose run failed,
+    // gets no bar, so a strip never ends on a grey one; once a later run lands, a day it skipped
+    // shows as a grey gap. The visitor's clock takes no part, so a page built one day and opened the
+    // next ends where its data ends; with no data, yesterday.
+    const newestDay = () => shown?.generated_at.slice(0, 10) ?? addDays(todayUtc(), -1);
+    // the window follows the newest run as it lands, until ‹ moves it back
     let atNewest = true;
     let end = addDays(todayUtc(), -1);
     const startOf = (last: string) => addDays(last, 1 - range);
