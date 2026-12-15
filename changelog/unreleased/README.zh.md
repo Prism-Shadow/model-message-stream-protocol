@@ -2,6 +2,7 @@
 
 [English](README.md)
 
+- [2026-12-14] 状态探测只监测 TokenDance 的四个通道：经由 `deepseek-official` 的 `deepseek-flash-latest`（该网关对 DeepSeek 最新 Flash 的别名）取代 `openai-responses` 上的 `deepseek-v4.1-flash` 与 `ant-messages` 上的 `deepseek-v4.1-flash-1017`，另有 `glm-5.3-flash`、`qwen3.8-flash` 与 `hy4-flash`；共 8 个目标。([详情](2026-12-14-status-tokendance-targets.zh.md), [#393](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/393))
 - [2026-12-14] 模型索引为含多个价格的价格集合加上星号，其提示框列出全部价格；每个模型的思考级别改为一个电源标记加五个圆角块，默认级别使用强调色；全站悬停提示由 `title` 改为同一个自定义提示框。([详情](2026-12-14-site-catalog-polish.zh.md), [#387](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/387))
 - [2026-12-14] 注册表新增 OpenRouter 上的 `deepseek/deepseek-v4.1-flash-1214` 与 TokenDance 上的 `deepseek-v4.1-flash-1214` 及其别名 `deepseek-flash-latest`（均用 `deepseek-official`），`deepseek-flash` 改为对应 DeepSeek-V4.1-Flash-1214 且价格不变，并调整了 1017 版本在两个网关上的价格。([详情](2026-12-14-deepseek-v4-1-flash-1214.zh.md), [#388](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/388))
 - [2026-12-14] 59 个对话与图像行（Gemini、Anthropic 与 Bedrock 上的 Claude、`ant-messages` 网关行、Perplexity Sonar）去掉了厂商另收的搜索费用的按次单价；其客户端仍把这些调用计入 `response_tokens.tool`，按 0 计价，网页工具行保留按次单价。([详情](2026-12-14-drop-search-surcharge.zh.md), [#389](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/389))
