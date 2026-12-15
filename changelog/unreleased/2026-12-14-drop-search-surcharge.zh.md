@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `registry`, `tests`, `site`, `skills`
-- **PR:** [#PR](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/PR)
+- **PR:** [#389](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/389)
 
 [English](2026-12-14-drop-search-surcharge.md)
 
