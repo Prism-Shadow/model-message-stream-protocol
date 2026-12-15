@@ -22,7 +22,7 @@ server's table in OpenAI's list shape (`{"object": "list", "data": [{"id": ...},
 not in the table is a 404 `NotFoundError`. The server's counters are read by the playground's server
 page in-process or by `GET /v1/metrics`. JSON has no bytes, so every bytes value travels as base64
 text, and only the `data` of `inline_data.*` and `inline_thinking.*` items, the protocol's byte fields,
-is decoded back.
+is decoded back. A usage a peer of MMSP 0.5 sends has numbers for buckets, and is read as text tokens.
 While the model is silent, the server writes an SSE comment every KEEPALIVE_SECONDS, which a reader
 skips; it keeps proxies and clients from timing out a long thought.
 An error is `{"error": {"type", "message", ...}}`: the HTTP body when the server refuses a request,
@@ -50,6 +50,7 @@ from .errors import (
     UnsupportedParameterError,
     UpstreamError,
 )
+from .integration.legacy_usage import normalize_legacy_usage
 
 
 DEFAULT_HOST = "127.0.0.1"
@@ -101,18 +102,26 @@ def decode_wire(record: dict[str, Any]) -> dict[str, Any]:
     """
     A copy of an event or a message parsed from JSON, with the data of its inline items as bytes again.
 
+    A peer of MMSP 0.5, a server or a client, sends a usage whose buckets are numbers; each number is
+    read as text tokens, as `normalize_legacy_usage` reads an old trace file, until MMSP 1.0
+    (MMSP-RFC-0012 §8).
+
     Args:
         record: A UniEvent or a UniMessage as it arrived on the wire.
 
     Returns:
-        The copy, in which no other field is touched: bytes an old history kept inside a fidelity stay text.
+        The copy, in which no field but the inline data and the usage is touched: bytes an old history kept
+        inside a fidelity stay text.
     """
     content_items = []
     for item in record.get("content_items") or []:
         if item["type"].startswith(("inline_data.", "inline_thinking.")) and isinstance(item.get("data"), str):
             item = {**item, "data": base64.b64decode(item["data"])}
         content_items.append(item)
-    return {**record, "content_items": content_items}
+    decoded = {**record, "content_items": content_items}
+    if record.get("usage_metadata"):
+        decoded["usage_metadata"] = normalize_legacy_usage(record["usage_metadata"])
+    return decoded
 
 
 def to_wire_error(exc: BaseException) -> dict[str, Any]:

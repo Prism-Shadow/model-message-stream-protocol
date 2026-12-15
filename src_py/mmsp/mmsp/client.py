@@ -20,6 +20,7 @@ import httpx
 from ..abort_signal import AbortSignal, run_with_abort
 from ..base_client import LLMClient, _stamp_created_at
 from ..errors import IncompleteStreamError, UpstreamError
+from ..integration.legacy_usage import normalize_legacy_usage
 from ..types import UniConfig, UniEvent, UniMessage
 from ..utils import resolve_credentials
 from ..wire import DEFAULT_BASE_URL, MODELS_ROUTE, STREAM_ROUTE, decode_wire, encode_wire
@@ -57,7 +58,13 @@ def _error_payload(body: bytes, status: int) -> dict[str, Any]:
 
 
 def _upstream_error(error: dict[str, Any], status: int | None) -> UpstreamError:
-    """The UpstreamError an error the server reported is raised as: a refusal's status, else the error's own."""
+    """The UpstreamError an error the server reported is raised as: a refusal's status, else the error's own.
+
+    The usage an EmptyResponseError or IncompleteStreamError carries is read as decode_wire reads an
+    event's, so a server of MMSP 0.5 that sends its buckets as numbers has them read as text tokens.
+    """
+    if error.get("usage_metadata"):
+        error = {**error, "usage_metadata": normalize_legacy_usage(error["usage_metadata"])}
     return UpstreamError(
         "MmspClient",
         status if status is not None else error.get("status"),

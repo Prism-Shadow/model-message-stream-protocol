@@ -23,7 +23,8 @@
  * and latencies are read by the playground's server page in-process or by `GET /v1/metrics`. A
  * server with keys wants `Authorization: Bearer <key>` on every `/v1/` request. JSON has no bytes,
  * so every Buffer goes out as base64 text, and only the `data` of `inline_data.*` and
- * `inline_thinking.*` items, the protocol's byte fields, is decoded back. While the model is
+ * `inline_thinking.*` items, the protocol's byte fields, is decoded back; a usage a peer of MMSP
+ * 0.5 sends has numbers for buckets, and is read as text tokens. While the model is
  * silent, the server writes an SSE comment every KEEPALIVE_SECONDS, which a reader skips; it keeps
  * proxies and clients from timing out a long thought. An error is `{"error": {"type", "message",
  * ...fields}}`: the body of an HTTP error before a stream starts, an event followed by
@@ -47,6 +48,7 @@ import {
   UnsupportedParameterError,
   UpstreamError,
 } from "./errors";
+import { normalizeLegacyUsage } from "./integration/legacyUsage";
 
 export const DEFAULT_HOST = "127.0.0.1";
 export const DEFAULT_PORT = 25752;
@@ -100,16 +102,19 @@ export function encodeWire(value: unknown): unknown {
 
 /**
  * A copy of a UniEvent or UniMessage parsed from JSON, with the base64 `data` of its
- * `inline_data.*` and `inline_thinking.*` items decoded back into a Buffer. No other field is
- * touched: a Buffer an old history kept inside a fidelity stays text.
+ * `inline_data.*` and `inline_thinking.*` items decoded back into a Buffer. A peer of MMSP 0.5, a
+ * server or a client, sends a usage whose buckets are numbers; each number is read as text
+ * tokens, as `normalizeLegacyUsage` reads an old trace file, until MMSP 1.0 (MMSP-RFC-0012 §8).
+ * No other field is touched: a Buffer an old history kept inside a fidelity stays text.
  *
  * @param record - The parsed event or message
- * @returns The record with its byte fields restored
+ * @returns The record with its byte fields restored and its usage in the current shape
  */
 export function decodeWire<T>(record: T): T {
-  const items: WireRecord[] = (record as WireRecord).content_items || [];
-  return {
-    ...record,
+  const wireRecord = record as WireRecord;
+  const items: WireRecord[] = wireRecord.content_items || [];
+  const decoded: WireRecord = {
+    ...wireRecord,
     content_items: items.map((item) =>
       (item.type.startsWith("inline_data.") ||
         item.type.startsWith("inline_thinking.")) &&
@@ -118,6 +123,10 @@ export function decodeWire<T>(record: T): T {
         : item,
     ),
   };
+  if (wireRecord.usage_metadata) {
+    decoded.usage_metadata = normalizeLegacyUsage(wireRecord.usage_metadata);
+  }
+  return decoded as T;
 }
 
 /**
