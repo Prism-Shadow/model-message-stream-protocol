@@ -3,8 +3,8 @@
 - Feature Name: `thinking_price`
 - Start Date: 2026-11-20
 - RFC PR: [#359](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/359)
-- Updated by: [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)
-- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366), [#367](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/367), [#369](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/369), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381)
+- Updated by: [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365), [#390](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/390)
+- Implementation PR: [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360), [#366](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/366), [#367](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/367), [#369](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/369), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381), [#389](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/389)
 - Kind: change
 
 [English](MMSP-RFC-0012-thinking-priced-as-output.md)
@@ -28,7 +28,7 @@
 | 2026-11-20（[#359](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/359)，由 [#360](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/360) 实现） | **思考按输出计价**：负责人决定模型没有单独的思考价格，PenguinHarness 的计量也把思考算作输出。`ModelPricing` 去掉了 `thoughts_tokens`，一轮调用的思考按 `response_tokens` 计费，厂商为思考列出更低单价的两行（`gemini-omni-1.2-flash`，[#318](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/318)；`gemini-nano-banana-2.1`，[#349](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/349)）也不例外。 |
 | 2026-11-28（[#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)） | **输出按模态计价**：上述负责人决定推翻了 2026-11-20 的规则。`thoughts_tokens` 重新成为单价，每一行必填；在按模态拆分的响应上，它也涵盖文本。此前的规则并未发布：0.5.12 仍带有该键。各节均已重写；本 RFC 原题为“思考按输出计价”，随之改名。 |
 | 2026-12-09（[#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)） | **按模态计量与计价**：负责人在 2026-11-28 的方案发布前将其取代（「现在我觉得不可避免我们要引入模态 token 和模态价格了。token usage 现在重构一下：cached tokens、prompt tokens、thoughts tokens、responses tokens 都要用同一种数据结构表示，都要有模态结构在里面，比如 text、image、video、audio、tool，tool 表示按次计算的价格。价格还是按照三套计算：输入、输出、缓存，但是模型索引外面显示的是文本的价格，实际存档时候也要用类似的模态结构来存，和 token 的模态结构一一对应。」；对几个待定点，「都按照你推荐的方案做吧」）。每个用量分桶都成为 `ModalityCounts`，`thoughts_tokens` 只含思考，`tool` 计计费调用次数，`ModelPricing` 含三套 `ModalityPrices`，不设思考单价；模型索引显示每套价格的文本单价。按张计费的参考图每张记 1,000 个 `prompt_tokens.image`（负责人当天交由协调者决定）。0.5.13 发布的是 2026-11-20 的规则，即三个标量单价，因此四档价格的键无需兼容。各节均已重写；本 RFC 原题为“输出按模态计价”，随之改名。 |
-| 2026-12-14（[#RFC](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/RFC)） | **搜索计数但不计价**：负责人决定，厂商在对话模型的 token 之外另收的搜索费用无需存储（「输出不需要存入谷歌那种带搜索的价格,没有保存的必要,现在用不到它」）。0.6.0 在 59 个对话与图像行上存放了它：Gemini 行上 Google grounding 每次查询 $0.014，Claude 行上 Anthropic 网页搜索每次 $0.01，未公布价格的网关行沿用同一价格，Perplexity 搜索每次请求 $0.005。如今按次单价只属于网页工具；客户端仍对搜索调用计数。 |
+| 2026-12-14（[#390](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/390)） | **搜索计数但不计价**：负责人决定，厂商在对话模型的 token 之外另收的搜索费用无需存储（「输出不需要存入谷歌那种带搜索的价格,没有保存的必要,现在用不到它」）。0.6.0 在 59 个对话与图像行上存放了它：Gemini 行上 Google grounding 每次查询 $0.014，Claude 行上 Anthropic 网页搜索每次 $0.01，未公布价格的网关行沿用同一价格，Perplexity 搜索每次请求 $0.005。如今按次单价只属于网页工具；客户端仍对搜索调用计数。 |
 
 ## 2. Conventions and Terminology
 

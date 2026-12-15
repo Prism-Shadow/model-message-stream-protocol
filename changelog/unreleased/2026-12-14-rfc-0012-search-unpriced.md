@@ -3,7 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** process
 - **Scope:** `design`
-- **PR:** [#RFC](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/RFC)
+- **PR:** [#390](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/390)
 
 [中文版](2026-12-14-rfc-0012-search-unpriced.zh.md)
 
