@@ -7,12 +7,13 @@ import asyncio
 import json
 import os
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
 from unittest import mock
 
-from mmsp import EmptyResponseError, text_counts
+from mmsp import EmptyResponseError, ThinkingLevel, text_counts
 
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -272,6 +273,70 @@ class TargetStatusTest(unittest.TestCase):
         )
         self.assertEqual(entry["status"], "nokey")
         self.assertIsNone(entry["checks"])
+
+
+HAIKU = {
+    "model": "global.anthropic.claude-haiku-5-5",
+    "client": "anthropic-official",
+    "base_url": "bedrock://us-east-1",
+    "api_key_env": "STATUS_TEST_KEY",
+}
+DEEPSEEK = {
+    "model": "deepseek-flash",
+    "client": "deepseek-official",
+    "base_url": "https://api.deepseek.com",
+    "api_key_env": "STATUS_TEST_KEY",
+}
+
+
+class TargetThinkingLevelTest(unittest.TestCase):
+    def test_a_target_with_its_own_level_is_sent_it_and_the_others_keep_the_run_wide_level(self):
+        targets = [HAIKU | {"thinking_level": "high", "thinking": "text"}, DEEPSEEK | {"thinking": "text"}]
+        built: dict[str, FakeClient] = {}
+
+        def client(model: str, **_: Any) -> FakeClient:
+            built[model] = FakeClient(list(GOOD))
+            return built[model]
+
+        with (
+            mock.patch.object(probe, "AutoLLMClient", client),
+            mock.patch.dict(os.environ, {"STATUS_TEST_KEY": "not-a-real-key"}),
+        ):
+            entries = asyncio.run(probe.probe_all(targets, SETTINGS, probe.uni_config(SETTINGS), {}))
+
+        self.assertEqual(built[HAIKU["model"]].configs[0]["thinking_level"], ThinkingLevel.HIGH)
+        self.assertEqual(
+            built[DEEPSEEK["model"]].configs[0]["thinking_level"], ThinkingLevel(SETTINGS["thinking_level"])
+        )
+        self.assertEqual([entry["status"] for entry in entries.values()], ["up", "up"])
+
+    def test_a_target_with_its_own_level_is_checked_for_thinking_in_a_run_without_one(self):
+        run = {name: value for name, value in SETTINGS.items() if name != "thinking_level"}
+        own = probe.expectations(run, HAIKU | {"thinking_level": "high", "thinking": "text"})
+        other = probe.expectations(run, DEEPSEEK | {"thinking": "text"})
+        self.assertEqual((own["thinking"], other["thinking"]), ("text", False))
+
+    def test_a_level_the_target_cannot_run_at_stops_the_run_before_any_request_naming_the_target(self):
+        cases = {
+            "not a thinking level": (HAIKU | {"thinking_level": "ultra"}, "is not a thinking level"),
+            "a level the model runs as another": (DEEPSEEK | {"thinking_level": "medium"}, "it runs as high"),
+        }
+        for name, (target, reason) in cases.items():
+            with self.subTest(name), tempfile.TemporaryDirectory() as folder:
+                path = Path(folder) / "targets.json"
+                path.write_text(json.dumps(SETTINGS | {"targets": [target]}), encoding="utf-8")
+                with self.assertRaises(SystemExit) as stopped:
+                    probe.load_settings(path, [])
+                self.assertIn(probe.target_key(target), str(stopped.exception))
+                self.assertIn(reason, str(stopped.exception))
+
+    def test_a_level_the_model_lists_loads(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "targets.json"
+            target = HAIKU | {"thinking_level": "high"}
+            path.write_text(json.dumps(SETTINGS | {"targets": [target]}), encoding="utf-8")
+            _, targets = probe.load_settings(path, [])
+        self.assertEqual(targets, [target])
 
 
 class RedactionTest(unittest.TestCase):

@@ -33,6 +33,7 @@ from mmsp import (
     empty_modality_counts,
     list_supported_models,
     sum_modality_counts,
+    thinking_info,
 )
 
 
@@ -80,7 +81,8 @@ def with_current_keys(targets: dict[str, Any]) -> dict[str, Any]:
 def uni_config(settings: dict[str, Any]) -> dict[str, Any]:
     """The UniConfig every sample sends, so that a typo in targets.json fails the run, not each target.
 
-    A target that declares `"tools": false` is sent the same config without the tool (target_config).
+    A target with its own `"thinking_level"` is sent that level instead, and one that declares
+    `"tools": false` is sent no tool (target_config).
     """
     config: dict[str, Any] = {}
     if "max_tokens" in settings:
@@ -94,11 +96,49 @@ def uni_config(settings: dict[str, Any]) -> dict[str, Any]:
     return config
 
 
+def own_thinking_level(target: dict[str, Any]) -> ThinkingLevel | None:
+    """The thinking level a target sets for itself in place of the run-wide one; None when it sets none.
+
+    The level must be one that mmsp's thinking_info lists for the target's model and client, so that the
+    target runs at the level it names: a level that runs as another (DeepSeek's `medium` runs as `high`),
+    and any level of a model that lists none, are refused.
+
+    Raises:
+        ValueError: The value is not a thinking level, or not one the model lists through its client.
+    """
+    if "thinking_level" not in target:
+        return None
+    value = target["thinking_level"]
+    try:
+        level = ThinkingLevel(value)
+    except ValueError:
+        names = ", ".join(each.value for each in ThinkingLevel)
+        raise ValueError(f"thinking_level {value!r} is not a thinking level ({names})") from None
+    info = thinking_info(target["model"], target["client"])
+    if info is None:
+        raise ValueError(f"thinking_level {value!r}: {target['client']} lists no thinking level for this model")
+    if level not in info["levels"]:
+        listed = ", ".join(each.value for each in info["levels"])
+        runs_as = info["applies_as"].get(level)
+        note = f"; it runs as {runs_as.value}" if runs_as is not None else ""
+        raise ValueError(
+            f"thinking_level {value!r} is not one of the levels {target['client']} lists for it ({listed}){note}"
+        )
+    return level
+
+
 def target_config(config: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
-    """The config one target is sent: the tool is left out where the target declares no tool support."""
-    if target.get("tools", True):
-        return config
-    return {name: value for name, value in config.items() if name != "tools"}
+    """The config one target is sent.
+
+    Its own thinking level replaces the run-wide one where it sets one, and the tool is left out where it
+    declares no tool support.
+    """
+    sent = dict(config)
+    if (level := own_thinking_level(target)) is not None:
+        sent["thinking_level"] = level
+    if not target.get("tools", True):
+        sent.pop("tools", None)
+    return sent
 
 
 def expectations(settings: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
@@ -108,10 +148,14 @@ def expectations(settings: dict[str, Any], target: dict[str, Any]) -> dict[str, 
     `"thinking"` is "text" (the answer must carry non-empty thinking text), "tokens" (a provider that
     bills thinking without always returning its text passes on thoughts_tokens > 0) or false, the
     default (not checked: a model that does not think, or may skip thinking by design, never shows as
-    degraded for it); `"tools": false` sends no tool and leaves the tool check out. A run without a
-    thinking level or without a tool checks neither.
+    degraded for it); `"thinking_level"` replaces the run-wide level for that target alone, so a model
+    that thinks only at a higher level than the run's (Claude's adaptive thinking) can be asked at
+    one, and must be a level mmsp's thinking_info lists for its model and client (own_thinking_level);
+    `"tools": false` sends no tool and leaves the tool check out. A target sent no thinking level, its
+    own or the run's, is not checked for thinking, and a run without a tool checks no tool.
     """
-    thinking = target.get("thinking", False) if settings.get("thinking_level") else False
+    level = target.get("thinking_level", settings.get("thinking_level"))
+    thinking = target.get("thinking", False) if level else False
     tool = settings.get("tool") if target.get("tools", True) else None
     return {"thinking": thinking, "tool": tool}
 
@@ -134,6 +178,10 @@ def load_settings(path: Path, only: list[str]) -> tuple[dict[str, Any], list[dic
             raise SystemExit(f"{path}: target {target} lacks {', '.join(missing)}")
         if target.get("thinking", False) not in THINKING_EXPECTATIONS:
             raise SystemExit(f"{path}: target {target['model']} has thinking {target['thinking']!r}")
+        try:
+            own_thinking_level(target)
+        except ValueError as exc:
+            raise SystemExit(f"{path}: target {target_key(target)}: {exc}") from None
     keys = [target_key(target) for target in targets]
     if len(set(keys)) != len(keys):
         raise SystemExit(f"{path}: a target is listed twice")

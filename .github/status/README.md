@@ -8,15 +8,16 @@
 
 | Field | Meaning |
 | --- | --- |
-| `max_tokens`, `thinking_level`, `thinking_summary` | The `UniConfig` every request sends; `low` is the lowest level at which the thinking models still think |
+| `max_tokens`, `thinking_level`, `thinking_summary` | The `UniConfig` every request sends; `low` is the lowest level at which the thinking models still think. A target's own `thinking_level` replaces the run-wide one |
 | `prompt` | The user message every request sends: a story of about 50 words, saved through one call of `tool` |
 | `tool` | The one tool every request is offered (`UniConfig.tools`), with the JSON schema its arguments are checked against |
 | `targets[].model`, `.client`, `.base_url` | The registry entry's `model`, `client` and `base_url`, copied exactly from `list_supported_models()` |
 | `targets[].api_key_env` | The environment variable that holds the key |
+| `targets[].thinking_level` | Optional. The thinking level this target is sent in place of the run-wide `thinking_level`, for this target only. It must be one of the `levels` mmsp's `thinking_info(model, client)` lists for the target, so a level that runs as another one (DeepSeek's `medium` runs as `high`) or a level for a model that lists none stops the run before any request, naming the target |
 | `targets[].thinking` | Optional. `"text"`: the answer must carry thinking text. `"tokens"`: the provider bills thinking without always returning its text, so `thoughts_tokens > 0` is enough. `false` or absent: not checked, shown as n/a |
 | `targets[].tools` | Optional. `false` for a model without tool calling: it is sent no tool, and the tool check is not judged |
 
-The registry records prices and modalities, not whether a model thinks or calls tools, so `thinking` and `tools` are declared here, from the vendor's docs and live behaviour. A target that declares nothing is not checked for thinking, so a new target never shows as degraded for want of a declaration. A model that does not think, or may skip thinking by design (Claude's adaptive thinking at a low effort), is left undeclared. `"tokens"` is for a provider that withholds thinking text, or a model whose light thinking may carry no text (GLM-5.3 at `low`). A channel whose model returns its thinking text elsewhere but which drops it on the way stays `"text"`, so the board shows the loss. The prompt asks the model to plan in its thinking first, so that a model that thinks lightly at `low` still thinks.
+The registry records prices and modalities, not whether a model thinks or calls tools, so `thinking` and `tools` are declared here, from the vendor's docs and live behaviour. A target that declares nothing is not checked for thinking, so a new target never shows as degraded for want of a declaration. A model that does not think is left undeclared; one that may skip thinking by design at the run-wide level (Claude's adaptive thinking at a low effort) is left undeclared too, or is given a `thinking_level` of its own at which it thinks and declared there. `"tokens"` is for a provider that withholds thinking text, or a model whose light thinking may carry no text (GLM-5.3 at `low`). A channel whose model returns its thinking text elsewhere but which drops it on the way stays `"text"`, so the board shows the loss. The prompt asks the model to plan in its thinking first, so that a model that thinks lightly at `low` still thinks.
 
 To add a target, copy the triple of a registry entry and name its key variable. A key the workflow does not pass yet needs a repository secret and a line in the `env:` of the Probe step in `status.yml`. A triple the registry lacks is still probed, with a warning, and its cost is `null`.
 

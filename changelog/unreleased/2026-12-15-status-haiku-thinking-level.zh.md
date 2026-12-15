@@ -1,0 +1,13 @@
+# 状态探测以 `high` 询问 Bedrock 上的 Claude Haiku 5.5，并检查其思考文本
+
+- **Date:** 2026-12-15
+- **Type:** process
+- **Scope:** `.github`, `tests`
+
+[English](2026-12-15-status-haiku-thinking-level.md)
+
+## 变更内容
+
+- `.github/status/probe.py` 读取 `targets.json` 中每个目标可选的 `thinking_level`，仅对该目标替代全局的 `thinking_level`。该级别不在 `thinking_info(model, client)` 为目标的模型与客户端列出的 `levels` 中时，运行在发出任何请求之前停止，并指出该目标；若该级别按另一级别运行，还会指出它实际运行的级别。
+- `targets.json` 以 `high` 询问 Bedrock 上的 `global.anthropic.claude-haiku-5-5`（`anthropic-official`，`bedrock://us-east-1`），并声明 `"thinking": "text"`；其余 7 个目标沿用全局的 `low`。由于全局开启了 `thinking_summary`，它的请求携带 effort 为 `high` 的自适应思考与 `display: "summarized"`；状态面板此前对它的思考检查显示 n/a，此后对其作出判定。
+- `.github/status/test_probe.py` 验证：目标自身的级别会被发送，其他目标沿用全局级别；在没有全局级别的运行中，目标自身的级别会开启思考检查；未知的级别，或模型按另一级别运行的级别，会在加载目标时使运行停止。
