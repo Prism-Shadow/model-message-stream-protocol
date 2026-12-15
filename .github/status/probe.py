@@ -81,8 +81,8 @@ def with_current_keys(targets: dict[str, Any]) -> dict[str, Any]:
 def uni_config(settings: dict[str, Any]) -> dict[str, Any]:
     """The UniConfig every sample sends, so that a typo in targets.json fails the run, not each target.
 
-    A target with its own `"thinking_level"` is sent that level instead, and one that declares
-    `"tools": false` is sent no tool (target_config).
+    A target with its own `"thinking_level"` or `"max_tokens"` is sent that instead, and one that
+    declares `"tools": false` is sent no tool (target_config).
     """
     config: dict[str, Any] = {}
     if "max_tokens" in settings:
@@ -127,15 +127,35 @@ def own_thinking_level(target: dict[str, Any]) -> ThinkingLevel | None:
     return level
 
 
+def own_max_tokens(target: dict[str, Any]) -> int | None:
+    """The max_tokens a target sets for itself in place of the run-wide one; None when it sets none.
+
+    A model asked at a higher thinking level of its own may think past the run-wide budget, so it can be
+    given a larger one; the retry of an answer cut at max_tokens then doubles this budget.
+
+    Raises:
+        ValueError: The value is not a positive whole number.
+    """
+    if "max_tokens" not in target:
+        return None
+    value = target["max_tokens"]
+    # a JSON true is not a number, though Python's bool is an int
+    if not isinstance(value, int) or isinstance(value, bool) or value < 1:
+        raise ValueError(f"max_tokens {value!r} is not a positive whole number")
+    return value
+
+
 def target_config(config: dict[str, Any], target: dict[str, Any]) -> dict[str, Any]:
     """The config one target is sent.
 
-    Its own thinking level replaces the run-wide one where it sets one, and the tool is left out where it
-    declares no tool support.
+    Its own thinking level and max_tokens replace the run-wide ones where it sets them, and the tool is
+    left out where it declares no tool support.
     """
     sent = dict(config)
     if (level := own_thinking_level(target)) is not None:
         sent["thinking_level"] = level
+    if (limit := own_max_tokens(target)) is not None:
+        sent["max_tokens"] = limit
     if not target.get("tools", True):
         sent.pop("tools", None)
     return sent
@@ -180,6 +200,7 @@ def load_settings(path: Path, only: list[str]) -> tuple[dict[str, Any], list[dic
             raise SystemExit(f"{path}: target {target['model']} has thinking {target['thinking']!r}")
         try:
             own_thinking_level(target)
+            own_max_tokens(target)
         except ValueError as exc:
             raise SystemExit(f"{path}: target {target_key(target)}: {exc}") from None
     keys = [target_key(target) for target in targets]

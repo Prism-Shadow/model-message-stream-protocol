@@ -8,12 +8,13 @@
 
 | Field | Meaning |
 | --- | --- |
-| `max_tokens`, `thinking_level`, `thinking_summary` | The `UniConfig` every request sends; `low` is the lowest level at which the thinking models still think. A target's own `thinking_level` replaces the run-wide one |
+| `max_tokens`, `thinking_level`, `thinking_summary` | The `UniConfig` every request sends; `low` is the lowest level at which the thinking models still think. A target's own `thinking_level` or `max_tokens` replaces the run-wide one |
 | `prompt` | The user message every request sends: a story of about 50 words, saved through one call of `tool` |
 | `tool` | The one tool every request is offered (`UniConfig.tools`), with the JSON schema its arguments are checked against |
 | `targets[].model`, `.client`, `.base_url` | The registry entry's `model`, `client` and `base_url`, copied exactly from `list_supported_models()` |
 | `targets[].api_key_env` | The environment variable that holds the key |
 | `targets[].thinking_level` | Optional. The thinking level this target is sent in place of the run-wide `thinking_level`, for this target only. It must be one of the `levels` mmsp's `thinking_info(model, client)` lists for the target, so a level that runs as another one (DeepSeek's `medium` runs as `high`) or a level for a model that lists none stops the run before any request, naming the target |
+| `targets[].max_tokens` | Optional. The output budget, thinking included, this target is sent in place of the run-wide `max_tokens`, for this target only: for a model whose thinking at its own `thinking_level` outgrows the run-wide budget. A positive whole number, else the run stops before any request, naming the target; an answer cut at it is asked again with twice this budget |
 | `targets[].thinking` | Optional. `"text"`: the answer must carry thinking text. `"tokens"`: the provider bills thinking without always returning its text, so `thoughts_tokens > 0` is enough. `false` or absent: not checked, shown as n/a |
 | `targets[].tools` | Optional. `false` for a model without tool calling: it is sent no tool, and the tool check is not judged |
 

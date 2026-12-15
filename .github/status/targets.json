@@ -25,6 +25,6 @@
     {"model": "glm-5.3-flash", "client": "zai-official", "base_url": "https://tokendance.space/gateway/v1", "api_key_env": "TOKENDANCE_API_KEY", "thinking": "tokens"},
     {"model": "qwen3.8-flash", "client": "openai-responses", "base_url": "https://tokendance.space/gateway/v1", "api_key_env": "TOKENDANCE_API_KEY", "thinking": "text"},
     {"model": "hy4-flash", "client": "openai-responses", "base_url": "https://tokendance.space/gateway/v1", "api_key_env": "TOKENDANCE_API_KEY", "thinking": "text"},
-    {"model": "global.anthropic.claude-haiku-5-5", "client": "anthropic-official", "base_url": "bedrock://us-east-1", "api_key_env": "BEDROCK_API_KEY", "thinking_level": "high", "thinking": "text"}
+    {"model": "global.anthropic.claude-haiku-5-5", "client": "anthropic-official", "base_url": "bedrock://us-east-1", "api_key_env": "BEDROCK_API_KEY", "thinking_level": "high", "max_tokens": 4096, "thinking": "text"}
   ]
 }
