@@ -3,6 +3,7 @@
 - **Date:** 2026-12-14
 - **Type:** fix
 - **Scope:** `wire`, `mmsp`, `integration`, `tests`
+- **PR:** [#391](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/391)
 
 [English](2026-12-14-backward-compatibility.md)
 
@@ -10,7 +11,7 @@
 
 - `decode_wire` / `decodeWire` 用 `normalize_legacy_usage` / `normalizeLegacyUsage` 读取分桶为数字的 `usage_metadata`（MMSP 0.5.x 及更早版本发送的形态）：数字 `n` 读作 `text_counts(n)` / `textCounts(n)`，null 分桶保持 null，`ModalityCounts` 原样通过。它作用于 `mmsp` 客户端从 MMSP 服务器读到的事件，以及 MMSP 服务器从客户端读到的消息，因此 0.6 客户端连接 0.5 服务器、0.6 服务器接收 0.5 客户端时，用量都是 0.6 的形态。
 - `mmsp` 客户端以同样的方式读取 0.5 服务器报告的错误（如 `EmptyResponseError` 与 `IncompleteStreamError`）所带的 `usage_metadata`，结果放在它抛出的 `UpstreamError` 的 `error` 对象中。
-- 0.5 的 trace 文件此前已按此方式读取（[0.6.0](../0.6.0/2026-12-09-backward-compatibility.zh.md)）；线路成为第二处，使用同一组函数。
+- 0.5 的 trace 文件此前已按此方式读取（[0.6.0](../0.6.0/2026-12-09-backward-compatibility.zh.md)）；线路成为第二处，使用同一组函数（[MMSP-RFC-0012](../../design/rfcs/MMSP-RFC-0012-thinking-priced-as-output.zh.md#8-兼容性) §8，[#392](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/392)）。
 
 ## 1.0 中移除
 
