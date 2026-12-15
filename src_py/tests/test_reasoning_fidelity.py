@@ -726,7 +726,8 @@ async def test_deepseek_official_reads_summary_channel_reasoning_as_thinking_and
 # tool call), trimmed to two deltas per item, the response lifecycle events kept. OpenRouter's items
 # carry no encrypted_content, and it names the call again on function_call_arguments.done; DeepSeek
 # and TokenDance add a message item before the call whose phase goes from "final_answer" when added
-# to "commentary" when done.
+# to "commentary" when done. TokenDance is captured twice: its dated id and its deepseek-flash-latest
+# alias, which reports the same upstream model.
 @dataclass(frozen=True)
 class DeepseekReasoningTextCapture:
     endpoint: str
@@ -777,6 +778,25 @@ DEEPSEEK_REASONING_TEXT_CAPTURES = [
         argument_deltas=('{"location": ', '"Hangzhou"}'),
         repeats_call_name=False,
         usage={"input_tokens": 356, "cached_tokens": 0, "output_tokens": 249, "reasoning_tokens": 167},
+    ),
+    DeepseekReasoningTextCapture(
+        endpoint="TokenDance deepseek-flash-latest",
+        model="deepseek-flash-latest",
+        base_url="https://tokendance.space/gateway/v1",
+        response_id="5ffaa97e-2f77-4e17-9fdb-cd70b42943db",
+        response_model="deepseek-flash",
+        reasoning_id="533d8a6c-cf37-4b80-ad71-9283ede40608",
+        encrypted_content="5ffaa97e-2f77-4e17-9fdb-cd70b42943db-0",
+        thought_deltas=(
+            "Need compute arrival time step by step: 09:47 + 3h38 = 13:25.",
+            " Then call get_weather Hangzhou.",
+        ),
+        message=("6f2d027d-66e5-46bd-9ca7-799768149b3a", ("Arrival time: ", "**13:25**.")),
+        call_item_id="7272c095-e071-43dd-918b-42c1ab109cfe",
+        call_id="call_00_CkJLt0RDOCv0bYd7p4xf1049",
+        argument_deltas=('{"location": ', '"Hangzhou"}'),
+        repeats_call_name=False,
+        usage={"input_tokens": 356, "cached_tokens": 128, "output_tokens": 171, "reasoning_tokens": 90},
     ),
     DeepseekReasoningTextCapture(
         endpoint="OpenRouter",

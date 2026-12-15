@@ -1,6 +1,6 @@
 # DeepSeek-V4.1-Flash-1214 on gateways
 
-Records retrieved 2026-12-14 for the gateway rows of `deepseek-v4.1-flash-1214`. Prices are per token on OpenRouter (USD) and per million tokens on TokenDance (CNY).
+Records retrieved 2026-12-14 for the gateway rows of `deepseek-v4.1-flash-1214` and TokenDance's alias `deepseek-flash-latest`. Prices are per token on OpenRouter (USD) and per million tokens on TokenDance (CNY).
 
 ## OpenRouter
 
@@ -498,6 +498,354 @@ Source: https://tokendance.space/portal/api/models/all, the `deepseek-v4.1-flash
             },
             {
               "id": "openai:responses:cached_tokens",
+              "plans": [
+                {
+                  "unit": "millionTokens",
+                  "rate": "0.04"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "current_index": -1
+    }
+  }
+}
+```
+
+The `deepseek-flash-latest` record from the same listing (retrieved 2026-12-14; `stats` and the author icon left out). Its description reads "当前版本：DeepSeek-V4.1-Flash-1214。该模型始终会重定向到 DeepSeek  Flash 系列中的最新模型。" ("Current version: DeepSeek-V4.1-Flash-1214. This model always redirects to the newest model in the DeepSeek Flash series.").
+
+```json
+{
+  "id": "01M6DPS16CCVX2VCP5WSGY40VZ",
+  "slug": "deepseek-flash-latest",
+  "name": "DeepSeek: DeepSeek Flash Latest",
+  "context_length": 1000000,
+  "description": "当前版本：DeepSeek-V4.1-Flash-1214。该模型始终会重定向到 DeepSeek  Flash 系列中的最新模型。",
+  "architecture": {
+    "modality": "text,image→text",
+    "input_modalities": [
+      "text",
+      "image"
+    ],
+    "output_modalities": [
+      "text"
+    ]
+  },
+  "author_id": "01KMDPW3BJZA1CDS3E1TRF9N9J",
+  "created_at": 1793608942,
+  "is_restricted": false,
+  "sort_order": 0,
+  "author": {
+    "id": "01KMDPW3BJZA1CDS3E1TRF9N9J",
+    "slug": "deepseek",
+    "name": "DeepSeek"
+  },
+  "provider_display_names": [
+    "DeepSeek"
+  ],
+  "supported_protocols": [
+    "anthropic:messages",
+    "openai:chat-completions",
+    "openai:responses"
+  ],
+  "pricing": {
+    "items": [
+      {
+        "id": "openai:chat-completions:input_tokens",
+        "plans": [
+          {
+            "unit": "millionTokens",
+            "rate": "1"
+          }
+        ]
+      },
+      {
+        "id": "openai:chat-completions:completion_tokens",
+        "plans": [
+          {
+            "unit": "millionTokens",
+            "rate": "4"
+          }
+        ]
+      },
+      {
+        "id": "openai:chat-completions:cached_tokens",
+        "plans": [
+          {
+            "unit": "millionTokens",
+            "rate": "0.02"
+          }
+        ]
+      },
+      {
+        "id": "openai:responses:uncached_input_tokens",
+        "plans": [
+          {
+            "unit": "millionTokens",
+            "rate": "1"
+          }
+        ]
+      },
+      {
+        "id": "openai:responses:output_tokens",
+        "plans": [
+          {
+            "unit": "millionTokens",
+            "rate": "4"
+          }
+        ]
+      },
+      {
+        "id": "openai:responses:cached_tokens",
+        "plans": [
+          {
+            "unit": "millionTokens",
+            "rate": "0.02"
+          }
+        ]
+      },
+      {
+        "id": "anthropic:messages:input_tokens",
+        "plans": [
+          {
+            "unit": "millionTokens",
+            "rate": "1"
+          }
+        ]
+      },
+      {
+        "id": "anthropic:messages:output_tokens",
+        "plans": [
+          {
+            "unit": "millionTokens",
+            "rate": "4"
+          }
+        ]
+      },
+      {
+        "id": "anthropic:messages:cache_creation_input_tokens",
+        "plans": [
+          {
+            "unit": "millionTokens",
+            "rate": "0"
+          }
+        ]
+      },
+      {
+        "id": "anthropic:messages:cache_read_input_tokens",
+        "plans": [
+          {
+            "unit": "millionTokens",
+            "rate": "0.02"
+          }
+        ]
+      }
+    ],
+    "time_pricing": {
+      "base_items": [
+        {
+          "id": "openai:chat-completions:input_tokens",
+          "plans": [
+            {
+              "unit": "millionTokens",
+              "rate": "1"
+            }
+          ]
+        },
+        {
+          "id": "openai:chat-completions:completion_tokens",
+          "plans": [
+            {
+              "unit": "millionTokens",
+              "rate": "4"
+            }
+          ]
+        },
+        {
+          "id": "openai:chat-completions:cached_tokens",
+          "plans": [
+            {
+              "unit": "millionTokens",
+              "rate": "0.02"
+            }
+          ]
+        },
+        {
+          "id": "openai:responses:uncached_input_tokens",
+          "plans": [
+            {
+              "unit": "millionTokens",
+              "rate": "1"
+            }
+          ]
+        },
+        {
+          "id": "openai:responses:output_tokens",
+          "plans": [
+            {
+              "unit": "millionTokens",
+              "rate": "4"
+            }
+          ]
+        },
+        {
+          "id": "openai:responses:cached_tokens",
+          "plans": [
+            {
+              "unit": "millionTokens",
+              "rate": "0.02"
+            }
+          ]
+        },
+        {
+          "id": "anthropic:messages:input_tokens",
+          "plans": [
+            {
+              "unit": "millionTokens",
+              "rate": "1"
+            }
+          ]
+        },
+        {
+          "id": "anthropic:messages:output_tokens",
+          "plans": [
+            {
+              "unit": "millionTokens",
+              "rate": "4"
+            }
+          ]
+        },
+        {
+          "id": "anthropic:messages:cache_creation_input_tokens",
+          "plans": [
+            {
+              "unit": "millionTokens",
+              "rate": "0"
+            }
+          ]
+        },
+        {
+          "id": "anthropic:messages:cache_read_input_tokens",
+          "plans": [
+            {
+              "unit": "millionTokens",
+              "rate": "0.02"
+            }
+          ]
+        }
+      ],
+      "options": [
+        {
+          "periods": [
+            {
+              "weekdays": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "start": "09:00:00",
+              "end": "12:00:00"
+            },
+            {
+              "weekdays": [
+                1,
+                2,
+                3,
+                4,
+                5
+              ],
+              "start": "14:00:00",
+              "end": "18:00:00"
+            }
+          ],
+          "items": [
+            {
+              "id": "openai:chat-completions:input_tokens",
+              "plans": [
+                {
+                  "unit": "millionTokens",
+                  "rate": "2"
+                }
+              ]
+            },
+            {
+              "id": "openai:chat-completions:completion_tokens",
+              "plans": [
+                {
+                  "unit": "millionTokens",
+                  "rate": "8"
+                }
+              ]
+            },
+            {
+              "id": "openai:chat-completions:cached_tokens",
+              "plans": [
+                {
+                  "unit": "millionTokens",
+                  "rate": "0.04"
+                }
+              ]
+            },
+            {
+              "id": "openai:responses:uncached_input_tokens",
+              "plans": [
+                {
+                  "unit": "millionTokens",
+                  "rate": "2"
+                }
+              ]
+            },
+            {
+              "id": "openai:responses:output_tokens",
+              "plans": [
+                {
+                  "unit": "millionTokens",
+                  "rate": "8"
+                }
+              ]
+            },
+            {
+              "id": "openai:responses:cached_tokens",
+              "plans": [
+                {
+                  "unit": "millionTokens",
+                  "rate": "0.04"
+                }
+              ]
+            },
+            {
+              "id": "anthropic:messages:input_tokens",
+              "plans": [
+                {
+                  "unit": "millionTokens",
+                  "rate": "2"
+                }
+              ]
+            },
+            {
+              "id": "anthropic:messages:output_tokens",
+              "plans": [
+                {
+                  "unit": "millionTokens",
+                  "rate": "8"
+                }
+              ]
+            },
+            {
+              "id": "anthropic:messages:cache_creation_input_tokens",
+              "plans": [
+                {
+                  "unit": "millionTokens",
+                  "rate": "0"
+                }
+              ]
+            },
+            {
+              "id": "anthropic:messages:cache_read_input_tokens",
               "plans": [
                 {
                   "unit": "millionTokens",

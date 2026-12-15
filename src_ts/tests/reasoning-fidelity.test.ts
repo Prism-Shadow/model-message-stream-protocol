@@ -809,7 +809,8 @@ describe("DeepSeek reasoning on the summary channel", () => {
 // thinking and a tool call), trimmed to two deltas per item, the response lifecycle events kept.
 // OpenRouter's items carry no encrypted_content, and it names the call again on
 // function_call_arguments.done; DeepSeek and TokenDance add a message item before the call whose
-// phase goes from "final_answer" when added to "commentary" when done.
+// phase goes from "final_answer" when added to "commentary" when done. TokenDance is captured twice:
+// its dated id and its deepseek-flash-latest alias, which reports the same upstream model.
 interface DeepseekReasoningTextCapture {
   endpoint: string;
   model: string;
@@ -879,6 +880,33 @@ const DEEPSEEK_REASONING_TEXT_CAPTURES: DeepseekReasoningTextCapture[] = [
       cached_tokens: 0,
       output_tokens: 249,
       reasoning_tokens: 167,
+    },
+  },
+  {
+    endpoint: "TokenDance deepseek-flash-latest",
+    model: "deepseek-flash-latest",
+    baseUrl: "https://tokendance.space/gateway/v1",
+    responseId: "5ffaa97e-2f77-4e17-9fdb-cd70b42943db",
+    responseModel: "deepseek-flash",
+    reasoningId: "533d8a6c-cf37-4b80-ad71-9283ede40608",
+    encryptedContent: "5ffaa97e-2f77-4e17-9fdb-cd70b42943db-0",
+    thoughtDeltas: [
+      "Need compute arrival time step by step: 09:47 + 3h38 = 13:25.",
+      " Then call get_weather Hangzhou.",
+    ],
+    message: {
+      id: "6f2d027d-66e5-46bd-9ca7-799768149b3a",
+      deltas: ["Arrival time: ", "**13:25**."],
+    },
+    callItemId: "7272c095-e071-43dd-918b-42c1ab109cfe",
+    callId: "call_00_CkJLt0RDOCv0bYd7p4xf1049",
+    argumentDeltas: ['{"location": ', '"Hangzhou"}'],
+    repeatsCallName: false,
+    usage: {
+      input_tokens: 356,
+      cached_tokens: 128,
+      output_tokens: 171,
+      reasoning_tokens: 90,
     },
   },
   {

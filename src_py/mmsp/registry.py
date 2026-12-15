@@ -2840,7 +2840,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "context_window": 1000000,
         "pricing": _usd(3.0, 15.0, cached=0.3, tool=0.01),
     },
-    # --- TokenDance (80 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
+    # --- TokenDance (81 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
     # catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the rows added or
     # repriced since naming their read date). The `items` rate is what TokenDance bills, below the
     # `reference` price the catalog shows beside some models. Each row's client speaks a protocol
@@ -2857,6 +2857,18 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         # thought as reasoning_text and takes reasoning.effort from none to max, so the row takes
         # deepseek-official, as api.deepseek.com does
         "model": "deepseek-v4.1-flash-1214",
+        "base_url": _TOKENDANCE,
+        "client": "deepseek-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _cny(1.0, 4.0, cached=0.02),
+    },
+    {
+        # the gateway's alias for DeepSeek's newest Flash, DeepSeek-V4.1-Flash-1214 as of
+        # 2026-12-14 by its catalog description; priced, scheduled and served exactly as the row
+        # above, and a live call reports the same upstream model, deepseek-flash
+        "model": "deepseek-flash-latest",
         "base_url": _TOKENDANCE,
         "client": "deepseek-official",
         "input_modalities": ["Text", "Image"],

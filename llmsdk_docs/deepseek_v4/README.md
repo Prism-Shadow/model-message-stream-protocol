@@ -19,7 +19,7 @@ The `docs/` folder contains focused guides for DeepSeek API features:
 - [tool-calls.md](./docs/tool-calls.md) - Tool calling, thinking-mode tool calls, and strict mode
 - [models-and-pricing.zh.md](./docs/models-and-pricing.zh.md) - Models and prices (retrieved 2026-12-14): `deepseek-flash` is DeepSeek-V4.1-Flash-1214 with image input, at unchanged prices; the retired `deepseek-v4-flash` and `deepseek-v4-flash-vision-exp` names are served by it
 - [updates-v4.1-flash-1214.zh.md](./docs/updates-v4.1-flash-1214.zh.md) - The 2026-12-14 changelog entry: `deepseek-flash` moved to DeepSeek-V4.1-Flash-1214, calls and prices unchanged
-- [gateways-v4.1-flash-1214.md](./docs/gateways-v4.1-flash-1214.md) - OpenRouter's endpoint list and TokenDance's catalog record for `deepseek-v4.1-flash-1214` (retrieved 2026-12-14)
+- [gateways-v4.1-flash-1214.md](./docs/gateways-v4.1-flash-1214.md) - OpenRouter's endpoint list and TokenDance's catalog records for `deepseek-v4.1-flash-1214` and `deepseek-flash-latest` (retrieved 2026-12-14)
 
 ## Notes
 

@@ -46,7 +46,7 @@ Use exact model IDs, and pass the model's client type as `clientType`. If a mode
 | DeepSeek V4 | Official | `deepseek-flash`, `deepseek-v4-pro` | `deepseek-official` | `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` |
 | DeepSeek V4 | OpenRouter | `deepseek/deepseek-v4.1-flash`, `deepseek/deepseek-v4.1-flash-1214`, `deepseek/deepseek-v4.1-flash-1017`, `deepseek/deepseek-v4-pro`, `deepseek/deepseek-v4-flash` | `deepseek-official` | `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` |
 | DeepSeek V4 | SiliconFlow | `deepseek-ai/DeepSeek-V4.1-Flash`, `deepseek-ai/DeepSeek-V4-Pro`, `deepseek-ai/DeepSeek-V4-Flash` | `openai-chat` | `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` |
-| DeepSeek V4 | TokenDance | `deepseek-v4.1-flash-1214` | `deepseek-official` | `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` (`https://tokendance.space/gateway/v1`) |
+| DeepSeek V4 | TokenDance | `deepseek-v4.1-flash-1214`, `deepseek-flash-latest` | `deepseek-official` | `DEEPSEEK_API_KEY` | `DEEPSEEK_BASE_URL` (`https://tokendance.space/gateway/v1`) |
 | DeepSeek V4 | TokenDance | `deepseek-v4.1-flash`, `deepseek-v4-flash-0731` | `openai-responses` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` (`https://tokendance.space/gateway/v1`) |
 | DeepSeek V4 | TokenDance | `deepseek-v4.1-flash-1017` | `ant-messages` | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL` (`https://tokendance.space/gateway`) |
 | DeepSeek V4 | TokenDance | `deepseek-v4-pro` | `openai-chat` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` (`https://tokendance.space/gateway/v1`) |
