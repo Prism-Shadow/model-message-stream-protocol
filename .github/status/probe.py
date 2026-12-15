@@ -426,7 +426,11 @@ async def probe_target(
     secrets: list[str],
     semaphore: asyncio.Semaphore,
 ) -> dict[str, Any]:
-    """Sample one target and summarize it in the latest.json entry shape, plus its samples."""
+    """Sample one target and summarize it in the latest.json entry shape, plus its samples.
+
+    A client that cannot be built, or an answer the probe fails to measure or judge, fails this
+    target's completion with the error; the run and the other targets go on.
+    """
     entry: dict[str, Any] = {
         "model": target["model"],
         "client": target["client"],
@@ -461,7 +465,11 @@ async def probe_target(
         except Exception as exc:
             errors.append(describe_error(exc, secrets))
         else:
-            entry["samples"].append(await probe_sample(client, settings["prompt"], sent, expect, secrets))
+            try:
+                entry["samples"].append(await probe_sample(client, settings["prompt"], sent, expect, secrets))
+            except Exception as exc:
+                # probe_answer records a failed request; this is the probe failing to measure or judge an answer
+                errors.append(describe_error(exc, secrets))
 
     for sample in entry["samples"]:
         if sample["usage"] is not None:
