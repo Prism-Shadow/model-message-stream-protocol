@@ -487,9 +487,9 @@
       "2026-12-16": {
         "status": "up",
         "ok": 1,
-        "ttft_ms": 657,
-        "tps": 256.4,
-        "cost_usd": 0.00028187,
+        "ttft_ms": 1364,
+        "tps": 248.9,
+        "cost_usd": 0.0003853,
         "error": null,
         "checks": {
           "completion": {
@@ -1727,11 +1727,11 @@
         "samples": 1
       },
       "2026-12-16": {
-        "status": "up",
+        "status": "degraded",
         "ok": 1,
-        "ttft_ms": 2316,
-        "tps": 56.7,
-        "cost_usd": 6.521e-05,
+        "ttft_ms": 2764,
+        "tps": 27.4,
+        "cost_usd": 7.997e-05,
         "error": null,
         "checks": {
           "completion": {
@@ -1740,9 +1740,9 @@
             "reason": null
           },
           "thinking": {
-            "pass": 1,
+            "pass": 0,
             "of": 1,
-            "reason": null
+            "reason": "no_thinking"
           },
           "tool_args": {
             "pass": 1,
@@ -2053,9 +2053,9 @@
       "2026-12-16": {
         "status": "up",
         "ok": 1,
-        "ttft_ms": 1403,
-        "tps": 114.8,
-        "cost_usd": 0.00018909,
+        "ttft_ms": 1434,
+        "tps": 110.8,
+        "cost_usd": 0.00030711,
         "error": null,
         "checks": {
           "completion": {
@@ -2651,9 +2651,9 @@
       "2026-12-16": {
         "status": "up",
         "ok": 1,
-        "ttft_ms": 2766,
-        "tps": 390.7,
-        "cost_usd": 0.0023865,
+        "ttft_ms": 8217,
+        "tps": 205.8,
+        "cost_usd": 0.0025065,
         "error": null,
         "checks": {
           "completion": {
@@ -2705,9 +2705,9 @@
       "2026-12-16": {
         "status": "up",
         "ok": 1,
-        "ttft_ms": 1205,
-        "tps": 273.3,
-        "cost_usd": 0.00033959,
+        "ttft_ms": 1389,
+        "tps": 258.0,
+        "cost_usd": 0.0002773,
         "error": null,
         "checks": {
           "completion": {
@@ -2759,9 +2759,9 @@
       "2026-12-16": {
         "status": "up",
         "ok": 1,
-        "ttft_ms": 1205,
-        "tps": 231.6,
-        "cost_usd": 0.00030114,
+        "ttft_ms": 1913,
+        "tps": 180.5,
+        "cost_usd": 0.00046971,
         "error": null,
         "checks": {
           "completion": {
@@ -2813,9 +2813,9 @@
       "2026-12-16": {
         "status": "up",
         "ok": 1,
-        "ttft_ms": 1311,
-        "tps": 207.5,
-        "cost_usd": 8.768e-05,
+        "ttft_ms": 1125,
+        "tps": 163.3,
+        "cost_usd": 0.00025501,
         "error": null,
         "checks": {
           "completion": {
@@ -2867,9 +2867,9 @@
       "2026-12-16": {
         "status": "up",
         "ok": 1,
-        "ttft_ms": 2549,
-        "tps": 407.1,
-        "cost_usd": 0.0004462,
+        "ttft_ms": 2753,
+        "tps": 368.3,
+        "cost_usd": 0.0006637,
         "error": null,
         "checks": {
           "completion": {
