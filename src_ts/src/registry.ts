@@ -4459,7 +4459,7 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     context_window: 262144,
     pricing: usd(0.248, 1.485),
   },
-  // --- Penguin Go (16 rows; key PENGUIN_GO_API_KEY; ids, context windows, image input and the
+  // --- Penguin Go (17 rows; key PENGUIN_GO_API_KEY; ids, context windows, image input and the
   // relay's list prices from the penguin-harness catalog, which carries the owner-confirmed relay
   // prices of 2026-10-14, read 2026-10-24, the eight rows added 2026-11-28 read that day; the
   // prices checked against the relay's own catalog, https://go.penguin.ooo/api/client/models,
@@ -4535,6 +4535,18 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
   },
   {
     model: "deepseek-flash",
+    base_url: PENGUIN_GO,
+    client: "mmsp",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: cny(1.0, 4.0, { cached: 0.02 }),
+  },
+  {
+    // id, context window, image input and peak list price (¥2 input, ¥8 output, ¥0.04 cache
+    // read) from the relay's catalog, read with a key 2026-12-16, stored at the off-peak half
+    // like the row above; its running 40% discount is not recorded
+    model: "deepseek-v4.1-flash-1017",
     base_url: PENGUIN_GO,
     client: "mmsp",
     input_modalities: ["Text", "Image"],
