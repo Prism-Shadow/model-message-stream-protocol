@@ -80,7 +80,7 @@ export const STRINGS = {
       // a price set's modalities, as a price's tooltip and the kit list them; a call is priced per call
       price: { text: "text", image: "image", video: "video", audio: "audio", tool: "per call" },
       // the tag before a column's figure where the set has no text price
-      priceTag: { image: "img", video: "video", audio: "audio", tool: "call" },
+      priceTag: { image: "image", video: "video", audio: "audio", tool: "call" },
       // the thinking cell: the header's legend for the accent the default takes, the levels in words
       // (the cell's hidden text and the kit dialog), and the tooltip's rows
       thinking: {
@@ -227,7 +227,7 @@ export const STRINGS = {
       },
       modality: { Text: "文本", Image: "图像", Video: "视频", Audio: "音频", Embed: "向量", Web: "网页", in: "输入", out: "输出" },
       price: { text: "文本", image: "图像", video: "视频", audio: "音频", tool: "每次调用" },
-      priceTag: { image: "图", video: "视频", audio: "音频", tool: "次" },
+      priceTag: { image: "图像", video: "视频", audio: "音频", tool: "次" },
       thinking: {
         unit: "默认",
         off: "关闭",
