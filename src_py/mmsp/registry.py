@@ -1266,14 +1266,15 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "thinking_levels": [],
     },
     {
-        # the quoted OpenInference endpoint (fp4), no discount; DeepSeek serves none for this id
+        # the quoted Wafer endpoint (wafer/us, mxfp4), no discount; DeepSeek serves none for this id
+        # (read 2026-12-15)
         "model": "deepseek/deepseek-v4.1-flash",
         "base_url": _OPENROUTER,
         "client": "deepseek-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.02, 1.0, cached=0.015),
+        "pricing": _usd(0.05, 0.48, cached=0.018),
     },
     {
         # DeepSeek's own endpoint (read 2026-12-14); its weekday peak hours (UTC 01:00-04:00,
@@ -1738,15 +1739,15 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(2.0, 10.0, cached=0.2),
     },
     {
-        # the quoted InferenceNet endpoint (fp4), no discount; Moonshot AI's own bills $3 input, $15
-        # output, $0.30 cache read
+        # the quoted Wafer endpoint (mxfp4), no discount; Moonshot AI's own bills $3 input, $15
+        # output, $0.30 cache read (read 2026-12-15)
         "model": "moonshotai/kimi-k3",
         "base_url": _OPENROUTER,
         "client": "moonshot-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.239, 10.8, cached=0.21),
+        "pricing": _usd(0.192, 15.9, cached=0.182),
     },
     {
         # the quoted Inceptron endpoint (int4), no discount; Moonshot AI's own bills $0.95 input, $4
@@ -2496,15 +2497,15 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(0.15, 0.5, cached=0.03),
     },
     {
-        # the quoted Wafer endpoint, no discount; Z.AI's own bills $1.4 input, $4.4 output, $0.26
-        # cache read
+        # the quoted CoreWeave endpoint (fp4), no discount; Z.AI's own bills $1.4 input, $4.4
+        # output, $0.26 cache read (read 2026-12-15)
         "model": "z-ai/glm-5.2",
         "base_url": _OPENROUTER,
         "client": "zai-official",
         "input_modalities": ["Text"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(0.0341, 7.0, cached=0.033),
+        "pricing": _usd(0.62, 2.42, cached=0.14),
     },
     {
         "model": "z-ai/glm-5.1",
@@ -4399,20 +4400,23 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
     },
     # --- Penguin Go (16 rows; key PENGUIN_GO_API_KEY; ids, context windows, image input and the
     # relay's list prices from the penguin-harness catalog, which carries the owner-confirmed relay
-    # prices of 2026-10-14, read 2026-10-24, the eight rows added 2026-11-28 read that day;
-    # unverified: no live call was made, for want of a key). Prism Shadow's MMSP relay, reached
+    # prices of 2026-10-14, read 2026-10-24, the eight rows added 2026-11-28 read that day; the
+    # prices checked against the relay's own catalog, https://go.penguin.ooo/api/client/models,
+    # read with a key 2026-12-15, which states one flat price per set and a row's list price in
+    # `listPricing` where a promotion runs). Prism Shadow's MMSP relay, reached
     # through the mmsp client; it lists its models only to a key holder. The DeepSeek chat rows store
     # the off-peak rate, half the peak price billed in DeepSeek's weekday windows (Beijing
     # 9:00-12:00, 14:00-18:00).
     {
-        # the relay's list price for this row and the next two is Google's introductory rate
+        # the relay's catalog price is Google's standard rate, the introductory half price having
+        # ended 2026-11-30; on the next two rows it is still Google's introductory rate
         "model": "gemini-4-argon",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1048576,
-        "pricing": _usd(2.0, 10.0, cached=0.1),
+        "pricing": _usd(4.0, 20.0, cached=0.2),
     },
     {
         "model": "gemini-3.8-flash",
@@ -4497,21 +4501,25 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(1.5, 7.5, image={"response": 30.0}),
     },
     {
-        # the catalog carries one output rate, for text, thinking and video alike
+        # Google's prices by modality, as on the gemini-official row: $1.50 input, $9 text output and
+        # thinking, $12 video output; the relay's catalog states one flat $12 output rate, which
+        # cannot say the split (owner decision 2026-12-16); context window from the relay's catalog
         "model": "gemini-omni-1.2-flash",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Video"],
-        "pricing": _usd(1.5, 12.0),
+        "context_window": 131072,
+        "pricing": _usd(1.5, 9.0, video={"response": 12.0}),
     },
     {
+        # the relay's catalog bills a cache hit at 0, on this row and the next
         "model": "gemini-3.8-flash-tts",
         "base_url": _PENGUIN_GO,
         "client": "mmsp",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _usd(0.5, None, audio={"response": 9.0}),
+        "pricing": _usd(0.5, None, cached=0.0, audio={"response": 9.0}),
     },
     {
         # the relay counts the billed characters as text prompt tokens, and the billed audio seconds on the
@@ -4521,7 +4529,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "client": "mmsp",
         "input_modalities": ["Text"],
         "output_modalities": ["Audio"],
-        "pricing": _cny(300.0, None, audio={"response": 0.0}),
+        "pricing": _cny(300.0, None, cached=0.0, audio={"response": 0.0}),
     },
     {
         "model": "deepseek-asr",
