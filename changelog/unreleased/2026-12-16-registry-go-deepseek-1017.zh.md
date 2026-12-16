@@ -3,6 +3,7 @@
 - **Date:** 2026-12-16
 - **Type:** feature
 - **Scope:** `registry`, `tests`
+- **PR:** [#402](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/402)
 
 [English](2026-12-16-registry-go-deepseek-1017.md)
 
