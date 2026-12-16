@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** fix
 - **Scope:** `site`
+- **PR:** [#400](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/400)
 
 [中文版](2026-12-15-site-image-price-tag.zh.md)
 
