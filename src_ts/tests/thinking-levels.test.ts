@@ -401,28 +401,21 @@ describe("thinking levels of the catalog", () => {
   });
 
   test("a Penguin Go row lists the levels of the same model on its vendor's endpoint", () => {
-    // without a vendor row for the id, another gateway's row of the same id stands in; with none
-    // either, the Go row lists no levels
-    const elsewhere = rows.filter(
-      (row) => !row.base_url.includes("go.penguin.ooo"),
-    );
+    // without a vendor row for the id, the levels the vendor's own client derives for it stand in
     const official = new Map(
-      elsewhere.map((row) => [`${row.model}|${row.client}`, row]),
+      rows
+        .filter((row) => !row.base_url.includes("go.penguin.ooo"))
+        .map((row) => [`${row.model}|${row.client}`, row]),
     );
     const wrong: string[] = [];
     for (const row of rows.filter((entry) => entry.client === "mmsp")) {
-      const vendor = official.get(
-        `${row.model}|${routedClientType(row.model, null)}`,
-      );
-      const fields = (entry: typeof row | undefined) =>
-        canonical(entry?.thinking ?? null);
-      const peers =
+      const vendorClient = routedClientType(row.model, null);
+      const vendor = official.get(`${row.model}|${vendorClient}`);
+      const expected =
         vendor !== undefined
-          ? [vendor]
-          : elsewhere.filter((entry) => entry.model === row.model);
-      if (peers.length === 0) {
-        if (row.thinking !== undefined) wrong.push(row.model);
-      } else if (peers.every((peer) => fields(peer) !== fields(row))) {
+          ? vendor.thinking
+          : thinkingInfo(row.model, vendorClient);
+      if (canonical(expected ?? null) !== canonical(row.thinking ?? null)) {
         wrong.push(row.model);
       }
     }

@@ -281,25 +281,18 @@ async def test_an_openai_chat_row_is_sent_reasoning_effort_for_the_levels_it_lis
 
 
 def test_a_penguin_go_row_lists_the_levels_of_the_same_model_on_its_vendor_s_endpoint():
-    # without a vendor row for the id, another gateway's row of the same id stands in; with none
-    # either, the Go row lists no levels
+    # without a vendor row for the id, the levels the vendor's own client derives for it stand in
     rows = list_supported_models()
-    elsewhere = [row for row in rows if "go.penguin.ooo" not in row["base_url"]]
-    official = {f"{row['model']}|{row['client']}": row for row in elsewhere}
-
-    def fields(entry: dict[str, Any] | None) -> Any:
-        return (entry or {}).get("thinking")
+    official = {f"{row['model']}|{row['client']}": row for row in rows if "go.penguin.ooo" not in row["base_url"]}
 
     wrong = []
     for row in rows:
         if row["client"] != "mmsp":
             continue
-        vendor = official.get(f"{row['model']}|{routed_client_type(row['model'], None)}")
-        peers = [vendor] if vendor is not None else [entry for entry in elsewhere if entry["model"] == row["model"]]
-        if not peers:
-            if "thinking" in row:
-                wrong.append(row["model"])
-        elif all(fields(peer) != fields(row) for peer in peers):
+        vendor_client = routed_client_type(row["model"], None)
+        vendor = official.get(f"{row['model']}|{vendor_client}")
+        expected = vendor.get("thinking") if vendor is not None else thinking_info(row["model"], vendor_client)
+        if expected != row.get("thinking"):
             wrong.append(row["model"])
     assert wrong == []
 
