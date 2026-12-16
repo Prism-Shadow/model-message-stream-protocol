@@ -3,6 +3,7 @@
 - **Date:** 2026-12-15
 - **Type:** fix
 - **Scope:** `registry`
+- **PR:** [#401](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/401)
 
 [English](2026-12-15-registry-price-audit.md)
 
