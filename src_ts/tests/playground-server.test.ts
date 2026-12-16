@@ -12,7 +12,9 @@
 // See the License for the specific language governing permissions and
 // limitations under the License.
 
+import { once } from "events";
 import * as fs from "fs";
+import http from "http";
 import * as net from "net";
 import * as os from "os";
 import * as path from "path";
@@ -120,6 +122,22 @@ async function listModels(
   };
 }
 
+/**
+ * Records the HTTP servers created from here on but supertest's, so that a test can ask the MMSP
+ * server the playground starts whether it closed. A request to its port cannot tell: the port is
+ * free once the server closes, and a test file running beside this one may listen there by then.
+ */
+function watchServers(): () => http.Server[] {
+  const created = jest.spyOn(http, "createServer");
+  // supertest serves the playground app on a server of its own for each request
+  return () =>
+    created.mock.calls.flatMap((args, i) =>
+      (args[0] as unknown) === app
+        ? []
+        : [created.mock.results[i].value as http.Server],
+    );
+}
+
 let savedEnv: Record<string, string | undefined> = {};
 let log: jest.SpiedFunction<typeof console.log>;
 
@@ -138,7 +156,8 @@ beforeEach(() => {
 
 afterEach(async () => {
   await stop();
-  log.mockRestore();
+  // the console spy, and the servers a test watched
+  jest.restoreAllMocks();
   for (const [name, value] of Object.entries(savedEnv)) {
     if (value === undefined) {
       delete process.env[name];
@@ -622,6 +641,7 @@ describe("Playground server page", () => {
       ],
     });
     const view = ((await savedBody()) as { config: unknown }).config;
+    const servers = watchServers();
 
     // the body is ignored: the saved file is what runs
     const started = await request(app)
@@ -652,13 +672,18 @@ describe("Playground server page", () => {
     });
     expect((await fetch(`${baseUrl}/metrics`)).status).toBe(200);
     expect(await status()).toEqual(started.body);
+    const [server, ...others] = servers();
+    expect(others).toEqual([]);
+    expect((server.address() as net.AddressInfo).port).toBe(port);
+    const closed = once(server, "close");
 
     const stopped = await stop();
 
     expect(stopped.status).toBe(200);
     expect(stopped.body).toEqual({ running: false });
     expect(await status()).toEqual({ running: false });
-    await expect(fetch(`${baseUrl}/models`)).rejects.toThrow();
+    expect(server.listening).toBe(false);
+    await closed;
   });
 
   test("start and stop print the console lines", async () => {
@@ -814,8 +839,11 @@ describe("Playground server page", () => {
 
   test("restart applies the saved table", async () => {
     await saved({ models: [row()] });
+    const servers = watchServers();
     const first = await start();
     expect(first.status).toBe(200);
+    const [firstServer] = servers();
+    const firstClosed = once(firstServer, "close");
     await saved({ models: [row({ server_model_id: "renamed" })] });
 
     // a save alone changes nothing that runs
@@ -832,9 +860,8 @@ describe("Playground server page", () => {
       ids: ["renamed"],
     });
     expect(await status()).toEqual(restarted.body);
-    if (restarted.body.port !== first.body.port) {
-      await expect(fetch(`${first.body.base_url}/models`)).rejects.toThrow();
-    }
+    expect(firstServer.listening).toBe(false);
+    await firstClosed;
     expect(log.mock.calls.map(([line]) => line)).toContain(
       `Stopped MMSP server at ${first.body.base_url}`,
     );
