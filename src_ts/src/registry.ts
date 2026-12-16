@@ -4562,13 +4562,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: usd(1.5, 7.5, { image: { response: 30.0 } }),
   },
   {
-    // the catalog carries one output rate, for text, thinking and video alike
+    // Google's prices by modality, as on the gemini-official row: $1.50 input, $9 text output and
+    // thinking, $12 video output; the relay's catalog states one flat $12 output rate, which
+    // cannot say the split (owner decision 2026-12-16); context window from the relay's catalog
     model: "gemini-omni-1.2-flash",
     base_url: PENGUIN_GO,
     client: "mmsp",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Video"],
-    pricing: usd(1.5, 12.0),
+    context_window: 131072,
+    pricing: usd(1.5, 9.0, { video: { response: 12.0 } }),
   },
   {
     // the relay's catalog bills a cache hit at 0, on this row and the next

@@ -17,6 +17,8 @@
   | `gemini-3.8-flash-tts` | 缓存读取按输入价 $0.50 计 | 缓存读取 $0 |
   | `deepseek-tts` | 缓存读取按输入价 ¥300 计 | 缓存读取 ¥0 |
 
+- Penguin Go 的 `gemini-omni-1.2-flash` 行改用 Google 的分模态价格（即其 `gemini-official` 行的价格）：输入 $1.50，文本输出与思考 $9，视频输出 $12，取代三者统一的 $12 输出价；中继目录给出的是统一的 $12。该行补上目录中的上下文窗口 131,072。
+
 - 三个 OpenRouter 行改用实时模型 API 报价的 endpoint，读自 `https://openrouter.ai/api/v1/models` 与各模型的 `/endpoints` 列表（2026-12-15）；三者均无折扣：
 
   | 行 | 报价 endpoint | 修改前 | 修改后 |

@@ -17,6 +17,8 @@
   | `gemini-3.8-flash-tts` | cache read at the $0.50 input price | cache read $0 |
   | `deepseek-tts` | cache read at the ¥300 input price | cache read ¥0 |
 
+- The Penguin Go `gemini-omni-1.2-flash` row took Google's prices by modality, those of its `gemini-official` row: $1.50 input, $9 text output and thinking, $12 video output, in place of one $12 output rate for all three; the relay's catalog states the one $12 rate. The row gained the catalog's context window, 131,072.
+
 - Three OpenRouter rows took the endpoint the live models API quotes, read from `https://openrouter.ai/api/v1/models` and each model's `/endpoints` list on 2026-12-15; none of the three runs a discount:
 
   | Row | Quoted endpoint | Before | After |
