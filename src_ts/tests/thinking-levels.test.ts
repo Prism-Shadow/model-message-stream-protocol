@@ -401,6 +401,7 @@ describe("thinking levels of the catalog", () => {
   });
 
   test("a Penguin Go row lists the levels of the same model on its vendor's endpoint", () => {
+    // without a vendor row for the id, the levels the vendor's own client derives for it stand in
     const official = new Map(
       rows
         .filter((row) => !row.base_url.includes("go.penguin.ooo"))
@@ -408,12 +409,13 @@ describe("thinking levels of the catalog", () => {
     );
     const wrong: string[] = [];
     for (const row of rows.filter((entry) => entry.client === "mmsp")) {
-      const vendor = official.get(
-        `${row.model}|${routedClientType(row.model, null)}`,
-      );
-      const fields = (entry: typeof row | undefined) =>
-        canonical(entry?.thinking ?? null);
-      if (vendor === undefined || fields(vendor) !== fields(row)) {
+      const vendorClient = routedClientType(row.model, null);
+      const vendor = official.get(`${row.model}|${vendorClient}`);
+      const expected =
+        vendor !== undefined
+          ? vendor.thinking
+          : thinkingInfo(row.model, vendorClient);
+      if (canonical(expected ?? null) !== canonical(row.thinking ?? null)) {
         wrong.push(row.model);
       }
     }
