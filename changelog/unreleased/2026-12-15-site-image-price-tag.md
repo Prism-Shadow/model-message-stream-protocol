@@ -1,4 +1,4 @@
-# Models page: the image price tag in full
+# Models page: the Chinese image price tag in full
 
 - **Date:** 2026-12-15
 - **Type:** fix
@@ -9,4 +9,4 @@
 
 ## What changed
 
-- The tag before a price that is an image price, where a set has no text price, read 「图像」 on `/zh/models/` instead of 「图」 and `image` on `/models/` instead of `img`, the whole word like the video and audio tags beside it and the image modality's name in the price tooltip; the per-call tag stayed 「次」 / `call`.
+- On `/zh/models/`, the tag before a price that is an image price, where a set has no text price, read 「图像」 instead of 「图」, the whole word like the 「视频」 and 「音频」 tags beside it and the image modality's name in the price tooltip; the per-call tag stayed 「次」, and the English page kept `img`.

@@ -80,7 +80,7 @@ export const STRINGS = {
       // a price set's modalities, as a price's tooltip and the kit list them; a call is priced per call
       price: { text: "text", image: "image", video: "video", audio: "audio", tool: "per call" },
       // the tag before a column's figure where the set has no text price
-      priceTag: { image: "image", video: "video", audio: "audio", tool: "call" },
+      priceTag: { image: "img", video: "video", audio: "audio", tool: "call" },
       // the thinking cell: the header's legend for the accent the default takes, the levels in words
       // (the cell's hidden text and the kit dialog), and the tooltip's rows
       thinking: {
