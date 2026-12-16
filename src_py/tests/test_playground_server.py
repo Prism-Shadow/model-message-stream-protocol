@@ -15,6 +15,7 @@
 import json
 import re
 import socket
+import threading
 import urllib.error
 import urllib.request
 from pathlib import Path
@@ -22,6 +23,7 @@ from typing import Any
 
 import pytest
 from flask.testing import FlaskClient
+from werkzeug.serving import BaseWSGIServer
 from werkzeug.test import TestResponse
 
 from mmsp.abort_signal import AbortSignal
@@ -101,6 +103,28 @@ def _model_ids(base_url: str, headers: dict[str, str] | None = None) -> list[str
     request = urllib.request.Request(base_url + "/models", headers=headers or {})
     with urllib.request.urlopen(request, timeout=5) as response:
         return [model["id"] for model in json.load(response)["data"]]
+
+
+def _serving() -> tuple[BaseWSGIServer, list[threading.Thread]]:
+    """The server the playground runs, and the threads running an accept loop, which it names "mmsp-server"."""
+    running = playground._mmsp_server
+    assert running is not None
+    threads = [thread for thread in threading.enumerate() if thread.name == "mmsp-server"]
+    assert threads
+    return running.http_server, threads
+
+
+def _assert_closed(server: BaseWSGIServer, threads: list[threading.Thread]) -> None:
+    """
+    Assert from the server itself that it closed: its accept loop ended and its listening socket is closed.
+
+    Not by a request to its port: the port is free once the server closes, and under pytest -n a test in
+    another worker may listen there by the time the request is sent.
+    """
+    for thread in threads:
+        thread.join(timeout=5)
+    assert [thread for thread in threads if thread.is_alive()] == []
+    assert server.socket.fileno() == -1
 
 
 def test_server_page_is_served(client: FlaskClient):
@@ -509,13 +533,14 @@ def test_start_serves_the_saved_table_and_stop_closes_it(client: FlaskClient):
         assert metrics.status == 200
         assert [model["id"] for model in json.load(metrics)["models"]] == ["gpt-5.5", "claude"]
     assert _status(client) == status
+    server, threads = _serving()
+    assert server.port == port
 
     stopped = client.post("/server/api/stop", json={})
     assert stopped.status_code == 200
     assert stopped.get_json() == {"running": False}
     assert _status(client) == {"running": False}
-    with pytest.raises(urllib.error.URLError):
-        _model_ids(status["base_url"])
+    _assert_closed(server, threads)
 
 
 def test_metrics_are_read_in_process(client: FlaskClient, tmp_path: Path):
@@ -634,6 +659,7 @@ def test_stop_when_stopped_is_fine(client: FlaskClient):
 def test_restart_applies_the_saved_table(client: FlaskClient, capsys: pytest.CaptureFixture[str]):
     _save(client, [_row()])
     first = _start(client).get_json()
+    first_server = _serving()
     saved = _save(client, [_row(model_id="gpt-5.6", server_model_id="gpt-5.6")], api_keys=["srv"]).get_json()
     capsys.readouterr()
 
@@ -646,8 +672,7 @@ def test_restart_applies_the_saved_table(client: FlaskClient, capsys: pytest.Cap
     assert status["config"] == saved["config"]
     assert _status(client) == status
     assert _model_ids(status["base_url"], {"Authorization": "Bearer srv"}) == ["gpt-5.6"]
-    with pytest.raises(urllib.error.URLError):
-        _model_ids(first["base_url"])
+    _assert_closed(*first_server)
     assert capsys.readouterr().out == (
         f"Stopped MMSP server at {first['base_url']}\n"
         f"Starting MMSP server at {status['base_url']}\n"
