@@ -3,7 +3,7 @@
 - Feature Name: `message_requests`
 - Start Date: 2026-10-24
 - RFC PR: [#301](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/301)
-- Updated by: [#308](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/308), [#313](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/313), [#316](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/316), [#318](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/318), [#326](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/326), [#330](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/330), [#336](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/336), [#339](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/339), [#349](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/349), [#353](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/353), [#356](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/356), [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365), [#378](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/378), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381)
+- Updated by: [#308](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/308), [#313](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/313), [#316](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/316), [#318](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/318), [#326](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/326), [#330](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/330), [#336](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/336), [#339](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/339), [#349](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/349), [#353](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/353), [#356](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/356), [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365), [#378](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/378), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381), [#403](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/403)
 - Kind: spec
 
 [English](MMSP-RFC-0003-message-requests.md)
@@ -36,6 +36,7 @@
 | 2026-12-09（[#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365)） | **按模态计量**：依负责人决定（「cached tokens、prompt tokens、thoughts tokens、responses tokens 都要用同一种数据结构表示，都要有模态结构在里面」），每个用量分桶都是 `ModalityCounts`（`text`、`image`、`video`、`audio`、`tool`）；`thoughts_tokens` 只含思考，回答的文本与媒体按模态计入 `response_tokens`，DeepSeek Search/Fetch 计费的请求作为调用次数计入 `response_tokens.tool`，不再每次记 1,000 个提示 token，按张计费的参考图每张记 1,000 个 `prompt_tokens.image`（[MMSP-RFC-0012](MMSP-RFC-0012-thinking-priced-as-output.zh.md#3-按模态计量) §3）。更新 §3.2、§4.2 与 §5。 |
 | 2026-12-11 ([#378](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/378), [#377](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/377)) | **已知事件中的未知内容**：服务 DeepSeek 的某网关以 `response.reasoning_summary_text.*` 流式输出思考，而 api.deepseek.com 发送的是 `response.reasoning_text.*`；只读取前者的客户端在没有任何报错的情况下丢弃了思考，思考因此从未被回放，单轮缓存命中率从 80% 跌到 57%（[说明](https://github.com/Prism-Shadow/self-evolving-agent-daily/pull/6)）。已知事件中的未知条目、块、delta 类型与 delta 字段自此一律视为不认识的事件，客户端须逐一列明它不读取的内容。修订 §4.1。 |
 | 2026-12-11 ([#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381)) | **视频生成（`dashscope-video`）**：DashScope 的异步视频合成成为媒体端点：每条消息创建一个任务，各文本内容项拼接为提示词，每个图片和音频内容项作为参考发送；创建请求不得重试，因为重试会创建并计费第二个任务；每 15 秒查询一次任务，30 分钟后放弃；视频按每秒 `1,000` 计入 `response_tokens.video`，文本、图片和音频以外的内容项抛出 `UnsupportedContentError`（§3.2）。 |
+| 2026-12-16 ([#403](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/403)) | 请求 `gemini-omni-1.2-flash` 生成 `3:4` 视频时，调用方只看到了 HTTP 400，为定位原因反复生成视频。§6.4 改由客户端在发出请求前校验 **Gemini Omni 视频参数**。 |
 
 ## 2. Conventions and Terminology
 
@@ -121,7 +122,7 @@
 ### 6.2 没有对应设置的值
 
 - **不支持的值与忽略的键**：客户端无法为目标模型发送的 `UniConfig` 值，必须在请求发出前抛出指明客户端与参数的 `UnsupportedParameterError`；客户端用不上的键直接忽略。`thinking_level` 是唯一例外（§6.3）。
-- **`video_config`**：仅发给 Gemini Omni；对其他模型 `google-official` 抛出异常，无视频模型的客户端忽略它。
+- `google-official` 只向 Gemini Omni 发送 **`video_config`**，对其他模型抛出 `UnsupportedParameterError`。没有视频模型的客户端忽略此参数。
 - **Gemini Omni 上的 `max_tokens`**：不发送给 Gemini Omni，因为视频本身的 token 计入 Google 的 `max_output_tokens`（默认视频为 57,920），按文本设定的上限会在视频生成后才失败。
 
 ### 6.3 思考等级
@@ -143,7 +144,8 @@
 | **`prompt_caching: "enhance"`** | `openai-official`（GPT-5.6 及之后） | 映射为 `prompt_cache_options: {ttl: "12h"}`。 |
 | **`tts_config`** | `openai-speech`、`deepseek-speech`、Google 客户端 | 取唯一一项的 `voice`，在 `openai-speech` 上发为 `voice`，在 `deepseek-speech` 上发为 `voice_id`，多于一项抛出 `UnsupportedParameterError`；Google 客户端接受一项或两项，两项时每项都须指明 `speaker`。未设置或为空时不发送，由端点使用默认音色；唯 Google 客户端与 `openai-speech` 的 `gemini` 插件发送 `"Kore"`。 |
 | **`image_config`** | Google 客户端、`openai-image` | `resolution` 在两个 Google 客户端上映射为 Gemini 的 `image_size`。在 `openai-image` 上按下表映射为 `size`（仅 `aspect_ratio` 时取 `1K`；仅 `resolution` 时取 `1:1`；未设置时不发 `size`）。表中尺寸双边均为 16 的倍数、像素数 655,360–8,294,400、最长边 <= 3840、长宽比 <= 3:1。 |
-| **`video_config`** | Gemini Omni（`google-official`、`google-genai`） | 映射为 `response_format` 中的 `video` 条目：`aspect_ratio` 与 `resolution` 原样发送（唯 `4K` 写作 `4k`），`duration`（秒）写作 `"<n>s"`。只发送给出的字段；未设置时不发 `response_format`（沿用 Google 默认值 16:9、720p、10 秒）。Google 不接受的值（如 `1:1` 或 2 秒）由 Google 自身错误拒绝。 |
+| **`video_config`** | Gemini Omni（`google-official`） | 只将给出的字段写入 `response_format` 的 `video` 条目。`aspect_ratio` 与 `resolution` 原样发送（`4K` 写作 `4k`），`duration`（秒）写作 `"<n>s"`。未设置 `video_config` 时不发 `response_format`，沿用 Google 默认值（16:9、720p、10 秒）。 |
+| **`video_config` 校验** | `gemini-omni-1.2-flash` 和 `gemini-omni-1.1-flash`（`google-official`） | `aspect_ratio` 仅支持 `16:9` 和 `9:16`，`resolution` 支持 `360p`、`720p`、`1080p` 和 `4K`，`duration` 为 3 至 15 的整数秒。若给出的值超出范围，客户端必须在下载参考图和请求生成之前抛出 `UnsupportedParameterError`，注明模型、字段、给定值和可用值。 |
 
 | `aspect_ratio` | `1K` | `2K` |
 | --- | --- | --- |

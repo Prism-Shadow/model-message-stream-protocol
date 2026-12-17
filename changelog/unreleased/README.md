@@ -2,6 +2,7 @@
 
 [中文版](README.zh.md)
 
+- [2026-12-16] MMSP-RFC-0003 specified how to validate Gemini Omni video settings. ([details](2026-12-16-omni-video-validation-rfc.md), [#403](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/403))
 - [2026-12-16] The registry listed `deepseek-v4.1-flash-1017` on Penguin Go at the off-peak half of the relay's ¥2 / ¥8 / ¥0.04 list price, expanding the registry to 428 entries; the test of a Go row's thinking levels compared an id with no vendor row with the levels the vendor's client derives for it. ([details](2026-12-16-registry-go-deepseek-1017.md), [#402](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/402))
 - [2026-12-15] On the Chinese models page, the tag before an image price read 「图像」 in place of 「图」, the whole word like the 「视频」 and 「音频」 tags; the English page kept `img`. ([details](2026-12-15-site-image-price-tag.md), [#400](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/400))
 - [2026-12-15] The playground server tests checked that a stop closed the server by asking the server itself, whose accept loop ended and listening socket closed, rather than by a request to the freed port, which a test running beside them could take. ([details](2026-12-15-playground-stop-test.md), [#399](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/399))
