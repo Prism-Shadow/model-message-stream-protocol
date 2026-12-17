@@ -2,6 +2,7 @@
 
 [English](README.md)
 
+- [2026-12-16] MMSP-RFC-0003 规定了 Gemini Omni 视频参数的校验方式。 ([详情](2026-12-16-omni-video-validation-rfc.zh.md), [#403](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/403))
 - [2026-12-16] Registry 新增 Penguin Go 上的 `deepseek-v4.1-flash-1017`，按中继标价 ¥2 / ¥8 / ¥0.04 的闲时半价存储，注册表扩充至 428 个条目；Go 行思考级别的测试对没有厂商行的 id 改与厂商客户端为其推导的级别比较。([详情](2026-12-16-registry-go-deepseek-1017.zh.md), [#402](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/402))
 - [2026-12-15] 中文模型索引页上图像价格前的标签由「图」改为「图像」，与「视频」「音频」标签一样写全；英文页仍为 `img`。([详情](2026-12-15-site-image-price-tag.zh.md), [#400](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/400))
 - [2026-12-15] Playground 服务端测试改为由服务器自身确认停止后已关闭（接收循环已结束、监听 socket 已关闭），不再向空出的端口发送请求，因为并行运行的其他测试可能占用该端口。([详情](2026-12-15-playground-stop-test.zh.md), [#399](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/399))
