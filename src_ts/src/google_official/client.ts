@@ -360,20 +360,54 @@ export class GoogleOfficialClient extends LLMClient {
     }
 
     if (config.video_config !== undefined) {
+      const { aspect_ratio: ratio, resolution, duration } = config.video_config;
+      // Callers can see only HTTP 400 for an unsupported video ratio such as 3:4.
+      // Match the documented versions, including path-qualified model names.
+      const model = this._model.split("/").pop();
+      if (
+        model === "gemini-omni-1.2-flash" ||
+        model === "gemini-omni-1.1-flash"
+      ) {
+        if (ratio !== undefined && ratio !== "16:9" && ratio !== "9:16") {
+          throw new UnsupportedParameterError({
+            client: this.constructor.name,
+            parameter: "video_config.aspect_ratio",
+            message: `${this._model} does not support video_config.aspect_ratio=${ratio}. Use 16:9 or 9:16.`,
+          });
+        }
+        if (
+          resolution !== undefined &&
+          !["360p", "720p", "1080p", "4K"].includes(resolution)
+        ) {
+          throw new UnsupportedParameterError({
+            client: this.constructor.name,
+            parameter: "video_config.resolution",
+            message: `${this._model} does not support video_config.resolution=${resolution}. Use 360p, 720p, 1080p or 4K.`,
+          });
+        }
+        if (
+          duration !== undefined &&
+          (!Number.isInteger(duration) || duration < 3 || duration > 15)
+        ) {
+          throw new UnsupportedParameterError({
+            client: this.constructor.name,
+            parameter: "video_config.duration",
+            message: `${this._model} does not support video_config.duration=${duration}. Use 3 to 15 whole seconds.`,
+          });
+        }
+      }
+
       const videoFormat: Interactions.VideoResponseFormat = { type: "video" };
-      if (config.video_config.aspect_ratio !== undefined) {
-        videoFormat.aspect_ratio = config.video_config.aspect_ratio;
+      if (ratio !== undefined) {
+        videoFormat.aspect_ratio = ratio;
       }
       // Google spells 4K "4k" and refuses "4K" (verified live 2026-11-16)
-      if (config.video_config.resolution !== undefined) {
-        videoFormat.resolution =
-          config.video_config.resolution === "4K"
-            ? "4k"
-            : config.video_config.resolution;
+      if (resolution !== undefined) {
+        videoFormat.resolution = resolution === "4K" ? "4k" : resolution;
       }
       // whole seconds with their unit, "3s" to "15s"; a bare number is refused
-      if (config.video_config.duration !== undefined) {
-        videoFormat.duration = `${config.video_config.duration}s`;
+      if (duration !== undefined) {
+        videoFormat.duration = `${duration}s`;
       }
       geminiConfig.response_format = [videoFormat];
     }

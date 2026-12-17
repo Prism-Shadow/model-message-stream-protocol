@@ -605,11 +605,13 @@ function omniStream(videoDelta: Record<string, unknown>): string {
 describe("Gemini Omni", () => {
   let omniServer: http.Server;
   let omniOrigin: string;
+  let omniRequests = 0;
   let omniBody: Record<string, unknown> = {};
   let omniResponse = "";
 
   beforeAll(async () => {
     omniServer = http.createServer((req, res) => {
+      omniRequests++;
       const chunks: Buffer[] = [];
       req.on("data", (chunk: Buffer) => chunks.push(chunk));
       req.on("end", () => {
@@ -769,7 +771,49 @@ describe("Gemini Omni", () => {
     expect((caught as Error).message).toContain("Gemini Omni does not support");
   });
 
-  test.each<[string, NonNullable<UniConfig["video_config"]>, object]>([
+  test.each<[string, string, string | number, string]>([
+    [OMNI_MODEL, "aspect_ratio", "3:4", "16:9 or 9:16"],
+    ["models/gemini-omni-1.1-flash", "aspect_ratio", "1:1", "16:9 or 9:16"],
+    [OMNI_MODEL, "resolution", "480p", "360p, 720p, 1080p or 4K"],
+    [OMNI_MODEL, "duration", 2, "3 to 15 whole seconds"],
+    [OMNI_MODEL, "duration", 16, "3 to 15 whole seconds"],
+    [OMNI_MODEL, "duration", 4.5, "3 to 15 whole seconds"],
+  ])(
+    "%s rejects %s=%s before fetching a reference or generating a video",
+    async (model, field, value, supported) => {
+      const client = new AutoLLMClient({
+        model,
+        clientType: "google-official",
+        apiKey: "test-key",
+        baseUrl: omniOrigin,
+      });
+      const requestsBefore = omniRequests;
+      const stream = client.streamingResponse({
+        messages: [
+          {
+            role: "user",
+            content_items: [
+              { type: "image_url.done", image_url: `${omniOrigin}/boat.png` },
+              { type: "text.done", text: "A paper boat on a stream." },
+            ],
+          },
+        ],
+        config: { video_config: { [field]: value } },
+      });
+      const result = stream.next();
+      await expect(result).rejects.toBeInstanceOf(UnsupportedParameterError);
+      await expect(result).rejects.toMatchObject({
+        client: "GoogleOfficialClient",
+        parameter: `video_config.${field}`,
+        message: expect.stringContaining(`video_config.${field}=${value}`),
+      });
+      await expect(result).rejects.toThrow(model);
+      await expect(result).rejects.toThrow(supported);
+      expect(omniRequests).toBe(requestsBefore);
+    },
+  );
+
+  test.each<[string, NonNullable<UniConfig["video_config"]>, object, string?]>([
     [
       "all",
       { aspect_ratio: "9:16", resolution: "360p", duration: 3 },
@@ -783,16 +827,35 @@ describe("Gemini Omni", () => {
     // Google spells 4K "4k" and refuses "4K" (verified live 2026-11-16)
     ["4K", { resolution: "4K" }, { type: "video", resolution: "4k" }],
     ["duration", { duration: 15 }, { type: "video", duration: "15s" }],
+    [
+      "landscape",
+      { aspect_ratio: "16:9", resolution: "720p", duration: 6 },
+      {
+        type: "video",
+        aspect_ratio: "16:9",
+        resolution: "720p",
+        duration: "6s",
+      },
+    ],
+    [
+      "unknown generation",
+      { aspect_ratio: "3:4" },
+      { type: "video", aspect_ratio: "3:4" },
+      "gemini-omni-1.2-flash-next",
+    ],
     ["empty", {}, { type: "video" }],
-  ])("sends video_config (%s) as a video entry", (_, videoConfig, expected) => {
-    const client = new AutoLLMClient({ model: OMNI_MODEL, apiKey: "test-key" });
+  ])(
+    "sends video_config (%s) as a video entry",
+    (_, videoConfig, expected, model = OMNI_MODEL) => {
+      const client = new AutoLLMClient({ model, apiKey: "test-key" });
 
-    const request = client.transformUniConfigToModelConfig({
-      video_config: videoConfig,
-    });
+      const request = client.transformUniConfigToModelConfig({
+        video_config: videoConfig,
+      });
 
-    expect(request.response_format).toEqual([expected]);
-  });
+      expect(request.response_format).toEqual([expected]);
+    },
+  );
 });
 
 describe("video_config and image_config on the other Gemini models", () => {
