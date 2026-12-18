@@ -2,6 +2,7 @@
 
 [中文版](README.zh.md)
 
+- [2026-12-18] The documentation clarified when `openai-chat` sends `thinking_level` as `reasoning_effort`. ([details](2026-12-18-openai-chat-thinking-rfc.md), [#405](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/405))
 - [2026-12-18] The documentation corrected per-modality usage, tool call counts and cost examples. ([details](2026-12-18-usage-and-cost-examples.md), [#406](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/406))
 - [2026-12-16] The registry listed `deepseek-v4.1-flash-1017` on Penguin Go at the off-peak half of the relay's ¥2 / ¥8 / ¥0.04 list price, expanding the registry to 428 entries; the test of a Go row's thinking levels compared an id with no vendor row with the levels the vendor's client derives for it. ([details](2026-12-16-registry-go-deepseek-1017.md), [#402](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/402))
 - [2026-12-15] On the Chinese models page, the tag before an image price read 「图像」 in place of 「图」, the whole word like the 「视频」 and 「音频」 tags; the English page kept `img`. ([details](2026-12-15-site-image-price-tag.md), [#400](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/400))

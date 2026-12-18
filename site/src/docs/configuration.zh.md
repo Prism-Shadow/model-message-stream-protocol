@@ -60,7 +60,7 @@ description: UniConfig，请求的配置选项，以及每个客户端为它们�
 
 客户端无法发送的参数值会在请求发出前抛出 `UnsupportedParameterError`，并指明客户端和具体参数。客户端用不到的字段会被忽略。下面的表格按客户端给出这两种情况。
 
-`thinking_level` 永远不会抛错。模型无法关闭思考时，`"none"` 取最少的思考：Claude Opus 5.5、Sonnet 5.5、Fable 5、Fable 5.1，GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol、GPT-6.3 Astra，GPT-5.4 Pro 与 GPT-5.5 Pro（`medium`），MiniMax-M4、MiniMax-M3.1-Flash、GLM-5.4 和 GLM-5.3 上是最低的思考档位；Kimi K2.7 Code 上与其他级别一样思考；Gemini 上是模型支持的、`minimal` 以外最低的级别，`minimal` 仍会思考，不会发送。GPT-6 Luna、GPT-6.1 Terra、Kimi K3 和 Kimi K3.1 Pro 原样接受 `"none"`。
+MMSP 不会因为模型不支持某个思考等级而抛错，但上游端点可能拒绝请求。模型无法关闭思考时，`"none"` 取最少的思考：Claude Opus 5.5、Sonnet 5.5、Fable 5、Fable 5.1，GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol、GPT-6.3 Astra，GPT-5.4 Pro 与 GPT-5.5 Pro（`medium`），MiniMax-M4、MiniMax-M3.1-Flash、GLM-5.4 和 GLM-5.3 上是最低的思考档位；Kimi K2.7 Code 上与其他级别一样思考；Gemini 上是模型支持的、`minimal` 以外最低的级别，`minimal` 仍会思考，不会发送。GPT-6 Luna、GPT-6.1 Terra、Kimi K3 和 Kimi K3.1 Pro 原样接受 `"none"`。
 
 ## 每个客户端发送什么
 
@@ -129,7 +129,13 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 
 ### `thinking_level`
 
-每个客户端都把级别作为其协议的思考档位发送：Anthropic 的两个客户端上是自适应思考加 `output_config.effort`，Responses 客户端上是 `reasoning.effort`，Kimi K3、K3.1 Pro 和 GLM-5.2 及之后的 GLM（同时开启思考）上是 `reasoning_effort`，Gemini 上是 `thinking_level`。Kimi K2 和 GLM-5.2 之前的 GLM 改为发送思考类型；`disabled` 也是思考类型。`openai-chat` 以级别本身的名称发送 `reasoning_effort`，不带级别时什么都不发送，由端点使用其默认值；对目录中有对应项的模型与端点，只发送该项列出的级别；在 Mistral 的端点上，只对 Mistral 模型列表标明会推理的模型发送。厂商无法关闭思考时，网关（`openai-responses`、`ant-messages`）对 `none` 发送 `low`。取第一个匹配的行。
+从 MMSP 0.6.0 起，`openai-chat` 支持 `thinking_level`。例如，设为 `ThinkingLevel.HIGH` 时，对应请求顶层的 `"reasoning_effort": "high"`。省略 `thinking_level` 时，MMSP 不发送这个字段，端点使用默认值。`ThinkingLevel.NONE` 则显式请求 `"none"`。
+
+- 模型 ID、base URL 和客户端**都匹配注册表条目时**，MMSP 只发送该条目 `thinking.levels` 中的等级。如果条目没有列出任何等级，MMSP 就省略这个字段。以 SiliconFlow 的 `deepseek-ai/DeepSeek-V4-Flash` 为例，`high` 和 `max` 会发给上游，`medium` 则会省略整个字段。
+- **没有匹配条目时**，MMSP 原样发送指定的等级。如果自定义端点不接受 `reasoning_effort`，请省略 `thinking_level`。
+- **Mistral** 使用单独的映射。只有端点的模型列表标明支持推理时，MMSP 才发送该字段。`medium` 映射为 `high`，`none` 时省略字段。
+
+Anthropic 客户端使用自适应思考和 `output_config.effort`，Responses 客户端使用 `reasoning.effort`，Gemini 使用 `thinking_level`。Kimi K3、K3.1 Pro 和 GLM-5.2 及之后的 GLM 在开启思考时使用 `reasoning_effort`。Kimi K2 和更早的 GLM 发送思考类型。无法关闭思考时，`openai-responses` 和 `ant-messages` 把 `none` 映射为 `low`。下表以第一个匹配的行为准。
 
 | 客户端与模型 | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -145,7 +151,7 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 | `openai-responses`：厂商可关闭思考的模型及系列未知的模型 | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-responses`：其他模型 | `low`（GPT-5.4 Pro 与 GPT-5.5 Pro 上为 `medium`） | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-chat`：Mistral 端点上会推理的模型 | 不发送 | `low` | `high` | `high` | `xhigh` | `max` |
-| `openai-chat`：其他模型（对目录中有对应项的模型与端点，只发送该项列出的级别） | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `openai-chat`：其他端点，按上面的注册表规则发送 | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `deepseek-official` | `none` | `low` | `high` | `high` | `high` | `max` |
 | `minimax-official`：MiniMax-M3 | `none` | `low` | `medium` | `high` | `high` | `high` |
 | `minimax-official`：MiniMax-M4、MiniMax-M3.1-Flash 及其他 MiniMax 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
@@ -181,7 +187,9 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 - `default`：宿主预选的级别。厂商写明了不带 `thinking_level` 的请求所运行的级别时取该级别，否则取 `levels` 的中位数（偶数个时取靠上的那一个）。网关客户端（`openai-responses`、`ant-messages`、`openai-chat`、`mmsp`）在模型系列已知且该级别已列出时，取其所服务模型的厂商写明的默认级别，使同一模型在各端点上的默认级别一致。中位数仅供预选，不带级别的请求并不会发送它。
 - `applies_as`：每个不在 `levels` 中的级别及其实际运行的列出级别，例如 DeepSeek 上是 `{"medium": "high", "xhigh": "high"}`。模型无法关闭思考时，`none` 按其最低的列出级别运行。
 
-目录中的每一项都以 `thinking` 带有同样的对象（[模型](/docs/models/)）；`openai-chat` 的项只列出其端点接受的级别，带有端点写明的默认级别，对其他级别不发送任何内容。`mmsp` 客户端按模型 id 所属系列对应的厂商客户端作答，与 MMSP 服务端的路由一致。未给出客户端类型时由模型 id 的系列选择客户端，不读取 `CLIENT_TYPE`。`levels` 之外的级别按其实际运行的级别发送，不会报错；设置 `MMSP_DEBUG` 时，请求会记录一行日志，例如 `MMSP thinking level xhigh runs as high on deepseek-v4-flash (DeepSeekOfficialClient)`。
+`thinkingInfo` 和 `thinking_info` 不接收 base URL。要查询 `openai-chat` 在具体端点上支持的等级，请用 `listSupportedModels()` 或 `list_supported_models()` 查看[模型目录](/zh/docs/models/)中匹配条目的 `thinking`。设置 `MMSP_DEBUG` 可以查看哪些等级被省略或转换。
+
+`mmsp` 客户端根据模型 ID 所属的系列查询厂商客户端，与 MMSP 服务端的路由一致。未给出客户端类型时，模型 ID 的系列决定客户端，查询不会读取 `CLIENT_TYPE`。
 
 
 ### `thinking_summary`
