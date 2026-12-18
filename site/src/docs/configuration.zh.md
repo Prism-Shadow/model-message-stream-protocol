@@ -50,7 +50,7 @@ description: UniConfig，请求的配置选项，以及每个客户端为它们�
 | `session_id` | 字符串 | 请求所属的对话。推荐设置：每个对话一个固定的 id，能提高提示词缓存的命中率。 |
 | `fast_mode` | 布尔 | 请求使用服务商的快速档位。 |
 | `image_config` | 对象 | 图像输出配置，用于 Gemini 和 `openai-image`：`aspect_ratio`（`1:1`、`2:3`、`3:2`、`3:4`、`4:3`、`9:16`、`16:9`、`21:9`）和 `resolution`（`1K`、`2K`）。 |
-| `video_config` | 对象 | 视频输出配置，用于 Gemini Omni 和 `dashscope-video`：`aspect_ratio`、`resolution`（`360p`、`720p`、`1080p`、`4K`）和以整秒计的 `duration`。 |
+| `video_config` | 对象 | 输出视频的 `aspect_ratio`、`resolution` 和以整秒计的 `duration`。[可选值](#video_config)取决于模型。 |
 | `tts_config` | 列表 | 语音合成配置：每个说话人对应一项，包含 `voice` 和可选的 `speaker`。Gemini 语音支持两个说话人，此时文本写成台词稿，每轮一行 `Name: 台词`；`openai-speech` 只接受一项。 |
 | `embedding_config` | 对象 | 向量生成配置：`dimensions` 指定向量维度。 |
 | `webtool_config` | 对象 | 网页搜索配置：`count` 指定一次搜索返回的结果条数。 |
@@ -259,14 +259,28 @@ GPT-5.6 与 GPT-6 上，12 小时的缓存写入按 30 分钟写入价格的两�
 
 ### `video_config`
 
+用 `google-official` 调用 `gemini-omni-1.2-flash` 或 `gemini-omni-1.1-flash` 时，竖屏视频选 `9:16`，横屏选 `16:9`。即使参考图是 `3:4`，也可以保留原图，把视频画幅设为 `9:16`。下面的 `UniConfig` 生成 6 秒的竖屏视频。
+
+```json
+{
+  "video_config": {
+    "aspect_ratio": "9:16",
+    "resolution": "720p",
+    "duration": 6
+  }
+}
+```
+
+`resolution` 可选 `360p`、`720p`、`1080p` 或 `4K`。`duration` 取 3 到 15 之间的整数，单位为秒。
+
+MMSP 0.6.1 会把无效的画幅发给 Google，可能只收到 HTTP 400。加入[本地校验](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/404)后，`google-official` 会在下载参考图或请求生成前抛出 `UnsupportedParameterError`。如果 `parameter` 是 `video_config.aspect_ratio`，请修改视频画幅。
+
 | 客户端 | 发送为 |
 | --- | --- |
 | `google-official` 上的 Gemini Omni | `response_format`：一个视频项，带 `aspect_ratio`、`resolution`（`4K` 发送为 `4k`）和写成 `"<n>s"` 的 `duration`，每个字段只在给出时发送；没有 `video_config` 时不发送 `response_format`，使用 Google 的默认值（16:9、720p、10 秒） |
 | `dashscope-video` | 任务的 `parameters`：`resolution` 发送为 DashScope 的档位（`360p` 为 `480P`，`720p` 为 `720P`，`1080p` 为 `1080P`；`4K` 抛错），`aspect_ratio` 发送为 `ratio`（`2:3` 和 `3:2` 抛错），`duration` 原样发送，每个字段只在给出时发送；不给出时使用 DashScope 的默认值（1080P、自适应宽高比、由模型决定的时长） |
 | `google-official` 上的其他模型 | 抛错 |
 | 其他所有客户端 | 忽略 |
-
-Gemini Omni 接受 `16:9` 和 `9:16`、`360p` 到 `4K`、3 到 15 秒；其他值由 Google 返回它自己的错误。
 
 ### `tts_config`
 

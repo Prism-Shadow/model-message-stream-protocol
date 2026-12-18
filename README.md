@@ -506,7 +506,7 @@ The same model works over `client_type="ant-messages"` (base URL `https://api.de
 
 UniConfig is an object that contains the configuration for LLMs.
 
-Example UniConfig:
+The following example lists the available fields. Include only those that apply to your model.
 
 ```json
 {
@@ -543,6 +543,22 @@ Example UniConfig:
   "trace_id": null
 }
 ```
+
+#### Gemini Omni video generation
+
+For `gemini-omni-1.2-flash` and `gemini-omni-1.1-flash` on `google-official`, use `9:16` for portrait video or `16:9` for landscape. You can keep a `3:4` reference image and choose `9:16` for the video. This `UniConfig` requests a six-second portrait video.
+
+```json
+{
+  "video_config": {
+    "aspect_ratio": "9:16",
+    "resolution": "720p",
+    "duration": 6
+  }
+}
+```
+
+`video_config.aspect_ratio` controls the output video. See [video settings](https://mmsp.penguin.ooo/docs/configuration/#video_config) for resolutions and durations.
 
 ### UniMessage
 

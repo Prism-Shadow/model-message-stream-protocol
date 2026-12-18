@@ -251,15 +251,40 @@ class GoogleOfficialClient(LLMClient):
 
         if config.get("video_config") is not None:
             video_config = config["video_config"]
+            aspect_ratio = video_config.get("aspect_ratio")
+            resolution = video_config.get("resolution")
+            duration = video_config.get("duration")
+            # Callers can see only HTTP 400 for an unsupported video ratio such as 3:4.
+            # Match the documented versions, including path-qualified model names.
+            if self._model.rsplit("/", 1)[-1] in ("gemini-omni-1.2-flash", "gemini-omni-1.1-flash"):
+                if aspect_ratio is not None and aspect_ratio not in ("16:9", "9:16"):
+                    raise UnsupportedParameterError(
+                        self.__class__.__name__,
+                        "video_config.aspect_ratio",
+                        f"{self._model} does not support video_config.aspect_ratio={aspect_ratio}. Use 16:9 or 9:16.",
+                    )
+                if resolution is not None and resolution not in ("360p", "720p", "1080p", "4K"):
+                    raise UnsupportedParameterError(
+                        self.__class__.__name__,
+                        "video_config.resolution",
+                        f"{self._model} does not support video_config.resolution={resolution}. Use 360p, 720p, 1080p or 4K.",
+                    )
+                if duration is not None and (not isinstance(duration, int) or not 3 <= duration <= 15):
+                    raise UnsupportedParameterError(
+                        self.__class__.__name__,
+                        "video_config.duration",
+                        f"{self._model} does not support video_config.duration={duration}. Use 3 to 15 whole seconds.",
+                    )
+
             video_format: dict[str, Any] = {"type": "video"}
-            if video_config.get("aspect_ratio") is not None:
-                video_format["aspect_ratio"] = video_config["aspect_ratio"]
+            if aspect_ratio is not None:
+                video_format["aspect_ratio"] = aspect_ratio
             # Google spells 4K "4k" and refuses "4K" (verified live 2026-11-16)
-            if video_config.get("resolution") is not None:
-                video_format["resolution"] = "4k" if video_config["resolution"] == "4K" else video_config["resolution"]
+            if resolution is not None:
+                video_format["resolution"] = "4k" if resolution == "4K" else resolution
             # whole seconds with their unit, "3s" to "15s"; a bare number is refused
-            if video_config.get("duration") is not None:
-                video_format["duration"] = f"{video_config['duration']}s"
+            if duration is not None:
+                video_format["duration"] = f"{duration}s"
             gemini_config["response_format"] = [video_format]
 
         if generation_config:

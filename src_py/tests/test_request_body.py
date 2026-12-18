@@ -412,8 +412,14 @@ class _OmniHandler(BaseHTTPRequestHandler):
 
     received_body: dict[str, Any] = {}
     stream: bytes = b""
+    requests = 0
+
+    def do_GET(self) -> None:  # noqa: N802
+        type(self).requests += 1
+        self.send_error(404)
 
     def do_POST(self) -> None:  # noqa: N802 - the name is BaseHTTPRequestHandler's
+        type(self).requests += 1
         length = int(self.headers.get("Content-Length", "0"))
         type(self).received_body = json.loads(self.rfile.read(length) or b"{}")
         self.send_response(200)
@@ -426,7 +432,7 @@ class _OmniHandler(BaseHTTPRequestHandler):
         """Keep the request log out of the test output."""
 
 
-@pytest.fixture
+@pytest.fixture(scope="module")
 def omni_server():
     server = ThreadingHTTPServer(("127.0.0.1", 0), _OmniHandler)
     threading.Thread(target=server.serve_forever, daemon=True).start()
@@ -488,22 +494,68 @@ async def test_gemini_omni_returns_a_video_delivered_by_uri_as_text(omni_server:
     assert done_items[-1] == {"type": "text.done", "text": OMNI_URI}
 
 
+@pytest.mark.asyncio
 @pytest.mark.parametrize(
-    ("video_config", "expected"),
+    ("model", "field", "value", "supported"),
+    [
+        (OMNI_MODEL, "aspect_ratio", "3:4", "16:9 or 9:16"),
+        ("models/gemini-omni-1.1-flash", "aspect_ratio", "1:1", "16:9 or 9:16"),
+        (OMNI_MODEL, "resolution", "480p", "360p, 720p, 1080p or 4K"),
+        (OMNI_MODEL, "duration", 2, "3 to 15 whole seconds"),
+        (OMNI_MODEL, "duration", 16, "3 to 15 whole seconds"),
+        (OMNI_MODEL, "duration", 4.5, "3 to 15 whole seconds"),
+    ],
+)
+async def test_invalid_video_settings_fail_before_fetching_a_reference_or_generating_a_video(
+    omni_server: str, model: str, field: str, value: str | float, supported: str
+):
+    client = AutoLLMClient(model=model, client_type="google-official", api_key="test-key", base_url=omni_server)
+    requests_before = _OmniHandler.requests
+    messages = [
+        {
+            "role": "user",
+            "content_items": [
+                {"type": "image_url.done", "image_url": f"{omni_server}/boat.png"},
+                {"type": "text.done", "text": "A paper boat on a stream."},
+            ],
+        }
+    ]
+    with pytest.raises(UnsupportedParameterError) as exc_info:
+        await anext(client.streaming_response(messages=messages, config={"video_config": {field: value}}))
+
+    assert exc_info.value.client == "GoogleOfficialClient"
+    assert exc_info.value.parameter == f"video_config.{field}"
+    assert model in str(exc_info.value)
+    assert f"video_config.{field}={value}" in str(exc_info.value)
+    assert supported in str(exc_info.value)
+    assert _OmniHandler.requests == requests_before
+
+
+@pytest.mark.parametrize(
+    ("model", "video_config", "expected"),
     [
         (
+            OMNI_MODEL,
             {"aspect_ratio": "9:16", "resolution": "360p", "duration": 3},
             {"type": "video", "aspect_ratio": "9:16", "resolution": "360p", "duration": "3s"},
         ),
         # Google spells 4K "4k" and refuses "4K" (verified live 2026-11-16)
-        ({"resolution": "4K"}, {"type": "video", "resolution": "4k"}),
-        ({"duration": 15}, {"type": "video", "duration": "15s"}),
-        ({}, {"type": "video"}),
+        (OMNI_MODEL, {"resolution": "4K"}, {"type": "video", "resolution": "4k"}),
+        (OMNI_MODEL, {"duration": 15}, {"type": "video", "duration": "15s"}),
+        (
+            OMNI_MODEL,
+            {"aspect_ratio": "16:9", "resolution": "720p", "duration": 6},
+            {"type": "video", "aspect_ratio": "16:9", "resolution": "720p", "duration": "6s"},
+        ),
+        ("gemini-omni-1.2-flash-next", {"aspect_ratio": "3:4"}, {"type": "video", "aspect_ratio": "3:4"}),
+        (OMNI_MODEL, {}, {"type": "video"}),
     ],
-    ids=["all", "4K", "duration", "empty"],
+    ids=["all", "4K", "duration", "landscape", "unknown-generation", "empty"],
 )
-def test_gemini_omni_sends_video_config_as_a_video_entry(video_config: dict[str, Any], expected: dict[str, Any]):
-    client = AutoLLMClient(model=OMNI_MODEL, api_key="test-key")._client  # noqa: SLF001
+def test_gemini_omni_sends_video_config_as_a_video_entry(
+    model: str, video_config: dict[str, Any], expected: dict[str, Any]
+):
+    client = AutoLLMClient(model=model, api_key="test-key")._client  # noqa: SLF001
 
     request = client.transform_uni_config_to_model_config({"video_config": video_config})
 
