@@ -3,6 +3,7 @@
 - **Date:** 2026-12-18
 - **Type:** process
 - **Scope:** `design`, `site`, `README`
+- **PR:** [#405](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/405)
 
 [中文版](2026-12-18-openai-chat-thinking-rfc.zh.md)
 
