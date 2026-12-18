@@ -5,7 +5,14 @@ description: UniEvent, and the one grammar every stream follows, whichever provi
 A streamed response is a sequence of `UniEvent` objects. There are two kinds: `delta` while the response is running, and `stop` once it has finished.
 
 ```json
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "Hel"}], "usage_metadata": null, "finish_reason": null, "created_at": 1694502400000}
+{
+  "role": "assistant",
+  "event_type": "delta",
+  "content_items": [{"type": "text.delta", "text": "Hel"}],
+  "usage_metadata": null,
+  "finish_reason": null,
+  "created_at": 1694502400000
+}
 ```
 
 ```json
@@ -101,6 +108,20 @@ On the `stop` event, DeepSeek counts one call in `response_tokens.tool` for each
 
 ## Images, speech and transcription
 
-The media clients make one request per message too. `openai-image` sends a message's text as the prompt and its images (`image_url.done`, or `inline_data.done` with an `image/*` MIME type) as reference images, and streams each image it gets back as one `inline_data.delta` and its `inline_data.done`. `openai-speech` and `deepseek-speech` stream the audio as it is made, as `inline_data.delta` chunks of one item per message, headerless PCM named `audio/l16; rate=<rate>; channels=<channels>`, each chunk whole 16-bit frames, so it can be played the moment it arrives. `openai-transcription` and `deepseek-transcription` take one audio `inline_data.done` per message and stream its text as one `text.delta` and its `text.done`. `dashscope-video` sends a message's text as the prompt and its images and audio as references, streams nothing while the task runs, and streams the video as one `inline_data.delta` (`video/mp4`) and its `inline_data.done`.
+The media clients make one request per message too.
 
-The `stop` event records thinking in `thoughts_tokens.text` and answer text in `response_tokens.text`. Endpoints that charge per image count 1,000 in `response_tokens.image` per generated image and 1,000 in `prompt_tokens.image` per separately billed reference image. `dashscope-video` counts 1,000 in `response_tokens.video` per second of output. See [Token usage](/docs/usage/) for each client's units and prices.
+`openai-image` sends a message's text as the prompt and its images (`image_url.done`, or `inline_data.done` with an `image/*` MIME type) as reference images, and streams each image it gets back as one `inline_data.delta` and its `inline_data.done`.
+
+`openai-speech` and `deepseek-speech` stream the audio as it is made, as `inline_data.delta` chunks of one item per message, headerless PCM named `audio/l16; rate=<rate>; channels=<channels>`, each chunk whole 16-bit frames, so it can be played the moment it arrives.
+
+`openai-transcription` and `deepseek-transcription` take one audio `inline_data.done` per message and stream its text as one `text.delta` and its `text.done`.
+
+The `stop` event records thinking in `thoughts_tokens.text` and answer text in `response_tokens.text`. Endpoints that charge per image count 1,000 in `response_tokens.image` per generated image and 1,000 in `prompt_tokens.image` per separately billed reference image.
+
+## Video generation
+
+`dashscope-video` sends a message's text as the prompt and its images and audio as references, streams nothing while the task runs, and streams the video as one `inline_data.delta` (`video/mp4`) and its `inline_data.done`.
+
+`dashscope-video` counts 1,000 in `response_tokens.video` per second of output.
+
+For `gemini-omni-1.2-flash`, `response_tokens.video` holds the video tokens Google reports. See the [Gemini Omni video cost example](/docs/usage/#gemini-omni-video-example).

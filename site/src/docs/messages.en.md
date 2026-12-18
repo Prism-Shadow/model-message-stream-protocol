@@ -8,9 +8,18 @@ A `UniMessage` is one message of a conversation. It is what you send, what the s
 {
   "role": "assistant",
   "content_items": [
-    {"type": "thinking.done", "thinking": "The user wants the weather.", "fidelity": {"signature": "EuYB..."}},
+    {
+      "type": "thinking.done",
+      "thinking": "The user wants the weather.",
+      "fidelity": {"signature": "EuYB..."}
+    },
     {"type": "text.done", "text": "Let me check."},
-    {"type": "tool_call.done", "name": "get_weather", "arguments": "{\"location\": \"Paris\"}", "tool_call_id": "call_1"}
+    {
+      "type": "tool_call.done",
+      "name": "get_weather",
+      "arguments": "{\"location\": \"Paris\"}",
+      "tool_call_id": "call_1"
+    }
   ],
   "usage_metadata": {
     "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},

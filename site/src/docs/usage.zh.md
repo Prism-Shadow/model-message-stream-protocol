@@ -82,7 +82,11 @@ cost = sum over m in (text, image, video, audio) of (
 
 以 `google-official` 上的 `gemini-omni-1.2-flash` 为例，按 [Google 标准价](https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash)，每百万 token 的输入费用为 1.50 美元，文本输出（含思考）为 9 美元，视频输出为 12 美元。
 
-720p 视频每秒计 5,792 个视频 token。6 秒视频共用 34,752 个视频 token，视频输出费用为 `34,752 × 12 ÷ 1,000,000 = 0.417024` 美元。提示词、参考图和思考另计。实际用量以 `stop` 事件中的 `usage_metadata` 为准。
+720p 视频每秒计 5,792 个视频 token，6 秒共计 34,752 个。
+
+视频输出费用为 `34,752 × 12 ÷ 1,000,000 = 0.417024` 美元。提示词、参考图和思考另计。
+
+实际用量见 `stop` 事件的 `usage_metadata`。
 
 ## 多模态与非 Token 计费
 

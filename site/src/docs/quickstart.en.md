@@ -75,11 +75,21 @@ The events are shown here as an array in arrival order. Four text fragments prec
 
 ```json
 [
-  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "Hello"}], "usage_metadata": null, "finish_reason": null},
-  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": ","}], "usage_metadata": null, "finish_reason": null},
-  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": " World"}], "usage_metadata": null, "finish_reason": null},
-  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "!"}], "usage_metadata": null, "finish_reason": null},
-  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.done", "text": "Hello, World!"}], "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta",
+   "content_items": [{"type": "text.delta", "text": "Hello"}],
+   "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta",
+   "content_items": [{"type": "text.delta", "text": ","}],
+   "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta",
+   "content_items": [{"type": "text.delta", "text": " World"}],
+   "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta",
+   "content_items": [{"type": "text.delta", "text": "!"}],
+   "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta",
+   "content_items": [{"type": "text.done", "text": "Hello, World!"}],
+   "usage_metadata": null, "finish_reason": null},
   {
     "role": "assistant",
     "event_type": "stop",

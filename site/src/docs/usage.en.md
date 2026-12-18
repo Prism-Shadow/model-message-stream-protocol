@@ -82,7 +82,11 @@ cost = sum over m in (text, image, video, audio) of (
 
 For `gemini-omni-1.2-flash` on `google-official`, [Google’s standard rates](https://aistudio.google.com/docs/pricing#gemini-omni-1.2-flash) per million tokens are $1.50 for input, $9 for text output including thinking, and $12 for video output.
 
-At 720p, video uses 5,792 tokens per second. Six seconds use 34,752 video tokens. The video output alone costs `34,752 × $12 ÷ 1,000,000 = $0.417024`. Add the prompt, reference images and thinking separately. Use `usage_metadata` from the `stop` event for the actual counts.
+At 720p, video uses 5,792 tokens per second. Six seconds use 34,752 video tokens.
+
+The video output alone costs `34,752 × $12 ÷ 1,000,000 = $0.417024`. Add the prompt, reference images and thinking separately.
+
+Use `usage_metadata` from the `stop` event for the actual counts.
 
 ## Multimodal and non-token billing
 

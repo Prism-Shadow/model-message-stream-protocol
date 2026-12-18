@@ -71,15 +71,25 @@ asyncio.run(main())
 
 </div>
 
-下面用数组展示依次收到的事件。四个文本片段之后是完整文本，最后的 `stop` 事件带有本次请求的用量。
+数组按接收顺序列出事件。四个文本片段之后是完整文本，最后的 `stop` 事件报告本次用量。
 
 ```json
 [
-  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "Hello"}], "usage_metadata": null, "finish_reason": null},
-  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": ","}], "usage_metadata": null, "finish_reason": null},
-  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": " World"}], "usage_metadata": null, "finish_reason": null},
-  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "!"}], "usage_metadata": null, "finish_reason": null},
-  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.done", "text": "Hello, World!"}], "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta",
+   "content_items": [{"type": "text.delta", "text": "Hello"}],
+   "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta",
+   "content_items": [{"type": "text.delta", "text": ","}],
+   "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta",
+   "content_items": [{"type": "text.delta", "text": " World"}],
+   "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta",
+   "content_items": [{"type": "text.delta", "text": "!"}],
+   "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta",
+   "content_items": [{"type": "text.done", "text": "Hello, World!"}],
+   "usage_metadata": null, "finish_reason": null},
   {
     "role": "assistant",
     "event_type": "stop",

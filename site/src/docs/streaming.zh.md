@@ -5,7 +5,14 @@ description: UniEvent，以及每条流都遵循的同一套文法，无论来�
 流式响应是一系列 `UniEvent` 对象。分为两种：响应进行中的 `delta`，和响应结束时的 `stop`。
 
 ```json
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "Hel"}], "usage_metadata": null, "finish_reason": null, "created_at": 1694502400000}
+{
+  "role": "assistant",
+  "event_type": "delta",
+  "content_items": [{"type": "text.delta", "text": "Hel"}],
+  "usage_metadata": null,
+  "finish_reason": null,
+  "created_at": 1694502400000
+}
 ```
 
 ```json
@@ -101,6 +108,20 @@ stop   usage_metadata={...}  finish_reason="tool_call"
 
 ## 图像、语音合成与语音转写
 
-媒体客户端同样每条消息发一次请求。`openai-image` 把消息的文本作为提示词，把其中的图片（`image_url.done`，或 MIME 类型为 `image/*` 的 `inline_data.done`）作为参考图发送，并把生成的每张图片作为一个 `inline_data.delta` 及其 `inline_data.done` 流出。`openai-speech` 和 `deepseek-speech` 边生成边流出音频，每条消息一个内容项，分成多个 `inline_data.delta`，无文件头的 PCM 命名为 `audio/l16; rate=<rate>; channels=<channels>`，每一块都由完整的 16 位帧组成，一到达就能播放。`openai-transcription` 和 `deepseek-transcription` 每条消息接受一个音频 `inline_data.done`，把转写的文字作为一个 `text.delta` 及其 `text.done` 流出。`dashscope-video` 把消息的文本作为提示词，把其中的图片和音频作为参考素材发送，任务运行期间不流出内容，生成后把视频作为一个 `inline_data.delta`（`video/mp4`）及其 `inline_data.done` 流出。
+媒体客户端同样每条消息发一次请求。
 
-`stop` 事件将思考和正文分别记入 `thoughts_tokens.text` 和 `response_tokens.text`。按张计费的端点每生成一张图在 `response_tokens.image` 中计 1,000，按张收费的参考图每张在 `prompt_tokens.image` 中计 1,000。`dashscope-video` 按输出视频时长计量，每秒在 `response_tokens.video` 中计 1,000。各客户端的计量单位和价格见 [Token 用量](/zh/docs/usage/)。
+`openai-image` 把消息的文本作为提示词，把其中的图片（`image_url.done`，或 MIME 类型为 `image/*` 的 `inline_data.done`）作为参考图发送，并把生成的每张图片作为一个 `inline_data.delta` 及其 `inline_data.done` 流出。
+
+`openai-speech` 和 `deepseek-speech` 边生成边流出音频，每条消息一个内容项，分成多个 `inline_data.delta`，无文件头的 PCM 命名为 `audio/l16; rate=<rate>; channels=<channels>`，每一块都由完整的 16 位帧组成，一到达就能播放。
+
+`openai-transcription` 和 `deepseek-transcription` 每条消息接受一个音频 `inline_data.done`，把转写的文字作为一个 `text.delta` 及其 `text.done` 流出。
+
+`stop` 事件将思考和正文分别记入 `thoughts_tokens.text` 和 `response_tokens.text`。按张计费的端点每生成一张图在 `response_tokens.image` 中计 1,000，按张收费的参考图每张在 `prompt_tokens.image` 中计 1,000。
+
+## 视频生成
+
+`dashscope-video` 把消息的文本作为提示词，把其中的图片和音频作为参考素材发送，任务运行期间不流出内容，生成后把视频作为一个 `inline_data.delta`（`video/mp4`）及其 `inline_data.done` 流出。
+
+`dashscope-video` 按输出视频时长计量，每秒在 `response_tokens.video` 中计 1,000。
+
+`gemini-omni-1.2-flash` 在 `response_tokens.video` 中记录 Google 返回的视频 token 数。详见 [Gemini Omni 视频计费示例](/zh/docs/usage/#gemini-omni-视频示例)。
