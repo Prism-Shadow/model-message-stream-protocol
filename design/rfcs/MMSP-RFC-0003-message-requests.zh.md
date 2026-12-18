@@ -134,6 +134,7 @@
 | **官方客户端** | 支持思考的模型 | 按固定代际表静默映射，没有任何一行匹配的模型取最小安全子集（§6.1）：模型支持该级别时原样使用；不支持时映射到模型接受的级别（**Claude 4.6**：`xhigh` -> `high`；**Gemini**：`xhigh`/`max` -> `high`，但 **Gemini 4 Hydrogen** 与 **Gemini 4 Neon** 在 `google-official` 上原样保留 `xhigh` 并将 `max` -> `xhigh`，仅接受 `low`/`high` 的 **Gemini Omni** 将 `medium` -> `high`，**Gemini 2.5** 在 `google-official` 上仅接受 `low`/`high`，在 `google-genai` 上不接受任何级别，因而不发送）。对于 `none`：有原生关闭开关时使用开关（**Claude 4.5** 至 **Opus 5**、**Sonnet 5** 为 `disabled`；**GPT-5.1** 至 **GPT-5.6**、**GPT-6 Luna**、**GPT-6.1 Terra** 与 **Kimi K3** 系列为 `none`），无关闭开关时用最少思考（**Claude Opus 5.5** 最低 effort、**Claude Sonnet 5.5** 的 `between_tools`、**Gemini** 的 `minimal` 或 `low`）。 |
 | **所有客户端** | 不思考的模型 | 在 embedding 模型、网页工具及 `openai-image`、`openai-speech`、`openai-transcription`、`deepseek-speech`、`deepseek-transcription` 上直接忽略。 |
 | **兼容客户端** | 视端点而定（端点可以拒绝） | **`ant-messages`**：`none` -> `disabled`。**`openai-responses`**：作为 effort 发送（Luna 与 GPT-6.1 Terra 以外的 GPT-6 上 `none` -> `low`）。**`mmsp`**：原样转发给服务端。 |
+| **`openai-chat`** | Chat Completions | `thinking_level` 对应请求顶层的 `reasoning_effort` 字段。是否发送该字段由下方规则决定。 |
 
 - 在 Mistral 以外的端点上，若未设置 `thinking_level`，**`openai-chat`** 必须省略 `reasoning_effort`。若模型 ID、基础 URL 和客户端与注册表中的一行匹配，而该行未列出所选等级，也必须省略此字段。其余情况下必须按原名发送所选等级，包括显式指定的 `none`。端点仍可能拒绝该值（见 [MMSP-RFC-0014 §3.6](MMSP-RFC-0014-thinking-levels-per-model.zh.md#36-请求)）。
 - **Mistral** 端点的 `mistral` 插件仅对 Mistral 模型列表中标明支持推理的模型发送 `reasoning_effort`。它将 `medium` 映射为 `high`，原样发送 `low`、`high`、`xhigh` 和 `max`。选择 `none` 或未设置等级时省略此字段。
