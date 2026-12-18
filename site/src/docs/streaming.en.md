@@ -46,7 +46,8 @@ A streamed response is a sequence of `UniEvent` objects. There are two kinds: `d
 ```text
 stream := delta_event* stop_event
 items  := group*                 the items of the delta events, one per event, in order
-group  := K.delta+ K.done        K = text | thinking | tool_call | inline_data | inline_thinking | embedding | webtool
+group  := K.delta+ K.done
+K      := text | thinking | tool_call | inline_data | inline_thinking | embedding | webtool
 ```
 
 - **One item per delta event.** Taken in order, the items form groups: one or more `K.delta` fragments, then one `K.done` holding the complete item.
@@ -83,7 +84,8 @@ delta  thinking.done    thinking="Let me check"  fidelity={"signature": "..."}
 delta  tool_call.delta  name="get_weather"  tool_call_id="toolu_1"  arguments=""
 delta  tool_call.delta  name=""  tool_call_id=""  arguments="{\"location\": "
 delta  tool_call.delta  name=""  tool_call_id=""  arguments="\"Paris\"}"
-delta  tool_call.done   name="get_weather"  tool_call_id="toolu_1"  arguments="{\"location\": \"Paris\"}"
+delta  tool_call.done   name="get_weather"  tool_call_id="toolu_1"
+                        arguments="{\"location\": \"Paris\"}"
 stop   usage_metadata={...}  finish_reason="tool_call"
 ```
 

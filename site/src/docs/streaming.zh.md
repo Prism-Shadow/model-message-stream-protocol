@@ -46,7 +46,8 @@ description: UniEvent，以及每条流都遵循的同一套文法，无论来�
 ```text
 stream := delta_event* stop_event
 items  := group*                 delta 事件里的内容项，每个事件一项，按顺序
-group  := K.delta+ K.done        K = text | thinking | tool_call | inline_data | inline_thinking | embedding | webtool
+group  := K.delta+ K.done
+K      := text | thinking | tool_call | inline_data | inline_thinking | embedding | webtool
 ```
 
 - **每个 delta 事件只含一项内容。** 按顺序看，这些项组成一个个组：先是一个或多个 `K.delta` 片段，然后是一个持有完整内容项的 `K.done`。
@@ -83,7 +84,8 @@ delta  thinking.done    thinking="Let me check"  fidelity={"signature": "..."}
 delta  tool_call.delta  name="get_weather"  tool_call_id="toolu_1"  arguments=""
 delta  tool_call.delta  name=""  tool_call_id=""  arguments="{\"location\": "
 delta  tool_call.delta  name=""  tool_call_id=""  arguments="\"Paris\"}"
-delta  tool_call.done   name="get_weather"  tool_call_id="toolu_1"  arguments="{\"location\": \"Paris\"}"
+delta  tool_call.done   name="get_weather"  tool_call_id="toolu_1"
+                        arguments="{\"location\": \"Paris\"}"
 stop   usage_metadata={...}  finish_reason="tool_call"
 ```
 
