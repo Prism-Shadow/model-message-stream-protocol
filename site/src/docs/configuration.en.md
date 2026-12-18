@@ -271,7 +271,9 @@ For `gemini-omni-1.2-flash` and `gemini-omni-1.1-flash` on `google-official`, us
 }
 ```
 
-Set `resolution` to `360p`, `720p`, `1080p` or `4K`. Set `duration` to a whole number of seconds from 3 to 15.
+Set `resolution` to `360p`, `720p`, `1080p` or `4K`. Set `duration` to 3–15 whole seconds.
+
+MMSP 0.6.1 forwards an invalid ratio to Google, which may return only HTTP 400. With [local validation](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/404), `google-official` raises `UnsupportedParameterError` before fetching a reference image or requesting generation. If `parameter` is `video_config.aspect_ratio`, change the video ratio.
 
 | Client | Sent as |
 | --- | --- |
@@ -279,8 +281,6 @@ Set `resolution` to `360p`, `720p`, `1080p` or `4K`. Set `duration` to a whole n
 | `dashscope-video` | the task's `parameters`: `resolution` as DashScope's tier (`360p` as `480P`, `720p` as `720P`, `1080p` as `1080P`; `4K` raises), `aspect_ratio` as `ratio` (`2:3` and `3:2` raise) and `duration` as it is, each only when given; without them DashScope's defaults hold (1080P, an adaptive ratio, a duration the model decides) |
 | Other models on `google-official` | raises |
 | Every other client | ignored |
-
-MMSP 0.6.1 forwards an invalid ratio to Google, which may return only HTTP 400. With [local validation](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/404), `google-official` raises `UnsupportedParameterError` before fetching a reference image or requesting generation. If `parameter` is `video_config.aspect_ratio`, change the video ratio.
 
 ### `tts_config`
 

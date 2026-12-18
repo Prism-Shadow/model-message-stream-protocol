@@ -273,14 +273,14 @@ GPT-5.6 与 GPT-6 上，12 小时的缓存写入按 30 分钟写入价格的两�
 
 `resolution` 可选 `360p`、`720p`、`1080p` 或 `4K`。`duration` 取 3 到 15 之间的整数，单位为秒。
 
+MMSP 0.6.1 会把无效的画幅发给 Google，可能只收到 HTTP 400。加入[本地校验](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/404)后，`google-official` 会在下载参考图或请求生成前抛出 `UnsupportedParameterError`。如果 `parameter` 是 `video_config.aspect_ratio`，请修改视频画幅。
+
 | 客户端 | 发送为 |
 | --- | --- |
 | `google-official` 上的 Gemini Omni | `response_format`：一个视频项，带 `aspect_ratio`、`resolution`（`4K` 发送为 `4k`）和写成 `"<n>s"` 的 `duration`，每个字段只在给出时发送；没有 `video_config` 时不发送 `response_format`，使用 Google 的默认值（16:9、720p、10 秒） |
 | `dashscope-video` | 任务的 `parameters`：`resolution` 发送为 DashScope 的档位（`360p` 为 `480P`，`720p` 为 `720P`，`1080p` 为 `1080P`；`4K` 抛错），`aspect_ratio` 发送为 `ratio`（`2:3` 和 `3:2` 抛错），`duration` 原样发送，每个字段只在给出时发送；不给出时使用 DashScope 的默认值（1080P、自适应宽高比、由模型决定的时长） |
 | `google-official` 上的其他模型 | 抛错 |
 | 其他所有客户端 | 忽略 |
-
-MMSP 0.6.1 会把无效的画幅发给 Google，可能只收到 HTTP 400。加入[本地校验](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/404)后，`google-official` 会在下载参考图或请求生成前抛出 `UnsupportedParameterError`。如果 `parameter` 是 `video_config.aspect_ratio`，请修改视频画幅。
 
 ### `tts_config`
 
