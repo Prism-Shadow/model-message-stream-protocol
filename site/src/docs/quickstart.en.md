@@ -71,15 +71,28 @@ asyncio.run(main())
 
 </div>
 
-The stream prints four fragments, the complete text, then the one event that ends it:
+The events are shown here as an array in arrival order. Four text fragments precede the complete text. The final `stop` event carries the usage for this request.
 
 ```json
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "Hello"}], "usage_metadata": null, "finish_reason": null}
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": ","}], "usage_metadata": null, "finish_reason": null}
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": " World"}], "usage_metadata": null, "finish_reason": null}
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "!"}], "usage_metadata": null, "finish_reason": null}
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.done", "text": "Hello, World!"}], "usage_metadata": null, "finish_reason": null}
-{"role": "assistant", "event_type": "stop", "content_items": [], "usage_metadata": {"cached_tokens": 0, "prompt_tokens": 12, "thoughts_tokens": 0, "response_tokens": 8}, "finish_reason": "stop"}
+[
+  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "Hello"}], "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": ","}], "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": " World"}], "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "!"}], "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.done", "text": "Hello, World!"}], "usage_metadata": null, "finish_reason": null},
+  {
+    "role": "assistant",
+    "event_type": "stop",
+    "content_items": [],
+    "usage_metadata": {
+      "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+      "prompt_tokens": {"text": 12, "image": 0, "video": 0, "audio": 0, "tool": 0},
+      "thoughts_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+      "response_tokens": {"text": 8, "image": 0, "video": 0, "audio": 0, "tool": 0}
+    },
+    "finish_reason": "stop"
+  }
+]
 ```
 
 Change the model id to `claude-opus-5-5` or `gemini-3.8-flash` and the same code prints the same shapes.

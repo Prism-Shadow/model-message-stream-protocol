@@ -9,7 +9,19 @@ description: UniEvent，以及每条流都遵循的同一套文法，无论来�
 ```
 
 ```json
-{"role": "assistant", "event_type": "stop", "content_items": [], "usage_metadata": {"cached_tokens": 0, "prompt_tokens": 10, "thoughts_tokens": null, "response_tokens": 5}, "finish_reason": "stop", "created_at": 1694502400100}
+{
+  "role": "assistant",
+  "event_type": "stop",
+  "content_items": [],
+  "usage_metadata": {
+    "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+    "prompt_tokens": {"text": 10, "image": 0, "video": 0, "audio": 0, "tool": 0},
+    "thoughts_tokens": null,
+    "response_tokens": {"text": 5, "image": 0, "video": 0, "audio": 0, "tool": 0}
+  },
+  "finish_reason": "stop",
+  "created_at": 1694502400100
+}
 ```
 
 ## 字段
@@ -18,7 +30,7 @@ description: UniEvent，以及每条流都遵循的同一套文法，无论来�
 | --- | --- | --- |
 | `role` | `"assistant"` | `"assistant"` |
 | `content_items` | 恰好一项，`.delta` 或 `.done` | 空 |
-| `usage_metadata` | null | 本次请求的 token 用量 |
+| `usage_metadata` | null | 本次请求的分模态用量和计费调用次数 |
 | `finish_reason` | null | `"stop"`、`"length"`、`"tool_call"` 或 `"unknown"` |
 | `created_at` | Unix 时间戳，毫秒 | Unix 时间戳，毫秒 |
 
@@ -83,8 +95,12 @@ stop   usage_metadata={...}  finish_reason="tool_call"
 
 ## 网页搜索与网页抓取
 
-网页工具模型（`deepseek-search`、`deepseek-fetch`、`jina-search`、`jina-fetch`）对你发送的每条消息流式输出一个 `webtool.delta` 和一个 `webtool.done`，最后是 `stop` 事件。消息的文本就是搜索的查询或抓取的 URL。搜索的 `webdata` 按排名存放结果，每条的 `content` 是摘要，什么也没搜到时为空列表；抓取的 `webdata` 只有读到的那一页，`content` 是它的 Markdown。`stop` 事件的 `prompt_tokens` 是计费量：DeepSeek 按请求计费，搜到结果的搜索和返回了网页 Markdown 的抓取每次记 1,000，其余记 0，这样它每百万 token 的价格就是 1,000 次计费请求的价格；Jina 记它计费的 token 数。
+网页工具模型（`deepseek-search`、`deepseek-fetch`、`jina-search`、`jina-fetch`）对你发送的每条消息流式输出一个 `webtool.delta` 和一个 `webtool.done`，最后是 `stop` 事件。消息的文本就是搜索的查询或抓取的 URL。搜索的 `webdata` 按排名存放结果，每条的 `content` 是摘要，什么也没搜到时为空列表；抓取的 `webdata` 只有读到的那一页，`content` 是它的 Markdown。
+
+在 `stop` 事件中，DeepSeek 每次搜索有结果或抓取到网页 Markdown 时，`response_tokens.tool` 加 1。Jina 报告的计费 token 数则累加到 `prompt_tokens.text`。
 
 ## 图像、语音合成与语音转写
 
-媒体客户端同样每条消息发一次请求。`openai-image` 把消息的文本作为提示词，把其中的图片（`image_url.done`，或 MIME 类型为 `image/*` 的 `inline_data.done`）作为参考图发送，并把生成的每张图片作为一个 `inline_data.delta` 及其 `inline_data.done` 流出。`openai-speech` 和 `deepseek-speech` 边生成边流出音频，每条消息一个内容项，分成多个 `inline_data.delta`，无文件头的 PCM 命名为 `audio/l16; rate=<rate>; channels=<channels>`，每一块都由完整的 16 位帧组成，一到达就能播放。`openai-transcription` 和 `deepseek-transcription` 每条消息接受一个音频 `inline_data.done`，把转写的文字作为一个 `text.delta` 及其 `text.done` 流出。`dashscope-video` 把消息的文本作为提示词，把其中的图片和音频作为参考素材发送，任务运行期间不流出内容，生成后把视频作为一个 `inline_data.delta`（`video/mp4`）及其 `inline_data.done` 流出。`stop` 事件的 `prompt_tokens` 是计费量：图像为输入 token 数，图像 token 记在 `response_tokens`，其余输出（推理和文本）记在 `thoughts_tokens`；按张计费的端点（TokenDance、OpenRouter 上的 Seedream）不计输入，每张图片记 1,000 个 `response_tokens`；语音为输入的 UTF-8 字节数，或 DeepSeek 计费的字符数（一个汉字算 2 个）；转写为音频秒数，向上取整；视频每秒记 1,000 个 `response_tokens.video`。
+媒体客户端同样每条消息发一次请求。`openai-image` 把消息的文本作为提示词，把其中的图片（`image_url.done`，或 MIME 类型为 `image/*` 的 `inline_data.done`）作为参考图发送，并把生成的每张图片作为一个 `inline_data.delta` 及其 `inline_data.done` 流出。`openai-speech` 和 `deepseek-speech` 边生成边流出音频，每条消息一个内容项，分成多个 `inline_data.delta`，无文件头的 PCM 命名为 `audio/l16; rate=<rate>; channels=<channels>`，每一块都由完整的 16 位帧组成，一到达就能播放。`openai-transcription` 和 `deepseek-transcription` 每条消息接受一个音频 `inline_data.done`，把转写的文字作为一个 `text.delta` 及其 `text.done` 流出。`dashscope-video` 把消息的文本作为提示词，把其中的图片和音频作为参考素材发送，任务运行期间不流出内容，生成后把视频作为一个 `inline_data.delta`（`video/mp4`）及其 `inline_data.done` 流出。
+
+`stop` 事件将思考和正文分别记入 `thoughts_tokens.text` 和 `response_tokens.text`。按张计费的端点每生成一张图在 `response_tokens.image` 中计 1,000，按张收费的参考图每张在 `prompt_tokens.image` 中计 1,000。`dashscope-video` 按输出视频时长计量，每秒在 `response_tokens.video` 中计 1,000。各客户端的计量单位和价格见 [Token 用量](/zh/docs/usage/)。

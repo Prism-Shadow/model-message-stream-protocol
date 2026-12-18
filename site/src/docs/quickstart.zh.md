@@ -71,15 +71,28 @@ asyncio.run(main())
 
 </div>
 
-流式输出会依次打印四个文本片段、一个完整文本，最后是一个结束事件：
+下面用数组展示依次收到的事件。四个文本片段之后是完整文本，最后的 `stop` 事件带有本次请求的用量。
 
 ```json
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "Hello"}], "usage_metadata": null, "finish_reason": null}
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": ","}], "usage_metadata": null, "finish_reason": null}
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": " World"}], "usage_metadata": null, "finish_reason": null}
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "!"}], "usage_metadata": null, "finish_reason": null}
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.done", "text": "Hello, World!"}], "usage_metadata": null, "finish_reason": null}
-{"role": "assistant", "event_type": "stop", "content_items": [], "usage_metadata": {"cached_tokens": 0, "prompt_tokens": 12, "thoughts_tokens": 0, "response_tokens": 8}, "finish_reason": "stop"}
+[
+  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "Hello"}], "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": ","}], "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": " World"}], "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "!"}], "usage_metadata": null, "finish_reason": null},
+  {"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.done", "text": "Hello, World!"}], "usage_metadata": null, "finish_reason": null},
+  {
+    "role": "assistant",
+    "event_type": "stop",
+    "content_items": [],
+    "usage_metadata": {
+      "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+      "prompt_tokens": {"text": 12, "image": 0, "video": 0, "audio": 0, "tool": 0},
+      "thoughts_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+      "response_tokens": {"text": 8, "image": 0, "video": 0, "audio": 0, "tool": 0}
+    },
+    "finish_reason": "stop"
+  }
+]
 ```
 
 将模型 id 改为 `claude-opus-5-5` 或 `gemini-3.8-flash`，同样的代码会输出相同结构的事件。
