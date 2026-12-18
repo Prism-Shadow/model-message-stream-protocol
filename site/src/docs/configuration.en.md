@@ -50,7 +50,7 @@ description: UniConfig, the options of a request, and what each client sends for
 | `session_id` | string | The conversation the request belongs to. Recommended: one stable id per conversation raises the prompt cache hit rate. |
 | `fast_mode` | boolean | Ask for the provider's faster tier. |
 | `image_config` | object | For image output, Gemini's and `openai-image`'s: `aspect_ratio` (`1:1`, `2:3`, `3:2`, `3:4`, `4:3`, `9:16`, `16:9`, `21:9`) and `resolution` (`1K`, `2K`). |
-| `video_config` | object | For video output, Gemini Omni's and `dashscope-video`'s: `aspect_ratio`, `resolution` (`360p`, `720p`, `1080p`, `4K`) and `duration` in whole seconds. |
+| `video_config` | object | The output video's `aspect_ratio`, `resolution` and `duration` in whole seconds. [Supported values](#video_config) depend on the model. |
 | `tts_config` | list | For speech: one entry per speaker, with `voice` and an optional `speaker`. With two speakers, which Gemini speech takes, the text is a script with one `Name: line` per turn; `openai-speech` takes one. |
 | `embedding_config` | object | For embeddings: `dimensions`, the size of the vector. |
 | `webtool_config` | object | For web search: `count`, how many results a search returns. |
@@ -259,6 +259,20 @@ The sizes are Gemini's for each ratio, and every one keeps OpenAI's rules for GP
 
 ### `video_config`
 
+For `gemini-omni-1.2-flash` and `gemini-omni-1.1-flash` on `google-official`, use `9:16` for portrait video or `16:9` for landscape. You can keep a `3:4` reference image and choose `9:16` for the video. This `UniConfig` requests a six-second portrait video.
+
+```json
+{
+  "video_config": {
+    "aspect_ratio": "9:16",
+    "resolution": "720p",
+    "duration": 6
+  }
+}
+```
+
+Set `resolution` to `360p`, `720p`, `1080p` or `4K`. Set `duration` to a whole number of seconds from 3 to 15.
+
 | Client | Sent as |
 | --- | --- |
 | Gemini Omni on `google-official` | `response_format`: one video entry carrying the `aspect_ratio`, the `resolution` (`4K` as `4k`) and the `duration` as `"<n>s"`, each only when given; no `video_config` sends no `response_format`, so Google's defaults hold (16:9, 720p, 10 seconds) |
@@ -266,7 +280,7 @@ The sizes are Gemini's for each ratio, and every one keeps OpenAI's rules for GP
 | Other models on `google-official` | raises |
 | Every other client | ignored |
 
-Gemini Omni takes `16:9` and `9:16`, `360p` to `4K`, and 3 to 15 seconds; any other value comes back as Google's own error.
+MMSP 0.6.1 forwards an invalid ratio to Google, which may return only HTTP 400. With [local validation](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/404), `google-official` raises `UnsupportedParameterError` before fetching a reference image or requesting generation. If `parameter` is `video_config.aspect_ratio`, change the video ratio.
 
 ### `tts_config`
 

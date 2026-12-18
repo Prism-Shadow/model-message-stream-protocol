@@ -504,7 +504,7 @@ main();
 
 `UniConfig` 包含每次请求的大模型配置项。
 
-`UniConfig` 示例：
+下面列出可用字段。每次请求只需提供所选模型适用的字段。
 
 ```json
 {
@@ -541,6 +541,22 @@ main();
   "trace_id": null
 }
 ```
+
+#### Gemini Omni 视频生成
+
+用 `google-official` 调用 `gemini-omni-1.2-flash` 或 `gemini-omni-1.1-flash` 时，竖屏视频选 `9:16`，横屏选 `16:9`。即使参考图是 `3:4`，也可以保留原图，把视频画幅设为 `9:16`。下面的 `UniConfig` 生成 6 秒的竖屏视频。
+
+```json
+{
+  "video_config": {
+    "aspect_ratio": "9:16",
+    "resolution": "720p",
+    "duration": 6
+  }
+}
+```
+
+`video_config.aspect_ratio` 只控制输出视频的画幅。可选的分辨率和时长见[视频配置](https://mmsp.penguin.ooo/zh/docs/configuration/#video_config)。
 
 ### UniMessage
 
