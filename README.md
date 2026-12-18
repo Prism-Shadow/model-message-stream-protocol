@@ -598,12 +598,14 @@ The `usage_metadata` object contains four buckets:
 - `thoughts_tokens`: Thinking output
 - `response_tokens`: The answer, in every modality, plus billed tool calls
 
-Each bucket is a `ModalityCounts` with five keys, always present: `text`, `image`, `video` and `audio` count tokens, and `tool` counts the server-side tool calls or per-request endpoint calls the vendor bills, which only `response_tokens` holds. Where a vendor reports only a total, it is in `text`. A bucket is `null` when the endpoint reports nothing for it.
+Each bucket is `null` or a `ModalityCounts` object with five keys. `text`, `image`, `video` and `audio` count tokens or the units used by endpoints that bill per image, second or other unit. Only `response_tokens.tool` counts calls billed individually.
 
 `sum_modality_counts` / `sumModalityCounts` gives a bucket's tokens (`tool` excluded, `null` as 0):
 - `input_tokens = sum(cached_tokens) + sum(prompt_tokens)`
 - `output_tokens = sum(thoughts_tokens) + sum(response_tokens)`
 - `total_tokens = input_tokens + output_tokens`
+
+To estimate cost, pass the usage and the `pricing` for the same model ID, endpoint and client to `compute_cost(usage, pricing)` or `computeCost(usage, pricing)`. Thinking and answer tokens count separately and use the output rate for their modality. See [usage and pricing examples](https://mmsp.penguin.ooo/docs/usage/).
 
 ```
 █████████████  ░░░░░░░░░░░░░ → LLM → ███████████████  ░░░░░░░░░░░░░░░

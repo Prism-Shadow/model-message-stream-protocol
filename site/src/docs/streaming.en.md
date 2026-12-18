@@ -5,11 +5,30 @@ description: UniEvent, and the one grammar every stream follows, whichever provi
 A streamed response is a sequence of `UniEvent` objects. There are two kinds: `delta` while the response is running, and `stop` once it has finished.
 
 ```json
-{"role": "assistant", "event_type": "delta", "content_items": [{"type": "text.delta", "text": "Hel"}], "usage_metadata": null, "finish_reason": null, "created_at": 1694502400000}
+{
+  "role": "assistant",
+  "event_type": "delta",
+  "content_items": [{"type": "text.delta", "text": "Hel"}],
+  "usage_metadata": null,
+  "finish_reason": null,
+  "created_at": 1694502400000
+}
 ```
 
 ```json
-{"role": "assistant", "event_type": "stop", "content_items": [], "usage_metadata": {"cached_tokens": 0, "prompt_tokens": 10, "thoughts_tokens": null, "response_tokens": 5}, "finish_reason": "stop", "created_at": 1694502400100}
+{
+  "role": "assistant",
+  "event_type": "stop",
+  "content_items": [],
+  "usage_metadata": {
+    "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+    "prompt_tokens": {"text": 10, "image": 0, "video": 0, "audio": 0, "tool": 0},
+    "thoughts_tokens": null,
+    "response_tokens": {"text": 5, "image": 0, "video": 0, "audio": 0, "tool": 0}
+  },
+  "finish_reason": "stop",
+  "created_at": 1694502400100
+}
 ```
 
 ## Fields
@@ -18,7 +37,7 @@ A streamed response is a sequence of `UniEvent` objects. There are two kinds: `d
 | --- | --- | --- |
 | `role` | `"assistant"` | `"assistant"` |
 | `content_items` | Exactly one item, a `.delta` or a `.done` | Empty |
-| `usage_metadata` | null | The token counts of the request |
+| `usage_metadata` | null | Usage by modality and billed calls for this request |
 | `finish_reason` | null | `"stop"`, `"length"`, `"tool_call"` or `"unknown"` |
 | `created_at` | Unix time in milliseconds | Unix time in milliseconds |
 
@@ -27,7 +46,8 @@ A streamed response is a sequence of `UniEvent` objects. There are two kinds: `d
 ```text
 stream := delta_event* stop_event
 items  := group*                 the items of the delta events, one per event, in order
-group  := K.delta+ K.done        K = text | thinking | tool_call | inline_data | inline_thinking | embedding | webtool
+group  := K.delta+ K.done
+K      := text | thinking | tool_call | inline_data | inline_thinking | embedding | webtool
 ```
 
 - **One item per delta event.** Taken in order, the items form groups: one or more `K.delta` fragments, then one `K.done` holding the complete item.
@@ -64,7 +84,8 @@ delta  thinking.done    thinking="Let me check"  fidelity={"signature": "..."}
 delta  tool_call.delta  name="get_weather"  tool_call_id="toolu_1"  arguments=""
 delta  tool_call.delta  name=""  tool_call_id=""  arguments="{\"location\": "
 delta  tool_call.delta  name=""  tool_call_id=""  arguments="\"Paris\"}"
-delta  tool_call.done   name="get_weather"  tool_call_id="toolu_1"  arguments="{\"location\": \"Paris\"}"
+delta  tool_call.done   name="get_weather"  tool_call_id="toolu_1"
+                        arguments="{\"location\": \"Paris\"}"
 stop   usage_metadata={...}  finish_reason="tool_call"
 ```
 
@@ -83,8 +104,26 @@ An embedding model streams one `embedding.delta` and one `embedding.done` per me
 
 ## Web search and fetch
 
-A web tool model (`deepseek-search`, `deepseek-fetch`, `jina-search`, `jina-fetch`) streams one `webtool.delta` and one `webtool.done` per message you sent, then the `stop` event. A message's text is the query of a search or the URL of a fetch. A search's `webdata` holds its results in rank order, each with its summary as `content`, and is empty when it found nothing; a fetch's holds the one page, with its Markdown as `content`. The `stop` event's `prompt_tokens` is what was billed: on DeepSeek, which bills by the request, 1,000 for each search that found results and each fetch that returned the page's Markdown, and 0 for one that did not, so that its price per million tokens is the price of 1,000 billed requests; on Jina, the tokens Jina counts.
+A web tool model (`deepseek-search`, `deepseek-fetch`, `jina-search`, `jina-fetch`) streams one `webtool.delta` and one `webtool.done` per message you sent, then the `stop` event. A message's text is the query of a search or the URL of a fetch. A search's `webdata` holds its results in rank order, each with its summary as `content`, and is empty when it found nothing; a fetch's holds the one page, with its Markdown as `content`.
+
+On the `stop` event, DeepSeek counts one call in `response_tokens.tool` for each search with results and each fetch that returns Markdown. Jina's billed token counts add up in `prompt_tokens.text`.
 
 ## Images, speech and transcription
 
-The media clients make one request per message too. `openai-image` sends a message's text as the prompt and its images (`image_url.done`, or `inline_data.done` with an `image/*` MIME type) as reference images, and streams each image it gets back as one `inline_data.delta` and its `inline_data.done`. `openai-speech` and `deepseek-speech` stream the audio as it is made, as `inline_data.delta` chunks of one item per message, headerless PCM named `audio/l16; rate=<rate>; channels=<channels>`, each chunk whole 16-bit frames, so it can be played the moment it arrives. `openai-transcription` and `deepseek-transcription` take one audio `inline_data.done` per message and stream its text as one `text.delta` and its `text.done`. `dashscope-video` sends a message's text as the prompt and its images and audio as references, streams nothing while the task runs, and streams the video as one `inline_data.delta` (`video/mp4`) and its `inline_data.done`. The `stop` event's `prompt_tokens` is what was billed: an image's input tokens, with its image tokens as `response_tokens` and the rest of its output, thinking and text, as `thoughts_tokens`, or, where the endpoint bills by the image (TokenDance, Seedream on OpenRouter), no input and 1,000 `response_tokens` per image; speech's input in UTF-8 bytes, or in DeepSeek's characters, a Han character counting 2; a transcription's audio in seconds, rounded up; a video, 1,000 `response_tokens.video` a second.
+The media clients make one request per message too.
+
+`openai-image` sends a message's text as the prompt and its images (`image_url.done`, or `inline_data.done` with an `image/*` MIME type) as reference images, and streams each image it gets back as one `inline_data.delta` and its `inline_data.done`.
+
+`openai-speech` and `deepseek-speech` stream the audio as it is made, as `inline_data.delta` chunks of one item per message, headerless PCM named `audio/l16; rate=<rate>; channels=<channels>`, each chunk whole 16-bit frames, so it can be played the moment it arrives.
+
+`openai-transcription` and `deepseek-transcription` take one audio `inline_data.done` per message and stream its text as one `text.delta` and its `text.done`.
+
+The `stop` event records thinking in `thoughts_tokens.text` and answer text in `response_tokens.text`. Endpoints that charge per image count 1,000 in `response_tokens.image` per generated image and 1,000 in `prompt_tokens.image` per separately billed reference image.
+
+## Video generation
+
+`dashscope-video` sends a message's text as the prompt and its images and audio as references, streams nothing while the task runs, and streams the video as one `inline_data.delta` (`video/mp4`) and its `inline_data.done`.
+
+`dashscope-video` counts 1,000 in `response_tokens.video` per second of output.
+
+For `gemini-omni-1.2-flash`, `response_tokens.video` holds the video tokens Google reports. See the [Gemini Omni video cost example](/docs/usage/#gemini-omni-video-example).

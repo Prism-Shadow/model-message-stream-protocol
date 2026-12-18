@@ -594,12 +594,14 @@ MMSP 在每次流式响应最后的 `stop` 事件中通过 `usage_metadata` 提�
 - `thoughts_tokens`：思考输出
 - `response_tokens`：正文回复（含各模态）以及按次计费的工具调用
 
-每个分桶都是一个 `ModalityCounts`，五个键始终齐全：`text`、`image`、`video`、`audio` 计 token 数，`tool` 计厂商按次计费的服务端工具调用或按请求计费的端点调用次数，只出现在 `response_tokens` 中。厂商只报告总数时，总数记入 `text`。端点对某个分桶毫无报告时，该分桶为 `null`。
+每个分桶是 `null` 或包含五个键的 `ModalityCounts`。`text`、`image`、`video` 和 `audio` 记录各模态的 token 数，按张、按秒等计费的端点则记录相应的计费单位。只有 `response_tokens.tool` 记录按次计费的调用次数。
 
 `sum_modality_counts` / `sumModalityCounts` 给出一个分桶的 token 数（不含 `tool`，`null` 记为 0）：
 - `input_tokens = sum(cached_tokens) + sum(prompt_tokens)`
 - `output_tokens = sum(thoughts_tokens) + sum(response_tokens)`
 - `total_tokens = input_tokens + output_tokens`
+
+用 `compute_cost(usage, pricing)` 或 `computeCost(usage, pricing)` 估算费用。请按模型 ID、端点和客户端选择同一条注册表记录的 `pricing`。思考与正文分别计数，均按对应模态的输出单价计费。详见[用量与计价示例](https://mmsp.penguin.ooo/zh/docs/usage/)。
 
 ```
 █████████████  ░░░░░░░░░░░░░ → LLM → ███████████████  ░░░░░░░░░░░░░░░
