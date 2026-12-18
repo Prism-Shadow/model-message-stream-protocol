@@ -17,7 +17,7 @@ delta       tool_call.delta  get_weather
 delta       tool_call.delta  {"city":
 delta       tool_call.delta  "Paris"}
 delta       tool_call.done   get_weather {"city": "Paris"}
-stop        tool_call        usage_metadata {"prompt_tokens": 412, ...}
+stop        tool_call        usage_metadata.prompt_tokens.text = 412
 ```
 
 **里层标记一个内容项。** 同一类 token（文本、思考、工具调用、图片、音频、向量）以 `.delta` 片段流式到达，最后由恰好一个 `.done` 项收尾，给出完整内容：全部文本、完整的参数、拼接好的字节。`text.delta` 表示“这段文本还在继续”，`text.done` 表示“这段文本结束了，完整内容在此”。
