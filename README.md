@@ -102,6 +102,12 @@ import { listSupportedModels } from "@prismshadow/mmsp";
 const models = listSupportedModels("CNY"); // "USD" by default
 ```
 
+### Thinking levels on `openai-chat`
+
+Since MMSP 0.6.0, `openai-chat` supports `thinking_level` in both Python and TypeScript. Set `thinking_level` to `ThinkingLevel.HIGH` in `UniConfig` to request `"reasoning_effort": "high"` at the top level of a Chat Completions request. Omit the setting to use the endpoint's default. `ThinkingLevel.NONE` explicitly requests `"none"`.
+
+When the model ID, base URL and client match a registry entry, MMSP sends only levels listed in that entry's `thinking.levels`. Without a match, MMSP forwards the level by name, so check that the endpoint accepts `reasoning_effort`. See [thinking level mappings](https://mmsp.penguin.ooo/docs/configuration/#thinking_level) for Mistral and the vLLM adapter.
+
 ## Installation
 
 ### Python package

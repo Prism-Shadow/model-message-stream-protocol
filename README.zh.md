@@ -102,6 +102,12 @@ import { listSupportedModels } from "@prismshadow/mmsp";
 const models = listSupportedModels("CNY"); // 默认为 "USD"
 ```
 
+### `openai-chat` 的思考等级
+
+从 MMSP 0.6.0 起，Python 和 TypeScript 的 `openai-chat` 都支持 `thinking_level`。例如，在 `UniConfig` 中将它设为 `ThinkingLevel.HIGH`，对应 Chat Completions 请求顶层的 `"reasoning_effort": "high"`。要使用端点默认值，请省略 `thinking_level`。`ThinkingLevel.NONE` 则显式请求 `"none"`。
+
+模型 ID、base URL 和客户端都匹配注册表条目时，MMSP 只发送该条目 `thinking.levels` 列出的等级。没有匹配条目时，MMSP 按原名发送所选等级，请先确认端点接受 `reasoning_effort`。Mistral 和 vLLM 适配器的规则见[思考等级映射](https://mmsp.penguin.ooo/zh/docs/configuration/#thinking_level)。
+
 ## 安装
 
 ### Python 包

@@ -40,7 +40,7 @@ Fields:
 - `temperature` (`float`): Sampling temperature; support varies by model.
 - `tools` (`list[ToolSchema]`): Tools with `name`, `description`, and optional JSON Schema `parameters`.
 - `thinking_summary` (`bool`): Request a thinking summary when supported; whether a model returns one is model-dependent (gemini-3.8-flash and gemini-3.1-pro do).
-- `thinking_level` (`ThinkingLevel`): `none`, `low`, `medium`, `high`, `xhigh`, or `max`. MMSP maps each level to the closest effort the model supports, so any level is safe to pass.
+- `thinking_level` (`ThinkingLevel`): `none`, `low`, `medium`, `high`, `xhigh`, or `max`. On `openai-chat`, an explicit level sets `reasoning_effort`. A matching registry entry allows only the levels in its `thinking.levels` and omits the field for any other level. Without a matching entry, check that the endpoint accepts the field. Omit `thinking_level` to use its default. Mistral and the vLLM adapter have [separate mappings](https://mmsp.penguin.ooo/docs/configuration/#thinking_level).
 - `tool_choice` (`ToolChoice`): `auto`, `required`, `none`, or a list of tool names; support varies by model. Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 cannot be forced to call a tool: `"required"` and a list of names raise `UnsupportedParameterError` on them.
 - `system_prompt` (`str`): System instruction text.
 - `prompt_caching` (`PromptCaching`): `enable`, `disable`, or `enhance`.

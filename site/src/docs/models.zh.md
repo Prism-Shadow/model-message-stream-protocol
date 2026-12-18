@@ -50,7 +50,7 @@ GLM-5.4（`glm-5.4`）沿用 GLM-5.3 的思考约定（始终思考，档位为 
 
 匹配不区分大小写，因此 `MiniMax-M3` 也能正确路由。网关的模型 id（如 `moonshotai/kimi-k3`）或 Amazon Bedrock 的 id（如 `global.anthropic.claude-fable-5`）不以已知系列开头，必须显式指定 `client_type`。环境变量 `CLIENT_TYPE` 可为代码中未指定的客户端设置默认值。
 
-代码中的支持模型列表始终保持最新，包含每个模型的 base URL、客户端类型、模态、上下文窗口、价格和[思考级别](/docs/configuration/#thinking_level)：
+代码中的支持模型列表始终保持最新，包含每个模型的 base URL、客户端类型、模态、上下文窗口、价格和[思考级别](/zh/docs/configuration/#thinking_level)：
 
 <div class="code-group">
 
@@ -68,7 +68,7 @@ models = list_supported_models(currency="CNY")  # 默认 "USD"
 
 </div>
 
-每一项的 `thinking` 是 [`thinkingInfo`](/docs/configuration/#thinking_level) 对其模型和客户端给出的结果：`levels` 是向其模型发送不同内容的级别，从低到高，只有 `none` 能关闭思考时才包含 `none`；`default` 是厂商为不带 `thinking_level` 的请求写明的级别，否则为 `levels` 的中位数，网关的项取其模型的厂商写明的默认级别（只要该项列出了它），与同一模型在厂商端点上一致；`applies_as` 是其他每个级别实际运行的列出级别。每个列出级别的项都带有默认级别，因此宿主总是保存并显示一个明确的级别。`openai-chat` 的项只在其端点有文档写明接受 `reasoning_effort` 时列出级别，带有端点写明的默认级别，且不把其他级别按列出级别运行。不适用时省略 `thinking`，例如从不推理的模型。
+注册表中每一项的 [`thinking`](/zh/docs/configuration/#thinking_level) 描述该模型、端点和客户端组合支持的思考等级。`levels` 是向其模型发送不同内容的级别，从低到高，只有 `none` 能关闭思考时才包含 `none`；`default` 是厂商为不带 `thinking_level` 的请求写明的级别，否则为 `levels` 的中位数，网关的项取其模型的厂商写明的默认级别（只要该项列出了它），与同一模型在厂商端点上一致；`applies_as` 是其他每个级别实际运行的列出级别。每个列出级别的项都带有默认级别，因此宿主总是保存并显示一个明确的级别。`openai-chat` 的项只在其端点有文档写明接受 `reasoning_effort` 时列出级别，带有端点写明的默认级别，且不把其他级别按列出级别运行。不适用时省略 `thinking`，例如从不推理的模型。
 
 ## 兼容客户端
 
@@ -134,7 +134,7 @@ client = AutoLLMClient(
 | ModelScope（魔搭） | `https://api-inference.modelscope.cn/v1` | `MODELSCOPE_API_KEY`：账号的访问令牌 |
 | vLLM | `http://127.0.0.1:8000/v1/` | `VLLM_API_KEY`，仅在服务端启动时设置了 key 才需要 |
 
-TokenDance 用一个 key 提供多种协议。它的模型列表写明了每个模型支持的协议；选择支持其中一种协议的客户端，例如 `qwen3.5-flash` 用 `openai-chat`，`ling-3.1-flash` 用 `ant-messages`；TokenDance 支持厂商自有 API 时选用厂商的官方客户端：`kimi-k3` 用 `moonshot-official`，`glm-5.3` 用 `zai-official`。它为 DeepSeek 提供的 Responses 路径像 OpenAI 形态的服务端一样，把思维链放在 summary 通道上流式输出，因此 `deepseek-v4.1-flash` 用 `openai-responses`；`deepseek-v4.1-flash-1214` 及其别名 `deepseek-flash-latest` 的 Responses 路径则直接转发 DeepSeek 自己的 Responses API，思维链以 `reasoning_text` 输出，因此这两个 id 用 `deepseek-official`。`openai-chat` 不发送思考等级，注册表中的 TokenDance 条目只在网关没有为该模型定价其他协议、或其他协议无法使用时才用它。
+TokenDance 用一个 key 提供多种协议。它的模型列表写明了每个模型支持的协议；选择支持其中一种协议的客户端，例如 `qwen3.5-flash` 用 `openai-chat`，`ling-3.1-flash` 用 `ant-messages`；TokenDance 支持厂商自有 API 时选用厂商的官方客户端：`kimi-k3` 用 `moonshot-official`，`glm-5.3` 用 `zai-official`。它为 DeepSeek 提供的 Responses 路径像 OpenAI 形态的服务端一样，把思维链放在 summary 通道上流式输出，因此 `deepseek-v4.1-flash` 用 `openai-responses`；`deepseek-v4.1-flash-1214` 及其别名 `deepseek-flash-latest` 的 Responses 路径则直接转发 DeepSeek 自己的 Responses API，思维链以 `reasoning_text` 输出，因此这两个 id 用 `deepseek-official`。只有当网关未给该模型的其他协议定价或其他协议不可用时，注册表才为它选择 `openai-chat`。这类条目若未列出[思考等级](/zh/docs/configuration/#thinking_level)，MMSP 会省略 `reasoning_effort`。
 
 OpenCode Go 也用一个 key 提供多种协议，每种协议各有自己的 base URL，它的文档写明了每个模型用哪种协议：`gpt-6-luna`、`gpt-5.6-luna`、`grok-4.7` 和 Muse Spark 系列用 `openai-responses`；`claude-haiku-5-5`、`minimax-m3` 和 Qwen 系列在 Anthropic 地址上用 `ant-messages`；`gemini-4-argon` 在 Google 地址上用 `google-genai`；其余模型用 `openai-chat`。Fireworks AI、DashScope、Qwen Token Plan 和 Atlas Cloud 上的所有模型都用 `openai-chat`，ModelScope 上的用 `openai-responses`。Penguin Go 是一个 MMSP 服务端，它的模型用 `mmsp`；vLLM 服务端的模型用 `openai-chat-vllm-adapter`。
 
