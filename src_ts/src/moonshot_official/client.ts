@@ -48,7 +48,7 @@ import {
 import * as moonshotThinking from "./thinking";
 
 /**
- * Kimi K3-series LLM client (K3, K3.1 Pro) using the OpenAI-compatible API; also serves the K2 generation.
+ * Kimi K2 and K3 series client using the OpenAI-compatible API.
  */
 export class MoonshotOfficialClient extends LLMClient {
   protected static _thinking = moonshotThinking;
@@ -154,6 +154,7 @@ export class MoonshotOfficialClient extends LLMClient {
     thinkingLevel: ThinkingLevel,
   ): string {
     return moonshotThinking.convertThinkingLevelToReasoningEffort(
+      this._model,
       thinkingLevel,
     );
   }

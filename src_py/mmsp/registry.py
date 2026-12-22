@@ -917,6 +917,17 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(1.0, 3.2, cached=0.2),
     },
     {
+        # platform.kimi.com/docs/guide/kimi-k3-2-flash-quickstart (2026-12-22). Access by agreement.
+        # Video needs a Moonshot file upload, outside this client's message transform.
+        "model": "kimi-k3.2-flash",
+        "base_url": _MOONSHOT,
+        "client": "moonshot-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _cny(2.0, 8.0, cached=0.04),
+    },
+    {
         # official list price (2026-10-23); the default 5m cache write costs the input price, so
         # the prompt bucket is exact; only the 1h write of prompt_caching enhance costs 2x
         "model": "kimi-k3.1-pro",

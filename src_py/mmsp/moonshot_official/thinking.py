@@ -59,10 +59,14 @@ def convert_thinking_level_to_thinking_config(model: str, thinking_level: Thinki
     return mapping.get(thinking_level)
 
 
-def convert_thinking_level_to_reasoning_effort(thinking_level: ThinkingLevel) -> str:
+def convert_thinking_level_to_reasoning_effort(model: str, thinking_level: ThinkingLevel) -> str:
     """Convert ThinkingLevel enum to Kimi K3's reasoning_effort."""
+    # K3.2 Flash always reasons and supports all five efforts (platform.kimi.com/docs/api/models-overview).
+    if "k3.2-flash" in model.lower():
+        return "low" if thinking_level == ThinkingLevel.NONE else thinking_level
+
     mapping = {
-        # "none" turns reasoning off on the K3 series (verified live 2026-10-23; the docs list only low/high/max)
+        # "none" turns reasoning off on K3 and K3.1 (verified live 2026-10-23; the docs list only low/high/max)
         ThinkingLevel.NONE: "none",
         ThinkingLevel.LOW: "low",
         ThinkingLevel.MEDIUM: "high",
@@ -77,7 +81,7 @@ def thinking_params(model: str, level: ThinkingLevel) -> dict[str, Any]:
     """The thinking switch (K2) or reasoning effort (K3) a request at this level sends."""
     if is_k2(model):
         return {"thinking": convert_thinking_level_to_thinking_config(model, level)}
-    return {"reasoning_effort": convert_thinking_level_to_reasoning_effort(level)}
+    return {"reasoning_effort": convert_thinking_level_to_reasoning_effort(model, level)}
 
 
 def default_thinking_level(model: str) -> ThinkingLevel | None:

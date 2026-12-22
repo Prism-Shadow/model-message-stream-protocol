@@ -108,6 +108,7 @@ const FAMILY_CASES: Array<[string, string, string[], string | undefined]> = [
   ["glm-5.2", "zai-official", ["none", "high", "max"], "max"],
   ["glm-5.1", "zai-official", ["none", "low"], "low"],
   ["kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max"],
+  ["kimi-k3.2-flash", "moonshot-official", ON, "max"],
   ["kimi-k2.6", "moonshot-official", ["none", "low"], "low"],
   // K2.5 documents no default: the median of two levels is the higher one
   ["kimi-k2.5", "moonshot-official", ["none", "low"], "low"],
