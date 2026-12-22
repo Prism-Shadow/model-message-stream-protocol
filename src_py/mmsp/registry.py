@@ -287,7 +287,7 @@ def _cny(
 # its notes. Gateway rows list only the input modalities their client can send: the
 # OpenAI-protocol clients carry text and images, not video, and audio only to a transcription.
 _SUPPORTED_MODELS: list[_RegistryEntry] = [
-    # --- Official vendor endpoints (71 rows; each vendor's own key variable; list prices from each
+    # --- Official vendor endpoints (each vendor's own key variable; list prices from each
     # vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-4-neon

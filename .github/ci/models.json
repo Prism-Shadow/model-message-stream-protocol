@@ -40,7 +40,7 @@
     "models": [
       {
         "api_key_env": "ANTHROPIC_API_KEY",
-        "name": "claude-haiku-5-5"
+        "name": "claude-sonnet-5-6"
       },
       {
         "api_key_env": "BEDROCK_API_KEY",
@@ -177,7 +177,7 @@
     "models": [
       {
         "api_key_env": "GEMINI_API_KEY",
-        "name": "gemini-4-hydrogen"
+        "name": "gemini-helium"
       },
       {
         "api_key_env": "GEMINI_API_KEY",
@@ -441,6 +441,38 @@
       {
         "api_key_env": "OPENROUTER_API_KEY",
         "name": "openai/gpt-6.1-terra",
+        "provider": "openrouter",
+        "client_type": "openai-responses",
+        "base_url": "https://openrouter.ai/api/v1",
+        "slow": true
+      },
+      {
+        "api_key_env": "OPENROUTER_API_KEY",
+        "name": "openai/gpt-6.3-astra",
+        "provider": "openrouter",
+        "client_type": "openai-responses",
+        "base_url": "https://openrouter.ai/api/v1",
+        "slow": true
+      },
+      {
+        "api_key_env": "OPENROUTER_API_KEY",
+        "name": "anthropic/claude-opus-5.6",
+        "provider": "openrouter",
+        "client_type": "openai-responses",
+        "base_url": "https://openrouter.ai/api/v1",
+        "slow": true
+      },
+      {
+        "api_key_env": "OPENROUTER_API_KEY",
+        "name": "anthropic/claude-sonnet-5.6",
+        "provider": "openrouter",
+        "client_type": "openai-responses",
+        "base_url": "https://openrouter.ai/api/v1",
+        "slow": true
+      },
+      {
+        "api_key_env": "OPENROUTER_API_KEY",
+        "name": "google/gemini-helium",
         "provider": "openrouter",
         "client_type": "openai-responses",
         "base_url": "https://openrouter.ai/api/v1",
