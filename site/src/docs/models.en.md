@@ -11,19 +11,23 @@ Use exact model ids. A model id that begins with a known family names its offici
 | `client_type` | Models | Speaks | Key and endpoint |
 | --- | --- | --- | --- |
 | `openai-official` | `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.1-terra`, `gpt-6-astra`, `gpt-5.6-sol`, `gpt-5.5`; `text-embedding-3-large`, `text-embedding-3-small`; `gpt-image-2.6-sunburst`, `gpt-image-2.6-flare`, `gpt-image-2.5-sunburst`, `gpt-image-2.5-flare`; `gpt-transcribe` | OpenAI Responses; Embeddings for `text-embedding-*`; Images for `gpt-image-*`; Audio Transcriptions for `gpt-transcribe` | `OPENAI_API_KEY` `OPENAI_BASE_URL` |
-| `anthropic-official` | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-1`, `claude-opus-5`, `claude-sonnet-5` | Anthropic Messages | `ANTHROPIC_API_KEY` `ANTHROPIC_BASE_URL` |
-| `google-official` | `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.1-pro-preview`; `gemini-nano-banana-3`, `gemini-nano-banana-2.1`, `gemini-3.1-flash-image`, `gemini-3.8-flash-tts`, `gemini-omni-1.2-flash`; `gemini-embedding-2` | Gemini Interactions | `GEMINI_API_KEY` `GEMINI_BASE_URL` |
+| `anthropic-official` | `claude-opus-5-6`, `claude-sonnet-5-6`, `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-1`, `claude-opus-5`, `claude-sonnet-5` | Anthropic Messages | `ANTHROPIC_API_KEY` `ANTHROPIC_BASE_URL` |
+| `google-official` | `gemini-helium`, `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-4-argon`, `gemini-3.8-flash`, `gemini-3.1-pro-preview`; `gemini-nano-banana-3`, `gemini-nano-banana-2.1`, `gemini-3.1-flash-image`, `gemini-3.8-flash-tts`, `gemini-omni-1.2-flash`; `gemini-embedding-2` | Gemini Interactions | `GEMINI_API_KEY` `GEMINI_BASE_URL` |
 | `zai-official` | `glm-5.4`, `glm-5.3`, `glm-5.3-flash`, `glm-5.2` | Chat Completions | `ZAI_API_KEY` `ZAI_BASE_URL` |
-| `moonshot-official` | `kimi-k3.1-pro`, `kimi-k3.1-pro-highspeed`, `kimi-k3`, `kimi-k2.6` | Chat Completions | `MOONSHOT_API_KEY` `MOONSHOT_BASE_URL` |
+| `moonshot-official` | `kimi-k3.2-flash`, `kimi-k3.1-pro`, `kimi-k3.1-pro-highspeed`, `kimi-k3`, `kimi-k2.6` | Chat Completions | `MOONSHOT_API_KEY` `MOONSHOT_BASE_URL` |
 | `deepseek-official` | `deepseek-flash`, `deepseek-v4-pro`; `deepseek-search`, `deepseek-fetch`; `deepseek-tts`, `deepseek-asr` | Responses; Search and Fetch for `deepseek-search` and `deepseek-fetch`; speech and recognition for `deepseek-tts` and `deepseek-asr` | `DEEPSEEK_API_KEY` `DEEPSEEK_BASE_URL` |
 | `minimax-official` | `MiniMax-M4`, `MiniMax-M3.1-Flash`, `MiniMax-M3` | Responses | `MINIMAX_API_KEY` `MINIMAX_BASE_URL` |
 | `jina-webtool` | `jina-search`, `jina-fetch` | Jina Search on `https://s.jina.ai`, Reader on `https://r.jina.ai` | `JINA_API_KEY` `JINA_BASE_URL` |
 
 Each row names the environment variables the client reads: the key, then the endpoint, which defaults to the vendor's own. An official client reads them whatever endpoint it is given, so it also serves a gateway that mirrors the vendor's API: OpenRouter serves `deepseek/deepseek-v4-pro` through `deepseek-official`, and SiliconFlow serves `Pro/moonshotai/Kimi-K2.6` through `moonshot-official`, each with the gateway's `base_url` and `api_key`.
 
+Kimi K3.2 Flash (`kimi-k3.2-flash`) requires separate access from Moonshot. On `moonshot-official` it accepts text and images in a 1,048,576-token context window. Thinking is always on at `low`, `medium`, `high`, `xhigh` or `max` (default). MMSP maps `none` to `low`.
+
+Claude Opus 5.6 and Sonnet 5.6 always think on `anthropic-official`. They support all five levels from `low` to `max` and default to `medium`. MMSP maps `none` to `low`. Forcing a tool call (`tool_choice` set to `"required"` or a list of names) or enabling `fast_mode` raises `UnsupportedParameterError`.
+
 Gemini 4 Carbon (`gemini-4-carbon`) and Gemini 4 Argon (`gemini-4-argon`) support `low`, `medium` (default), and `high` thinking; Carbon spends more thinking per turn. MMSP maps `none` to `low` and `xhigh`/`max` to `high`. Their 1,048,576-token context window is shared by input, thinking, and output; synchronous streaming is limited to 65,536 output tokens. Longer outputs require Google's stored background execution, outside MMSP's stateless streaming interface. Caching is implicit only.
 
-Gemini 4 Neon (`gemini-4-neon`) and Gemini 4 Hydrogen (`gemini-4-hydrogen`) support `low`, `medium`, `high` (default) and `xhigh` thinking on `google-official`. MMSP maps `none` to `low` and `max` to `xhigh` (on `google-genai`, where the SDK's `ThinkingLevel` enum stops at `HIGH`, `xhigh` and `max` map to `high`). They share Carbon's context window and caching.
+Gemini Helium (`gemini-helium`), Gemini 4 Neon (`gemini-4-neon`) and Gemini 4 Hydrogen (`gemini-4-hydrogen`) support `low`, `medium`, `high` (default) and `xhigh` thinking on `google-official`. MMSP maps `none` to `low` and `max` to `xhigh` (on `google-genai`, where the SDK's `ThinkingLevel` enum stops at `HIGH`, `xhigh` and `max` map to `high`). Neon and Hydrogen share Carbon's context window and caching.
 
 Gemini Omni 1.2 Flash (`gemini-omni-1.2-flash`) generates video: it answers with one `inline_data` item holding an MP4 with its audio, at Google's defaults (16:9, 720p, 10 seconds; about $0.70 for [video output alone](/docs/usage/#gemini-omni-video-example)) unless `video_config` sets the `aspect_ratio` (`16:9`, `9:16`), the `resolution` (`360p` to `4K`) or the `duration` (3 to 15 seconds). MMSP sends only the newest message, its text and images, and leaves `max_tokens` unsent, since the video's own tokens count against Google's limit. It supports `low` and `high` thinking: `none` and `low` run at `low`, the rest at `high`. `tools`, `tool_choice`, `image_config` and `fast_mode` raise `UnsupportedParameterError`.
 
@@ -92,6 +96,8 @@ Fourteen compatible clients call any endpoint that serves their protocol. Name o
 | `mmsp` | MMSP itself | An [MMSP server](/docs/server/) |
 
 Where a gateway serves more than one, prefer `openai-responses`. OpenRouter serves it for every model it hosts; SiliconFlow serves Chat Completions only.
+
+On OpenRouter, use `openai-responses` for `anthropic/claude-opus-5.6`, `anthropic/claude-sonnet-5.6`, `google/gemini-helium` and `openai/gpt-6.3-astra`.
 
 <div class="code-group">
 

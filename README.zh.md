@@ -51,17 +51,19 @@ MMSP（Model Message Stream Protocol，模型消息流协议）为所有模型�
 
 | 模型名称          | 提供商                                                                   | 示例模型 ID          | 输入模态    | 输出模态                       |
 | ----------------- | ------------------------------------------------------------------------ | -------------------- | ----------- | ------------------------------ |
-| Gemini 3-4        | Official, Google Vertex AI, OpenRouter, OpenCode Go, Penguin Go          | `gemini-4-carbon`    | Text, Image, Video, Audio | Text, Image, Video, Speech, Embedding |
-| Claude 4.5-5.5    | Official, Amazon Bedrock, OpenRouter, OpenCode Go                        | `claude-opus-5-5`    | Text, Image | Text                           |
+| Gemini 3-4, Helium | Official, Google Vertex AI, OpenRouter, OpenCode Go, Penguin Go          | `gemini-helium`      | Text, Image, Video, Audio | Text, Image, Video, Speech, Embedding |
+| Claude 4.5-5.6    | Official, Amazon Bedrock, OpenRouter, OpenCode Go                        | `claude-opus-5-6`    | Text, Image | Text                           |
 | GPT-5.3-6.3       | Official, OpenRouter, OpenCode Go                                        | `gpt-6.2-sol`        | Text, Image, Audio | Text, Image, Embedding       |
 | DeepSeek V3.2/V4  | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go, Penguin Go, vLLM | `deepseek-flash` | Text, Image | Text                           |
-| Kimi-K2.5-K3.1    | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `kimi-k3.1-pro`      | Text, Image | Text                           |
+| Kimi-K2.5-K3.2    | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `kimi-k3.2-flash`    | Text, Image | Text                           |
 | GLM-4.5-5.4       | Official, OpenRouter, SiliconFlow, TokenDance, OpenCode Go               | `glm-5.4`            | Text, Image | Text                           |
 | MiniMax-M2.5-M4   | Official, OpenRouter, TokenDance, OpenCode Go                            | `MiniMax-M4`         | Text, Image | Text                           |
 | Qwen3-4           | DashScope, Qwen Token Plan, OpenRouter, SiliconFlow, TokenDance, OpenCode Go, vLLM | `qwen4-max` | Text, Image | Text, Embedding                |
 | Grok 4.3-4.7      | OpenRouter, OpenCode Go                                                  | `x-ai/grok-4.7`      | Text, Image | Text                           |
 | Hy3/Hy4           | OpenRouter, SiliconFlow, TokenDance, OpenCode Go                         | `hy4`                | Text, Image | Text                           |
 | MiMo-V2.5/V2.6    | OpenRouter, TokenDance, OpenCode Go                                      | `mimo-v2.6-pro`      | Text, Image | Text                           |
+
+使用 `kimi-k3.2-flash` 前，需向 Moonshot 单独申请模型访问权限。
 
 同时也支持自定义兼容协议端点，覆盖 1000+ 在线与本地模型。
 

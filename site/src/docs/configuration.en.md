@@ -60,7 +60,9 @@ description: UniConfig, the options of a request, and what each client sends for
 
 A value a client cannot send raises `UnsupportedParameterError` before the request goes out, naming the client and the parameter. A key a client has no use for is ignored. The tables below give both, per client.
 
-`thinking_level` never raises. Where a model cannot turn thinking off, `"none"` asks for the least of it: the lowest effort on Claude Opus 5.5, Sonnet 5.5, Fable 5 and Fable 5.1, GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.3 Astra, GPT-5.4 Pro and GPT-5.5 Pro (`medium`), MiniMax-M4, MiniMax-M3.1-Flash, GLM-5.4 and GLM-5.3; thinking as at any level on Kimi K2.7 Code; on Gemini, the lowest level the model takes other than `minimal`, which still thinks and is not sent. GPT-6 Luna, GPT-6.1 Terra, Kimi K3 and Kimi K3.1 Pro take `"none"` as it is.
+`thinking_level` never raises. When thinking is always on, `"none"` selects the lowest available effort. This is `low` on Kimi K3.2 Flash, Claude Opus and Sonnet 5.6, Claude Opus and Sonnet 5.5, Fable 5 and 5.1, GPT-6 Astra, GPT-6.1 Sol, GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.3 Astra, MiniMax-M4, MiniMax-M3.1-Flash, GLM-5.4 and GLM-5.3. GPT-5.4 Pro and GPT-5.5 Pro use `medium`. Kimi K2.7 Code behaves the same at every level. On Gemini, MMSP skips `minimal` because it still enables thinking. MMSP chooses the lowest remaining level.
+
+GPT-6 Luna, GPT-6.1 Terra, Kimi K3 and Kimi K3.1 Pro accept `"none"` directly.
 
 ## What each client sends
 
@@ -120,20 +122,20 @@ A cell is the value sent: the `type` on the Anthropic clients, the function call
 | `openai-chat`, `openai-chat-vllm-adapter` | `auto` | `none` | `required` | `allowed_tools` with `mode: "auto"` |
 | `google-official` | `auto` | `none` | `any` | `allowed_tools` with `mode: "any"` |
 | `google-genai` | `AUTO` | `NONE` | `ANY` | `ANY` with `allowed_function_names` |
-| `moonshot-official` | `auto` | `none` | `required` on Kimi K3 and K3.1 Pro; raises on Kimi K2 | raises |
+| `moonshot-official` | `auto` | `none` | `required` on the Kimi K3 series, raises on Kimi K2 | raises |
 | `deepseek-official` | `auto` | `none` | raises | raises |
 | `minimax-official` | `auto` | `none`; raises on MiniMax-M4 and MiniMax-M3.1-Flash | raises | raises |
 | `zai-official` | `auto` | raises | raises | raises |
 
-Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 cannot be forced to call a tool, so `"required"` and a list raise on them. The Google clients send `tool_choice` only with `tools`, and speech models ignore it; Gemini Omni raises on any value. `openai-embedding`, the web tool clients, the media clients and Gemini embedding models ignore it.
+On `anthropic-official`, Claude Opus 5.6, Sonnet 5.6, Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 cannot be forced to call a tool. Passing `"required"` or a list raises an error. The Google clients send `tool_choice` only with `tools`, and speech models ignore it; Gemini Omni raises on any value. `openai-embedding`, the web tool clients, the media clients and Gemini embedding models ignore it.
 
 ### `thinking_level`
 
-Each client sends the level as its protocol's effort: `output_config.effort` with adaptive thinking on the Anthropic clients, `reasoning.effort` on the Responses clients, `reasoning_effort` on Kimi K3 and K3.1 Pro and on GLM-5.2 and later (with thinking enabled), `thinking_level` on Gemini. Kimi K2 and GLM before 5.2 get a thinking type instead; `disabled` is a thinking type too. `openai-chat` sends the level as `reasoning_effort` under its own name, and nothing without a level, so the endpoint runs its default; to a model and endpoint with a catalog entry it sends only the levels the entry lists, and on Mistral's endpoint only to a model Mistral's model list says reasons. A gateway (`openai-responses`, `ant-messages`) sends `low` for `none` where the model's vendor cannot turn thinking off. The first row that matches applies.
+Each client sends the level as its protocol's effort: `output_config.effort` with adaptive thinking on the Anthropic clients, `reasoning.effort` on the Responses clients, `reasoning_effort` on the Kimi K3 series and on GLM-5.2 and later (with thinking enabled), `thinking_level` on Gemini. Kimi K2 and GLM before 5.2 get a thinking type instead; `disabled` is a thinking type too. `openai-chat` sends the level as `reasoning_effort` under its own name, and nothing without a level, so the endpoint runs its default; to a model and endpoint with a catalog entry it sends only the levels the entry lists, and on Mistral's endpoint only to a model Mistral's model list says reasons. A gateway (`openai-responses`, `ant-messages`) sends `low` for `none` where the model's vendor cannot turn thinking off. The first row that matches applies.
 
 | Client and model | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic-official`: Claude Sonnet 5.5 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `anthropic-official`: Claude Opus 5.6, Sonnet 5.6, Sonnet 5.5 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `anthropic-official`: Claude 4.6 | `disabled` | `low` | `medium` | `high` | `high` | `max` |
 | `anthropic-official`: Claude 4.5, 4.7, 4.8, Opus 5, Sonnet 5, Haiku 5.5; `ant-messages`: models whose vendor can turn thinking off, and models of no known family | `disabled` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `anthropic-official`: Claude Opus 5.5, Fable 5, Fable 5.1, and other Claude models | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
@@ -151,12 +153,13 @@ Each client sends the level as its protocol's effort: `output_config.effort` wit
 | `minimax-official`: MiniMax-M4, MiniMax-M3.1-Flash and other MiniMax models | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `moonshot-official`: Kimi K2.7 Code | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `moonshot-official`: Kimi K2 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
+| `moonshot-official`: Kimi K3.2 Flash | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `moonshot-official`: Kimi K3, Kimi K3.1 Pro, and other Kimi models | `none` | `low` | `high` | `high` | `max` | `max` |
 | `zai-official`: GLM-5.2 | `disabled` | `high` | `high` | `high` | `max` | `max` |
 | `zai-official`: GLM-4 models, GLM-5 (GLM-5-Turbo and GLM-5V-Turbo too), GLM-5.1 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `zai-official`: GLM-5.4, GLM-5.3, GLM-5.3-Flash, and other GLM models | `low` | `low` | `high` | `high` | `max` | `max` |
 | `google-official`, `google-genai`: Gemini Omni | `low` | `low` | `high` | `high` | `high` | `high` |
-| `google-official`: Gemini 4 Hydrogen, Gemini 4 Neon | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
+| `google-official`: Gemini Helium, Gemini 4 Hydrogen, Gemini 4 Neon | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
 | `google-official`, `google-genai`: Nano Banana (`gemini-nano-banana-2.1`) | `medium` | `medium` | `medium` | `high` | `high` | `high` |
 | `google-official`, `google-genai`: other image models | `high` | `high` | `high` | `high` | `high` | `high` |
 | `google-genai`: Gemini 2.5 | not sent | not sent | not sent | not sent | not sent | not sent |
@@ -203,7 +206,7 @@ On the Anthropic clients, a summary asked for without a `thinking_level` turns a
 | --- | --- | --- | --- |
 | `anthropic-official` | `cache_control: {"type": "ephemeral"}`, also when not set | the same with `ttl: "1h"` | nothing |
 | `anthropic-official` on Bedrock | the same marker with `ttl: "5m"` on the last block of the last user message, also when not set | the same with `ttl: "1h"` | nothing |
-| `moonshot-official` on Kimi K3 and K3.1 Pro | nothing | `prompt_cache_options: {"mode": "implicit", "ttl": "1h"}` | raises |
+| `moonshot-official` on the Kimi K3 series | nothing | `prompt_cache_options: {"mode": "implicit", "ttl": "1h"}` | raises |
 | `openai-official` on GPT-5.6 and GPT-6 | nothing | `prompt_cache_options: {"ttl": "12h"}` | raises |
 | Every other client; `moonshot-official` on Kimi K2; `openai-official` on earlier GPT models | nothing | raises | raises |
 | `openai-embedding`, `deepseek-webtool`, `jina-webtool`, the media clients, Gemini embedding models | ignored | ignored | ignored |
@@ -231,7 +234,7 @@ An empty string sends nothing.
 | `google-official` | `service_tier: "priority"`; raises on Gemini Omni |
 | `minimax-official` | `service_tier: "priority"` on MiniMax-M3; raises on MiniMax-M4 and MiniMax-M3.1-Flash |
 | `ant-messages` | `speed: "fast"` with the beta `fast-mode-2026-02-01` |
-| `anthropic-official` | the same; raises on Bedrock and on Claude 4.6, Sonnet 5.5, Haiku 5.5 and Fable 5.1 |
+| `anthropic-official` | the same, except on Bedrock and on Claude 4.6, Opus 5.6, Sonnet 5.6, Sonnet 5.5, Haiku 5.5 and Fable 5.1, where it raises |
 | `google-genai`, `deepseek-official`, `moonshot-official`, `zai-official`, `openai-embedding`, `deepseek-webtool`, `jina-webtool`, the media clients | raises |
 | Gemini embedding models | ignored |
 
