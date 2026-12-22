@@ -145,6 +145,7 @@ GPT-6 Luna、GPT-6.1 Terra、Kimi K3 和 Kimi K3.1 Pro 原样接受 `"none"`。
 | `openai-official`、`openai-responses`：GPT-5.1 至 GPT-5.6（Pro 模型除外）、GPT-6 Luna、GPT-6.1 Terra | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-official`：其他模型（含 GPT-5 本身）；`openai-responses`：其他 GPT-6 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-responses`：厂商可关闭思考的模型及系列未知的模型 | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `openai-responses`：`google/gemini-helium` | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
 | `openai-responses`：其他模型 | `low`（GPT-5.4 Pro 与 GPT-5.5 Pro 上为 `medium`） | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-chat`：Mistral 端点上会推理的模型 | 不发送 | `low` | `high` | `high` | `xhigh` | `max` |
 | `openai-chat`：其他模型（对目录中有对应项的模型与端点，只发送该项列出的级别） | `none` | `low` | `medium` | `high` | `xhigh` | `max` |

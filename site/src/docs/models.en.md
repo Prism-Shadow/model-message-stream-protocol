@@ -29,6 +29,8 @@ Gemini 4 Carbon (`gemini-4-carbon`) and Gemini 4 Argon (`gemini-4-argon`) suppor
 
 Gemini Helium (`gemini-helium`), Gemini 4 Neon (`gemini-4-neon`) and Gemini 4 Hydrogen (`gemini-4-hydrogen`) support `low`, `medium`, `high` (default) and `xhigh` thinking on `google-official`. MMSP maps `none` to `low` and `max` to `xhigh` (on `google-genai`, where the SDK's `ThinkingLevel` enum stops at `HIGH`, `xhigh` and `max` map to `high`). Neon and Hydrogen share Carbon's context window and caching.
 
+For user videos, `google-official` sets `processing: "static"` on Helium so later turns can replay the video without storing intermediate processing steps.
+
 Gemini Omni 1.2 Flash (`gemini-omni-1.2-flash`) generates video: it answers with one `inline_data` item holding an MP4 with its audio, at Google's defaults (16:9, 720p, 10 seconds; about $0.70 for [video output alone](/docs/usage/#gemini-omni-video-example)) unless `video_config` sets the `aspect_ratio` (`16:9`, `9:16`), the `resolution` (`360p` to `4K`) or the `duration` (3 to 15 seconds). MMSP sends only the newest message, its text and images, and leaves `max_tokens` unsent, since the video's own tokens count against Google's limit. It supports `low` and `high` thinking: `none` and `low` run at `low`, the rest at `high`. `tools`, `tool_choice`, `image_config` and `fast_mode` raise `UnsupportedParameterError`.
 
 MiniMax-M4 (`MiniMax-M4`) and MiniMax-M3.1-Flash (`MiniMax-M3.1-Flash`) always think and support `low` through `max` (default `max`). MMSP maps `none` to `low` and passes `xhigh` and `max` through. They have no priority tier and ignore `tool_choice: "none"`, so `fast_mode` and `tool_choice: "none"` raise `UnsupportedParameterError`.
@@ -97,7 +99,7 @@ Fourteen compatible clients call any endpoint that serves their protocol. Name o
 
 Where a gateway serves more than one, prefer `openai-responses`. OpenRouter serves it for every model it hosts; SiliconFlow serves Chat Completions only.
 
-On OpenRouter, use `openai-responses` for `anthropic/claude-opus-5.6`, `anthropic/claude-sonnet-5.6`, `google/gemini-helium` and `openai/gpt-6.3-astra`.
+On OpenRouter, use `openai-responses` for `anthropic/claude-opus-5.6`, `anthropic/claude-sonnet-5.6`, `google/gemini-helium` and `openai/gpt-6.3-astra`. This client sends text, images and audio to Helium. For video input, use `google-official`.
 
 <div class="code-group">
 

@@ -145,6 +145,7 @@ Each client sends the level as its protocol's effort: `output_config.effort` wit
 | `openai-official`, `openai-responses`: GPT-5.1 to GPT-5.6 but the Pro models, GPT-6 Luna, GPT-6.1 Terra | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-official`: other models, GPT-5 itself included; `openai-responses`: other GPT-6 models | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-responses`: models whose vendor can turn thinking off, and models of no known family | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `openai-responses`: `google/gemini-helium` | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
 | `openai-responses`: other models | `low` (`medium` on GPT-5.4 Pro and GPT-5.5 Pro) | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-chat`: on Mistral's endpoint, a model that reasons | not sent | `low` | `high` | `high` | `xhigh` | `max` |
 | `openai-chat`: other models (to a catalog entry's model and endpoint, only the levels it lists) | `none` | `low` | `medium` | `high` | `xhigh` | `max` |

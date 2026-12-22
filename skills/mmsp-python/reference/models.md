@@ -95,7 +95,7 @@ On their official clients, Kimi K3.2 Flash, Claude Opus 5.6, Claude Sonnet 5.6 a
 
 - Kimi K3.2 Flash requires separate access from Moonshot. It accepts text and images in a 1,048,576-token context window and supports `low`, `medium`, `high`, `xhigh` and `max` (default).
 - Claude Opus 5.6 and Sonnet 5.6 support the same five levels and default to `medium`. Leave `fast_mode` off and use `auto` or `none` for `tool_choice`.
-- Gemini Helium supports `low`, `medium`, `high` (default) and `xhigh`. MMSP maps `max` to `xhigh`.
+- Gemini Helium supports `low`, `medium`, `high` (default) and `xhigh`. MMSP maps `max` to `xhigh` on both the official client and OpenRouter. Use `google-official` for video input. It sends `processing: "static"` for stateless replay.
 
 `google-official` serves Gemini models through the Interactions API with a Gemini API key. On Vertex AI, pass `client_type: "google-genai"`, which speaks generateContent, with the service-account JSON key; Vertex AI serves no Gemini model through Interactions, and `google-official` refuses a service-account key. Embedding models use `embedContent` on either client. Thought signatures only replay on the endpoint that issued them, so a history recorded with an API key cannot move to a Vertex AI key with its signatures, or the reverse.
 

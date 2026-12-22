@@ -29,6 +29,8 @@ Gemini 4 Carbon（`gemini-4-carbon`）和 Gemini 4 Argon（`gemini-4-argon`）�
 
 Gemini Helium（`gemini-helium`）、Gemini 4 Neon（`gemini-4-neon`）和 Gemini 4 Hydrogen（`gemini-4-hydrogen`）在 `google-official` 上支持 `low`、`medium`、`high`（默认）和 `xhigh` 思考档位。MMSP 将 `none` 映射为 `low`，将 `max` 映射为 `xhigh`（在 `google-genai` 上，由于 SDK 的 `ThinkingLevel` 枚举最高只到 `HIGH`，`xhigh` 和 `max` 映射为 `high`）。Neon 和 Hydrogen 的上下文窗口和缓存与 Carbon 相同。
 
+在 `google-official` 上，Helium 以 `processing: "static"` 处理用户视频，使后续轮次可以重放视频，无需保存 Google 的中间处理步骤。
+
 Gemini Omni 1.2 Flash（`gemini-omni-1.2-flash`）生成视频：它以一个 `inline_data` 内容项返回带音轨的 MP4，默认采用 Google 的设置（16:9、720p、10 秒；仅[视频输出](/zh/docs/usage/#gemini-omni-视频示例)约 0.70 美元），`video_config` 可以设置 `aspect_ratio`（`16:9`、`9:16`）、`resolution`（`360p` 到 `4K`）和 `duration`（3 到 15 秒）。MMSP 只发送最新一条消息中的文本和图片，并且不发送 `max_tokens`，因为视频本身的 token 也计入 Google 的上限。它支持 `low` 和 `high` 两档思考：`none` 和 `low` 按 `low` 运行，其余按 `high`。`tools`、`tool_choice`、`image_config` 和 `fast_mode` 会抛出 `UnsupportedParameterError`。
 
 MiniMax-M4（`MiniMax-M4`）和 MiniMax-M3.1-Flash（`MiniMax-M3.1-Flash`）始终思考，支持 `low` 到 `max` 档位（默认 `max`）。MMSP 将 `none` 映射为 `low`，`xhigh` 和 `max` 原样传递。它们没有 priority 档位，也会忽略 `tool_choice: "none"`，因此 `fast_mode` 和 `tool_choice: "none"` 会抛出 `UnsupportedParameterError`。
@@ -97,7 +99,7 @@ models = list_supported_models(currency="CNY")  # 默认 "USD"
 
 如果网关支持多种协议，优先选择 `openai-responses`。OpenRouter 为其所有托管模型提供此协议；SiliconFlow 仅提供 Chat Completions。
 
-在 OpenRouter 上，`anthropic/claude-opus-5.6`、`anthropic/claude-sonnet-5.6`、`google/gemini-helium` 和 `openai/gpt-6.3-astra` 均使用 `openai-responses`。
+在 OpenRouter 上，`anthropic/claude-opus-5.6`、`anthropic/claude-sonnet-5.6`、`google/gemini-helium` 和 `openai/gpt-6.3-astra` 均使用 `openai-responses`。该客户端向 Helium 发送文本、图片和音频，视频输入请使用 `google-official`。
 
 <div class="code-group">
 

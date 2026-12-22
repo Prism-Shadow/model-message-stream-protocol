@@ -92,6 +92,8 @@ FAMILY_CASES = [
     ("openai/gpt-6-astra", "openai-responses", ON, "high"),
     # a gateway runs none at low where the vendor cannot turn thinking off
     ("anthropic/claude-opus-5.5", "openai-responses", ON, "medium"),
+    ("anthropic/claude-opus-5.6", "openai-responses", ON, "medium"),
+    ("anthropic/claude-sonnet-5.6", "openai-responses", ON, "medium"),
     # a gateway row defaults as the same model does on its vendor's endpoint
     ("google/gemini-3.6-flash", "openai-responses", ON, "medium"),
     ("google/gemini-helium", "openai-responses", ["low", "medium", "high", "xhigh"], "high"),
