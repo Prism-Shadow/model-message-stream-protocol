@@ -182,22 +182,22 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
   <table class="catalog-table mt-4 w-full text-sm" style={cellWords}>
     <colgroup>
       <col />
-      <col class="w-40" />
+      <col class="w-36 xl:w-40" />
       {/* four input slots, the arrow and the outputs; from 1280 px, where the thinking column follows,
           as wide as they are, so the outputs keep their distance from it */}
       <col class="col-modalities w-28" />
       {/* the power mark and five pips, 53 px; in English the header, its name and the legend, is
           wider, so the column takes the header's width there and the pips' in Chinese */}
       <col class:list={["col-thinking", locale === "zh" ? "w-20" : "w-30"]} />
-      <col class="w-16" />
+      <col class="w-15 xl:w-16" />
       {/* a price is up to seven characters, 0.00286; the output, where most sets without a text price
           are, has room for the tag before its figure */}
-      <col class="w-20" />
-      <col class="w-20" />
-      <col class="w-24" />
-      <col class="w-24" />
+      <col class="w-18 xl:w-20" />
+      <col class="w-18 xl:w-20" />
+      <col class="w-22 xl:w-24" />
+      <col class="w-17 xl:w-24" />
       {/* "Throughput" and its unit, tok/s, are the widest header */}
-      <col class="w-30" />
+      <col class="w-24 xl:w-30" />
       {/* the page link and the code button */}
       <col class="w-18" />
     </colgroup>
@@ -297,7 +297,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
                   <span class="flex h-4 w-4 shrink-0 items-center justify-center" data-tip={row.vendor?.name} data-row-mark>
                     <VendorMark id={row.vendor?.mark} title={row.vendor?.name ?? row.model.split("/")[0]} />
                   </span>
-                  <span class="mono truncate text-[13px]" data-tip-overflow>{row.model}</span>
+                  <span class="mono min-w-0 text-[13px] wrap-anywhere text-balance">{row.model}</span>
                 </span>
               </td>
               <td data-cell="provider">
@@ -701,6 +701,20 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
   }
 
   @media (min-width: 1024px) and (max-width: 1279.98px) {
+    /* Put the units below the labels so versioned ids have room beside the metrics. */
+    .catalog-table :is(th, td) {
+      padding-inline: 0.5rem;
+    }
+    .catalog-table th[data-sort-key="model"] {
+      padding-left: 2rem;
+    }
+    .catalog-table th {
+      letter-spacing: normal;
+    }
+    .catalog-table .catalog-unit {
+      display: block;
+      line-height: 1.2;
+    }
     .catalog-table .col-thinking,
     .catalog-table th[data-head="thinking"],
     .catalog-table td[data-cell="thinking"] {

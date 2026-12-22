@@ -117,6 +117,8 @@ client = AutoLLMClient(
 
 常见网关的 base URL，以及示例读取 key 所用的环境变量：
 
+<div class="gateway-endpoints">
+
 | 网关 | Base URL | Key |
 | --- | --- | --- |
 | OpenRouter | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` |
@@ -133,6 +135,8 @@ client = AutoLLMClient(
 | Penguin Go | `https://go.penguin.ooo/api/v1` | `PENGUIN_GO_API_KEY` |
 | ModelScope（魔搭） | `https://api-inference.modelscope.cn/v1` | `MODELSCOPE_API_KEY`：账号的访问令牌 |
 | vLLM | `http://127.0.0.1:8000/v1/` | `VLLM_API_KEY`，仅在服务端启动时设置了 key 才需要 |
+
+</div>
 
 TokenDance 用一个 key 提供多种协议。它的模型列表写明了每个模型支持的协议；选择支持其中一种协议的客户端，例如 `qwen3.5-flash` 用 `openai-chat`，`ling-3.1-flash` 用 `ant-messages`；TokenDance 支持厂商自有 API 时选用厂商的官方客户端：`kimi-k3` 用 `moonshot-official`，`glm-5.3` 用 `zai-official`。它为 DeepSeek 提供的 Responses 路径像 OpenAI 形态的服务端一样，把思维链放在 summary 通道上流式输出，因此 `deepseek-v4.1-flash` 用 `openai-responses`；`deepseek-v4.1-flash-1214` 及其别名 `deepseek-flash-latest` 的 Responses 路径则直接转发 DeepSeek 自己的 Responses API，思维链以 `reasoning_text` 输出，因此这两个 id 用 `deepseek-official`。`openai-chat` 不发送思考等级，注册表中的 TokenDance 条目只在网关没有为该模型定价其他协议、或其他协议无法使用时才用它。
 
