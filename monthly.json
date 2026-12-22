@@ -24,22 +24,22 @@
       }
     },
     "2026-12": {
-      "runs": 21,
-      "total_usd": 0.43433916,
+      "runs": 22,
+      "total_usd": 0.43895626,
       "targets": {
-        "deepseek-official+https://api.deepseek.com+deepseek-flash": 0.01457972,
+        "deepseek-official+https://api.deepseek.com+deepseek-flash": 0.01490959,
         "google-genai+https://aiplatform.googleapis.com+gemini-3.8-flash": 0.1071645,
         "openai-chat+https://tokendance.space/gateway/v1+deepseek-v4.1-flash": 0.00986971,
-        "zai-official+https://tokendance.space/gateway/v1+glm-5.3-flash": 0.00595161,
-        "openai-responses+https://tokendance.space/gateway/v1+qwen3.8-flash": 0.01069166,
+        "zai-official+https://tokendance.space/gateway/v1+glm-5.3-flash": 0.00601286,
+        "openai-responses+https://tokendance.space/gateway/v1+qwen3.8-flash": 0.01135989,
         "openai-responses+https://tokendance.space/gateway/v1+mimo-v2.6-flash": 0.00438714,
         "anthropic-official+bedrock://us-east-1+global.anthropic.claude-sonnet-4-6": 0.226947,
         "deepseek-official+https://tokendance.space/gateway/v1+deepseek-v4.1-flash": 0.00336502,
-        "google-genai+https://aiplatform.googleapis.com+gemini-4-hydrogen": 0.0380385,
-        "deepseek-official+https://tokendance.space/gateway/v1+deepseek-flash-latest": 0.00267745,
-        "mmsp+https://go.penguin.ooo/api/v1+deepseek-flash": 0.00296145,
-        "openai-responses+https://tokendance.space/gateway/v1+hy4-flash": 0.0014071,
-        "anthropic-official+bedrock://us-east-1+global.anthropic.claude-haiku-5-5": 0.0062983
+        "google-genai+https://aiplatform.googleapis.com+gemini-4-hydrogen": 0.0404475,
+        "deepseek-official+https://tokendance.space/gateway/v1+deepseek-flash-latest": 0.00294332,
+        "mmsp+https://go.penguin.ooo/api/v1+deepseek-flash": 0.00327745,
+        "openai-responses+https://tokendance.space/gateway/v1+hy4-flash": 0.00149878,
+        "anthropic-official+bedrock://us-east-1+global.anthropic.claude-haiku-5-5": 0.0067735
       }
     }
   }
