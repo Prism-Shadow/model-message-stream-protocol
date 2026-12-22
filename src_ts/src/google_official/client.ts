@@ -56,7 +56,7 @@ type TextImageBlocks = NonNullable<Interactions.ThoughtStep["summary"]>;
 /**
  * Official client for the Gemini family. It speaks the Gemini API's Interactions
  * endpoint statelessly (store=false, the whole history in every request) for
- * Gemini 4 Argon, the 3.x text, image, and TTS models, and Gemini Omni's video.
+ * Gemini text, image, speech, and video models.
  * Vertex AI service-account keys belong to google_genai. It
  * embeds through embedContent, because the Interactions API does not serve
  * the embedding models, and applies the 3.6-generation parameter contract to
@@ -483,6 +483,15 @@ export class GoogleOfficialClient extends LLMClient {
               data: data.toString("base64"),
               mime_type: mimeType,
             } as Interactions.Content;
+            // Helium can emit processing_call and processing_result steps for long videos.
+            // MMSP histories cannot replay those steps, so keep video sampling static.
+            if (
+              block.type === "video" &&
+              msg.role === "user" &&
+              this._model.toLowerCase().includes("gemini-helium")
+            ) {
+              block.processing = "static";
+            }
           }
 
           if (content === null) {

@@ -290,6 +290,16 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
     # --- Official vendor endpoints (each vendor's own key variable; list prices from each
     # vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
     {
+        # aistudio.google.com/docs/models/gemini-helium#pricing (read 2026-12-22)
+        "model": "gemini-helium",
+        "base_url": _GOOGLE,
+        "client": "google-official",
+        "input_modalities": ["Text", "Image", "Video", "Audio"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(1.5, 7.5, cached=0.075),
+    },
+    {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-4-neon
         # (read 2026-11-19); grounding with Google Search or Maps is deliberately not priced
         "model": "gemini-4-neon",

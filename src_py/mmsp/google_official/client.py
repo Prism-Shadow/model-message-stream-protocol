@@ -48,10 +48,10 @@ from . import thinking as google_thinking
 
 
 class GoogleOfficialClient(LLMClient):
-    """Official client for the Gemini family, including Gemini 4 and Gemini 3.x.
+    """Official client for the Gemini family.
 
     It speaks the Gemini API's Interactions endpoint statelessly (store=false, the whole history in every
-    request) for Gemini 4, the 3.x text, image, and TTS models, and Gemini Omni's video. Vertex AI
+    request) for Gemini text, image, speech, and video models. Vertex AI
     service-account keys belong to google_genai. It embeds through embedContent, because the Interactions API does not serve the embedding models. The API deprecated
     the temperature/top_p/top_k sampling parameters starting with the 3.6 generation (silently ignored
     today, HTTP 400 in future generations), and this client applies that contract to the whole family:
@@ -356,6 +356,10 @@ class GoogleOfficialClient(LLMClient):
                             "data": base64.b64encode(media["data"]).decode(),
                             "mime_type": media["mime_type"],
                         }
+                        # Helium can emit processing_call and processing_result steps for long videos.
+                        # MMSP histories cannot replay those steps, so keep video sampling static.
+                        if kind == "video" and msg["role"] == "user" and "gemini-helium" in self._model.lower():
+                            block["processing"] = "static"
 
                     if content is None:
                         content = []

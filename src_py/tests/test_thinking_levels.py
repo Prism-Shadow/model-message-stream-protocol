@@ -59,6 +59,8 @@ FAMILY_CASES = [
     ("claude-haiku-5-5", "anthropic-official", ALL, "medium"),
     ("gemini-3.1-pro-preview", "google-official", ["low", "medium", "high"], "high"),
     ("gemini-4-neon", "google-official", ["low", "medium", "high", "xhigh"], "high"),
+    ("gemini-helium", "google-official", ["low", "medium", "high", "xhigh"], "high"),
+    ("gemini-helium", "google-genai", ["low", "medium", "high"], "high"),
     # "minimal" still thinks, so none runs at low and is not listed; the documented default,
     # "minimal", is no level, so the default is the median
     ("gemini-3.1-flash-lite", "google-official", ["low", "medium", "high"], "medium"),

@@ -148,9 +148,9 @@ describe("google_official thinking level clamping", () => {
   );
 });
 
-// Gemini 4 Hydrogen and Gemini 4 Neon are the generations with "xhigh"; "minimal" and "max" are
-// refused (Hydrogen verified live 2026-11-16, Neon 2026-11-19), so NONE runs at "low" and MAX at "xhigh".
-const GEMINI_HYDROGEN_THINKING_LEVEL_CASES: Array<
+// Hydrogen and Neon refuse "minimal". Helium accepts it, but it still thinks, so NONE runs
+// at "low" on all three. Their highest Interactions level is "xhigh".
+const GEMINI_XHIGH_THINKING_LEVEL_CASES: Array<
   [string, ThinkingLevel, string]
 > = [
   ["gemini-4-hydrogen", ThinkingLevel.NONE, "low"],
@@ -165,10 +165,13 @@ const GEMINI_HYDROGEN_THINKING_LEVEL_CASES: Array<
   ["gemini-4-neon", ThinkingLevel.HIGH, "high"],
   ["gemini-4-neon", ThinkingLevel.XHIGH, "xhigh"],
   ["gemini-4-neon", ThinkingLevel.MAX, "xhigh"],
+  ["gemini-helium", ThinkingLevel.NONE, "low"],
+  ["gemini-helium", ThinkingLevel.XHIGH, "xhigh"],
+  ["gemini-helium", ThinkingLevel.MAX, "xhigh"],
 ];
 
-describe("gemini 4 hydrogen thinking level mapping", () => {
-  test.each(GEMINI_HYDROGEN_THINKING_LEVEL_CASES)(
+describe("gemini xhigh thinking level mapping", () => {
+  test.each(GEMINI_XHIGH_THINKING_LEVEL_CASES)(
     "%s maps %s to %s",
     (model, level, expected) => {
       const client = new AutoLLMClient({ model, apiKey: "test-key" });
@@ -224,13 +227,13 @@ function createGenerateContentAutoClient(model: string): AutoLLMClient {
   });
 }
 
-// The levels the generateContent client sends stop at HIGH, so Hydrogen and Neon run their top two
-// levels there.
+// The generateContent client caps both top levels at HIGH.
 const GEMINI_GENERATE_CONTENT_TOP_LEVEL_CASES: Array<
   [string, ThinkingLevel, string]
 > = [
   ["gemini-4-neon", ThinkingLevel.XHIGH, "high"],
   ["gemini-4-neon", ThinkingLevel.MAX, "high"],
+  ["gemini-helium", ThinkingLevel.MAX, "high"],
   ["gemini-4-hydrogen", ThinkingLevel.MAX, "high"],
 ];
 

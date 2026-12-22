@@ -82,6 +82,13 @@ const FAMILY_CASES: Array<[string, string, string[], string | undefined]> = [
     ["low", "medium", "high", "xhigh"],
     "high",
   ],
+  [
+    "gemini-helium",
+    "google-official",
+    ["low", "medium", "high", "xhigh"],
+    "high",
+  ],
+  ["gemini-helium", "google-genai", ["low", "medium", "high"], "high"],
   // "minimal" still thinks, so none runs at low and is not listed; the documented default,
   // "minimal", is no level, so the default is the median
   [
