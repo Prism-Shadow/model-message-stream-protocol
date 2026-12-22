@@ -497,6 +497,24 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
   },
   {
     // cache reads are 5% of the input price
+    model: "claude-opus-5-6",
+    base_url: ANTHROPIC,
+    client: "anthropic-official",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
+  },
+  {
+    model: "claude-sonnet-5-6",
+    base_url: ANTHROPIC,
+    client: "anthropic-official",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(2.0, 10.0, { cached: 0.1 }),
+  },
+  {
     model: "claude-opus-5-5",
     base_url: ANTHROPIC,
     client: "anthropic-official",

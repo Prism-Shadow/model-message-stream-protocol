@@ -43,11 +43,11 @@ from . import thinking as anthropic_thinking
 
 REDACTED_THINKING = "_REDACTED_THINKING"
 
-# The 2026-09 generation returns 400 for tool_choice "any" and "tool". Haiku 5.5 takes them but
+# Opus and Sonnet 5.5 and 5.6 reject tool_choice "any" and "tool". Haiku 5.5 takes them but
 # answers without thinking, so it is rejected with the rest of the 5.5 family.
-_NO_FORCED_TOOL_CHOICE = ("opus-5-5", "sonnet-5-5", "haiku-5-5", "fable-5-1")
-# These reject the speed parameter ("does not support the `speed` parameter").
-_NO_FAST_MODE = ("4-6", "sonnet-5-5", "haiku-5-5", "fable-5-1")
+_NO_FORCED_TOOL_CHOICE = ("opus-5-6", "sonnet-5-6", "opus-5-5", "sonnet-5-5", "haiku-5-5", "fable-5-1")
+# The Claude API rejects fast mode here. Opus 5.6 offers it only on Google Cloud.
+_NO_FAST_MODE = ("4-6", "opus-5-6", "sonnet-5-6", "sonnet-5-5", "haiku-5-5", "fable-5-1")
 # On Bedrock the ARN-versioned models, 4.6 and earlier, take the legacy body version; the SDK
 # defaults the body to API version 2026-10-21 from 2.0, which those models reject.
 _BEDROCK_LEGACY_VERSION = ("4-6",)
@@ -62,7 +62,7 @@ class _AsyncAnthropic(AsyncAnthropic):
 
 
 class AnthropicOfficialClient(LLMClient):
-    """Claude LLM client: Claude 4.6 through Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1."""
+    """Claude LLM client: Claude 4.6 through Opus 5.6, Sonnet 5.6, Haiku 5.5 and Fable 5.1."""
 
     _thinking = anthropic_thinking
 

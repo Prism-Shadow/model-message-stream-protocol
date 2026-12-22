@@ -43,16 +43,25 @@ import * as anthropicThinking from "./thinking";
 
 const REDACTED_THINKING = "_REDACTED_THINKING";
 
-// The 2026-09 generation returns 400 for tool_choice "any" and "tool". Haiku 5.5 takes them but
+// Opus and Sonnet 5.5 and 5.6 reject tool_choice "any" and "tool". Haiku 5.5 takes them but
 // answers without thinking, so it is rejected with the rest of the 5.5 family.
 const NO_FORCED_TOOL_CHOICE = [
+  "opus-5-6",
+  "sonnet-5-6",
   "opus-5-5",
   "sonnet-5-5",
   "haiku-5-5",
   "fable-5-1",
 ];
-// These reject the speed parameter ("does not support the `speed` parameter").
-const NO_FAST_MODE = ["4-6", "sonnet-5-5", "haiku-5-5", "fable-5-1"];
+// The Claude API rejects fast mode here. Opus 5.6 offers it only on Google Cloud.
+const NO_FAST_MODE = [
+  "4-6",
+  "opus-5-6",
+  "sonnet-5-6",
+  "sonnet-5-5",
+  "haiku-5-5",
+  "fable-5-1",
+];
 
 /**
  * Claude 5-specific LLM client implementation (also serves Claude 4.6 through 4.8).

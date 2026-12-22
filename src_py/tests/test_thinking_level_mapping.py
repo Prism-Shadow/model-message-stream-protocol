@@ -299,6 +299,8 @@ THINKING_SWITCH_CASES = [
     # Sonnet 5.5 cannot turn thinking off: "between_tools" keeps the thinking between tool calls
     ("claude-sonnet-5-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"),
     ("claude-opus-5-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"),
+    ("claude-opus-5-6", "anthropic-official", ThinkingLevel.NONE, "adaptive"),
+    ("claude-sonnet-5-6", "anthropic-official", ThinkingLevel.NONE, "adaptive"),
     ("claude-sonnet-6", "anthropic-official", ThinkingLevel.NONE, "adaptive"),
     ("claude-sonnet-5", "ant-messages", ThinkingLevel.NONE, "disabled"),
     ("claude-sonnet-5", "ant-messages", ThinkingLevel.LOW, "adaptive"),
@@ -391,6 +393,8 @@ THINKING_EFFORT_CASES = [
     # Opus 5.5, Sonnet 5.5, Fable 5 and Fable 5.1 cannot turn thinking off, so NONE is the lowest
     # effort; Haiku 5.5 disables thinking, which carries no effort.
     ("claude-opus-5-5", None, ThinkingLevel.NONE, "low"),
+    ("claude-opus-5-6", None, ThinkingLevel.NONE, "low"),
+    ("claude-sonnet-5-6", None, ThinkingLevel.NONE, "low"),
     ("claude-opus-5-5", None, ThinkingLevel.MAX, "max"),
     ("claude-fable-5", None, ThinkingLevel.NONE, "low"),
     ("claude-fable-5-1", None, ThinkingLevel.NONE, "low"),

@@ -53,6 +53,8 @@ FAMILY_CASES = [
     # Sonnet 5.5 cannot turn thinking off ("between_tools" still thinks), so none runs at low
     ("claude-sonnet-5-5", "anthropic-official", ON, "high"),
     ("claude-opus-5-5", "anthropic-official", ON, "medium"),
+    ("claude-opus-5-6", "anthropic-official", ON, "medium"),
+    ("claude-sonnet-5-6", "anthropic-official", ON, "medium"),
     # Haiku 5.5 takes "disabled" at high effort or below (Anthropic's docs)
     ("claude-haiku-5-5", "anthropic-official", ALL, "medium"),
     ("gemini-3.1-pro-preview", "google-official", ["low", "medium", "high"], "high"),
@@ -93,6 +95,7 @@ FAMILY_CASES = [
     # a model of no known family keeps the gateway's own levels
     ("x-ai/grok-5", "openai-responses", ALL, "high"),
     ("claude-sonnet-5-5", "ant-messages", ON, "high"),
+    ("claude-sonnet-5-6", "ant-messages", ON, "medium"),
     # any reasoning_effort, sent only when a level is asked for
     ("qwen3.6-plus", "openai-chat", ALL, "high"),
     # the server routes a model of a known family to its vendor's client
