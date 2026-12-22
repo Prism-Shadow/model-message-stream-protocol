@@ -142,6 +142,12 @@ const FAMILY_CASES: Array<[string, string, string[], string | undefined]> = [
   ["anthropic/claude-opus-5.5", "openai-responses", ON, "medium"],
   // a gateway row defaults as the same model does on its vendor's endpoint
   ["google/gemini-3.6-flash", "openai-responses", ON, "medium"],
+  [
+    "google/gemini-helium",
+    "openai-responses",
+    ["low", "medium", "high", "xhigh"],
+    "high",
+  ],
   // a model of no known family keeps the gateway's own levels
   ["x-ai/grok-5", "openai-responses", ALL, "high"],
   ["claude-sonnet-5-5", "ant-messages", ON, "high"],
@@ -302,6 +308,9 @@ describe("thinking levels per model", () => {
     expect(thinkingInfo("gpt-6-astra", "openai-official")?.applies_as).toEqual({
       none: "low",
     });
+    expect(
+      thinkingInfo("google/gemini-helium", "openai-responses")?.applies_as,
+    ).toEqual({ none: "low", max: "xhigh" });
     expect(thinkingInfo("glm-5.1", "zai-official")?.applies_as).toEqual({
       medium: "low",
       high: "low",

@@ -94,6 +94,7 @@ FAMILY_CASES = [
     ("anthropic/claude-opus-5.5", "openai-responses", ON, "medium"),
     # a gateway row defaults as the same model does on its vendor's endpoint
     ("google/gemini-3.6-flash", "openai-responses", ON, "medium"),
+    ("google/gemini-helium", "openai-responses", ["low", "medium", "high", "xhigh"], "high"),
     # a model of no known family keeps the gateway's own levels
     ("x-ai/grok-5", "openai-responses", ALL, "high"),
     ("claude-sonnet-5-5", "ant-messages", ON, "high"),
@@ -196,6 +197,10 @@ def test_an_unlisted_level_runs_as_the_listed_level_its_group_names():
         "applies_as": {"medium": "high", "xhigh": "high"},
     }
     assert thinking_info("gpt-6-astra", "openai-official")["applies_as"] == {"none": "low"}
+    assert thinking_info("google/gemini-helium", "openai-responses")["applies_as"] == {
+        "none": "low",
+        "max": "xhigh",
+    }
     assert thinking_info("glm-5.1", "zai-official")["applies_as"] == {
         "medium": "low",
         "high": "low",

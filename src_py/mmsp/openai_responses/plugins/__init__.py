@@ -15,8 +15,9 @@
 """The plugins of openai-responses, in the order they run (MMSP-RFC-0009 §9)."""
 
 from ...plugin import ClientPlugin
+from .gemini import GeminiPlugin
 from .gpt import GptPlugin
 from .openrouter import OpenRouterPlugin
 
 
-PLUGINS: tuple[type[ClientPlugin], ...] = (OpenRouterPlugin, GptPlugin)
+PLUGINS: tuple[type[ClientPlugin], ...] = (OpenRouterPlugin, GptPlugin, GeminiPlugin)
