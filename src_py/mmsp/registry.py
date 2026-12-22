@@ -1083,7 +1083,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "output_modalities": ["Web"],
         "pricing": _usd(0.05, None, tool=0.0),
     },
-    # --- OpenRouter (148 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
+    # --- OpenRouter (key OPENROUTER_API_KEY; USD prices, context windows and modalities
     # from the live models API https://openrouter.ai/api/v1/models and each model's
     # /api/v1/models/{slug}/endpoints list, read 2026-10-24, the rows added 2026-11-16 naming their
     # read date). The API quotes one endpoint per model; where that endpoint runs a promotion (a
@@ -1118,6 +1118,25 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "output_modalities": ["Text"],
         "context_window": 1000000,
         "pricing": _usd(10.0, 50.0, cached=0.25),
+    },
+    {
+        # The Opus and Sonnet 5.6 standard routes use Anthropic's prices (2026-12-22).
+        "model": "anthropic/claude-opus-5.6",
+        "base_url": _OPENROUTER,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _usd(4.0, 20.0, cached=0.2),
+    },
+    {
+        "model": "anthropic/claude-sonnet-5.6",
+        "base_url": _OPENROUTER,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _usd(2.0, 10.0, cached=0.1),
     },
     {
         "model": "anthropic/claude-opus-5.5",
@@ -1407,6 +1426,16 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Audio"],
         "output_modalities": ["Text"],
         "pricing": _usd(None, 0.0, audio={"prompt": 100.0}),
+    },
+    {
+        # Standard route (2026-12-22). The Responses client accepts audio but cannot send video.
+        "model": "google/gemini-helium",
+        "base_url": _OPENROUTER,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image", "Audio"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(1.5, 7.5, cached=0.075),
     },
     {
         # the API quotes the Google AI Studio list rate, with no discount (read 2026-11-19)
