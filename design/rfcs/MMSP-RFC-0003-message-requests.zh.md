@@ -3,7 +3,7 @@
 - Feature Name: `message_requests`
 - Start Date: 2026-10-24
 - RFC PR: [#301](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/301)
-- Updated by: [#308](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/308), [#313](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/313), [#316](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/316), [#318](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/318), [#326](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/326), [#330](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/330), [#336](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/336), [#339](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/339), [#349](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/349), [#353](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/353), [#356](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/356), [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365), [#378](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/378), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381)
+- Updated by: [#308](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/308), [#313](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/313), [#316](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/316), [#318](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/318), [#326](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/326), [#330](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/330), [#336](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/336), [#339](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/339), [#349](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/349), [#353](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/353), [#356](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/356), [#365](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/365), [#378](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/378), [#381](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/381), [#407](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/407)
 - Kind: spec
 
 [English](MMSP-RFC-0003-message-requests.md)
@@ -15,7 +15,7 @@
 ## 1. Introduction
 
 - **异步流与基类统一收尾**：宿主绝不能因服务商阻塞事件循环，调用方也绝不能把截断的回答当成完整回答。在第二版流式协议（[#223](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/223)）前，各客户端自行收尾内容项（[#218](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/218)、[#221](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/221)）；2026-10-22 CI 中一条 GLM-5.3-Flash 流在末块（同时携带结束原因和用量）到达前中断（[run 39841678668](https://github.com/Prism-Shadow/model-message-stream-protocol/actions/runs/39841678668)），[#272](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/272) 据此规定缺失 `stop` 时抛出异常以便调用方重试。
-- **Kimi K3.2 Flash** 可直接使用 `medium` 和 `xhigh`，但无法关闭思考。沿用 Kimi K3 的映射会丢失这两个等级，还会发送不支持的 `none`。
+- **Kimi K3.2 Flash** 可直接使用 `medium` 和 `xhigh`，但无法关闭思考。沿用 Kimi K3 的映射会丢失这两个等级，还会发送不支持的 `none`。 [#407](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/407) 在 §6.3 中按型号列出了映射规则。
 - **全思考等级支持与精确参数匹配**：调用方只需设置一次 `ThinkingLevel`，切换模型只换名字（[#166](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/166) 限制 Gemini 级别，[#176](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/176) 按厂商映射 `max`，[#293](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/293) 修复 Claude Opus 5 在 `none` 下仍思考的问题，[#294](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/294) 在 Kimi K3 系列上用 `none` 关闭思考）。模糊匹配会把一代模型的参数发给另一代（[#289](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/289) 依据双语转换逻辑重写了配置页）。
 - **设计初衷与早期编号**：落实项目负责人「支持全部思考等级」「模型请求参数不模糊匹配」「要求异步和流式，任何思考等级不能报错，请求参数尽量精确」的要求（在 [#265](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/265) 中编号为 MMSP-RFC-0003/0004/0006/0010，在 [#298](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/298) 中编号为 MMSP-RFC-0003/0005/0010/0011）。
 
@@ -69,6 +69,7 @@
 | **视频生成**（`dashscope-video`） | 每条消息创建一个任务（各文本内容项拼接为提示词；每个图片和音频内容项作为 `reference_image` / `reference_audio`，URL 原样发送，字节转为 data URL；不发 `reference_task_type`）：创建请求带 `X-DashScope-Async: enable`，且不得重试，重试会创建并计费第二个任务；每 15 秒读一次 `GET /tasks/{task_id}`，直到任务离开 `PENDING`/`RUNNING`，30 分钟后放弃。 | 不带凭据从 `video_url` 下载视频（[MMSP-RFC-0006](MMSP-RFC-0006-upstream-credentials.zh.md#7-答案中的链接) §7），作为一个 `inline_data` 内容项流出，类型为 `video/mp4`（`output_format: "mov"` 时为 `video/quicktime`）；任务以其他状态结束时抛出 `ProviderStreamError`。 | `response_tokens.video` = `usage.output_video_duration` 每秒 `1,000`；`prompt_tokens` 全为 `0`。 |
 
 - **媒体端点的输入校验**：语音消息含有非文本项、图像生成消息含有文本与图像以外的项时，抛出 `UnsupportedContentError`，视频生成消息含有文本、图片和音频以外的内容项时同样抛出；转写消息含有非音频项时抛出 `UnsupportedContentError`，含有第二个音频项或无头 PCM 的 MIME 未写明采样率时抛出 `InvalidMessageError`。
+- **`google-official`** 向 Gemini Helium 发送视频时，必须在每个视频项上设置 `processing: "static"`。这样无状态请求就无需在后续轮次重放 `processing_call` 和 `processing_result` 步骤来保留视频上下文。
 
 ### 3.3 请求之前
 
@@ -139,7 +140,9 @@
 | Kimi K3.2 Flash | `moonshot-official` | `low`、`medium`、`high`、`xhigh`、`max` | `max` | `none` → `low` |
 | Claude Opus 5.6 和 Sonnet 5.6 | `anthropic-official` | `low`、`medium`、`high`、`xhigh`、`max` | `medium` | `none` → `low` |
 
-各类客户端还须遵循以下规则。
+`openai-responses` 必须通过模型插件将 `google/gemini-helium` 的 `max` 映射为 `xhigh`。插件只匹配此完整模型 ID（忽略大小写）。请求的 `reasoning.effort` 与 `ThinkingInfo.applies_as` 必须采用同一映射。
+
+下表按实际生效的等级描述请求。若模型无法关闭思考，`ant-messages` 和 `openai-responses` 必须先按厂商客户端的规则映射 `none`（见 [MMSP-RFC-0014](MMSP-RFC-0014-thinking-levels-per-model.zh.md) §3.7）。
 
 | 客户端类别 | 目标模型 | `thinking_level` 映射规则 |
 | --- | --- | --- |
