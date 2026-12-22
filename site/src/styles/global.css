@@ -186,6 +186,11 @@ html.dark .astro-code span {
   overflow-wrap: normal;
   white-space: nowrap;
 }
+/* Let long gateway URLs wrap without splitting the adjacent environment variable. */
+.md-body .gateway-endpoints td:nth-child(2) code {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
 .md-body hr {
   @apply my-4 border-gray-200 dark:border-gray-800;
 }
