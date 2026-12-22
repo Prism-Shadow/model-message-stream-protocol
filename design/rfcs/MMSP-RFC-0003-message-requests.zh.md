@@ -15,6 +15,7 @@
 ## 1. Introduction
 
 - **异步流与基类统一收尾**：宿主绝不能因服务商阻塞事件循环，调用方也绝不能把截断的回答当成完整回答。在第二版流式协议（[#223](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/223)）前，各客户端自行收尾内容项（[#218](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/218)、[#221](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/221)）；2026-10-22 CI 中一条 GLM-5.3-Flash 流在末块（同时携带结束原因和用量）到达前中断（[run 39841678668](https://github.com/Prism-Shadow/model-message-stream-protocol/actions/runs/39841678668)），[#272](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/272) 据此规定缺失 `stop` 时抛出异常以便调用方重试。
+- **Kimi K3.2 Flash** 可直接使用 `medium` 和 `xhigh`，但无法关闭思考。沿用 Kimi K3 的映射会丢失这两个等级，还会发送不支持的 `none`。
 - **全思考等级支持与精确参数匹配**：调用方只需设置一次 `ThinkingLevel`，切换模型只换名字（[#166](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/166) 限制 Gemini 级别，[#176](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/176) 按厂商映射 `max`，[#293](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/293) 修复 Claude Opus 5 在 `none` 下仍思考的问题，[#294](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/294) 在 Kimi K3 系列上用 `none` 关闭思考）。模糊匹配会把一代模型的参数发给另一代（[#289](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/289) 依据双语转换逻辑重写了配置页）。
 - **设计初衷与早期编号**：落实项目负责人「支持全部思考等级」「模型请求参数不模糊匹配」「要求异步和流式，任何思考等级不能报错，请求参数尽量精确」的要求（在 [#265](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/265) 中编号为 MMSP-RFC-0003/0004/0006/0010，在 [#298](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/298) 中编号为 MMSP-RFC-0003/0005/0010/0011）。
 
@@ -113,7 +114,7 @@
 
 ### 6.1 明确匹配
 
-- **官方客户端**：必须通过具名元组或直白条件中的明确版本/模态标记决定发送内容（先匹配者生效）：如版本标记 `"4-6"`、`"opus-5"`（排除 `"-5-5"`）、`"gpt-5."`、`"gpt-6-luna"`、`"k2."`、`"minimax-m3"`（排除 `"minimax-m3."`）、`"glm-5.2"`、`"gemini-2.5"`、`"gemini-4-neon"`，以及档位/模态标记 `gemini-nano-banana`、`-image`、`tts`、`gemini-omni`、`embedding`、`-search`、`-fetch`。思考等级的标记必须在小写化的 id 上匹配，与模型族路由一致。`"claude"`、`"gpt"` 等仅含系列名的子串不得决定任何事。
+- **官方客户端**：必须通过具名元组或直白条件中的明确版本/模态标记决定发送内容（先匹配者生效）：如版本标记 `"4-6"`、`"opus-5"`（排除 `"-5-5"` 和 `"-5-6"`）、`"gpt-5."`、`"gpt-6-luna"`、`"k2."`、`"minimax-m3"`（排除 `"minimax-m3."`）、`"glm-5.2"`、`"gemini-2.5"`、`"gemini-4-neon"`，以及档位/模态标记 `gemini-nano-banana`、`-image`、`tts`、`gemini-omni`、`embedding`、`-search`、`-fetch`。思考等级的标记必须在小写化的 id 上匹配，与模型族路由一致。`"claude"`、`"gpt"` 等仅含系列名的子串不得决定任何事。
 - **最小安全子集**：没有任何标记匹配的思考等级分支，必须发送厂商最新一代每个思考模型都接受的请求，使新一代模型沿用最新的约定：Gemini 为 `low`/`medium`/`high`；GPT、Claude（自适应思考）与 MiniMax 上 `none` 为 `low`；GLM 为强制开启思考及 `low`/`high`/`max`。厂商仍在提供、但接受其他请求（关闭开关、`minimal`、`none`、更少的级别）的每一代都必须显式匹配；偏离默认的新一代模型只可新增一行或条件，绝不放宽匹配。
 - **兼容客户端**：仅在发送内容因模型而异时按明确标记读取模型 id，且转换方法只读自身协议标记（`deepseek-webtool` 读 `-search`/`-fetch`；仅服务 Google 模型的 `google-genai` 同 `google-official`）。多厂商协议上的特定厂商规则写成按明确模式匹配的插件（[MMSP-RFC-0009](MMSP-RFC-0009-protocol-conversion.zh.md#9-插件) §9）：`openai-responses` 的 `gpt` 插件在 Luna 与 GPT-6.1 Terra 以外的 GPT-6 上把 `none` 转为 `low`；`openai-chat` 与 `openai-responses` 的 `gpt` 插件对 GPT-5.6 和 GPT-6 请求 `detail: "high"`；`openai-speech` 的 `gemini` 插件（`gemini-.*tts`）在 `tts_config` 未设置或为空时发送 `voice: "Kore"`。vLLM 适配器从表中选取聊天模板思考开关，未命中时退回 Qwen3 开关。
 - **客户端路由**：模型 id 由哪个客户端处理见 [MMSP-RFC-0005](MMSP-RFC-0005-client-routing.zh.md)。
@@ -123,14 +124,26 @@
 - **不支持的值与忽略的键**：客户端无法为目标模型发送的 `UniConfig` 值，必须在请求发出前抛出指明客户端与参数的 `UnsupportedParameterError`；客户端用不上的键直接忽略。`thinking_level` 是唯一例外（§6.3）。
 - **`video_config`**：仅发给 Gemini Omni；对其他模型 `google-official` 抛出异常，无视频模型的客户端忽略它。
 - **Gemini Omni 上的 `max_tokens`**：不发送给 Gemini Omni，因为视频本身的 token 计入 Google 的 `max_output_tokens`（默认视频为 57,920），按文本设定的上限会在视频生成后才失败。
+- **Claude Opus 5.6 和 Sonnet 5.6** 在 `anthropic-official` 上不支持强制调用工具或快速模式。将 `tool_choice` 设为 `"required"` 或工具名列表，或将 `fast_mode` 设为 `true` 时，客户端必须在发送请求前抛出 `UnsupportedParameterError`。
 
 ### 6.3 思考等级
 
 客户端不得拒绝任何 `ThinkingLevel`：无论什么模型，都没有客户端为 `thinking_level` 抛出 `UnsupportedParameterError`。
 
+下表列出各客户端必须按 [MMSP-RFC-0014](MMSP-RFC-0014-thinking-levels-per-model.zh.md) §3.1–3.4 提供的思考等级、默认等级和映射。这些模型在未设置 `thinking_level` 时使用默认等级，显式指定 `none` 时按 `low` 运行。
+
+| 模型 | 客户端 | `levels` | `default` | `applies_as` |
+| --- | --- | --- | --- | --- |
+| Gemini Helium | `google-official` | `low`、`medium`、`high`、`xhigh` | `high` | `none` → `low`、`max` → `xhigh` |
+| Gemini Helium | `google-genai` | `low`、`medium`、`high` | `high` | `none` → `low`、`xhigh`/`max` → `high` |
+| Kimi K3.2 Flash | `moonshot-official` | `low`、`medium`、`high`、`xhigh`、`max` | `max` | `none` → `low` |
+| Claude Opus 5.6 和 Sonnet 5.6 | `anthropic-official` | `low`、`medium`、`high`、`xhigh`、`max` | `medium` | `none` → `low` |
+
+各类客户端还须遵循以下规则。
+
 | 客户端类别 | 目标模型 | `thinking_level` 映射规则 |
 | --- | --- | --- |
-| **官方客户端** | 支持思考的模型 | 按固定代际表静默映射，没有任何一行匹配的模型取最小安全子集（§6.1）：模型支持该级别时原样使用；不支持时映射到模型接受的级别（**Claude 4.6**：`xhigh` -> `high`；**Gemini**：`xhigh`/`max` -> `high`，但 **Gemini 4 Hydrogen** 与 **Gemini 4 Neon** 在 `google-official` 上原样保留 `xhigh` 并将 `max` -> `xhigh`，仅接受 `low`/`high` 的 **Gemini Omni** 将 `medium` -> `high`，**Gemini 2.5** 在 `google-official` 上仅接受 `low`/`high`，在 `google-genai` 上不接受任何级别，因而不发送）。对于 `none`：有原生关闭开关时使用开关（**Claude 4.5** 至 **Opus 5**、**Sonnet 5** 为 `disabled`；**GPT-5.1** 至 **GPT-5.6**、**GPT-6 Luna**、**GPT-6.1 Terra** 与 **Kimi K3** 系列为 `none`），无关闭开关时用最少思考（**Claude Opus 5.5** 最低 effort、**Claude Sonnet 5.5** 的 `between_tools`、**Gemini** 的 `minimal` 或 `low`）。 |
+| **官方客户端** | 支持思考的模型 | 按固定代际表静默映射，没有任何一行匹配的模型取最小安全子集（§6.1）：模型支持该级别时原样使用；不支持时映射到模型接受的级别（**Claude 4.6**：`xhigh` -> `high`；**Gemini**：`xhigh`/`max` -> `high`，但 **Gemini 4 Hydrogen**、**Gemini 4 Neon** 与 **Gemini Helium** 在 `google-official` 上原样保留 `xhigh` 并将 `max` -> `xhigh`，仅接受 `low`/`high` 的 **Gemini Omni** 将 `medium` -> `high`，**Gemini 2.5** 在 `google-official` 上仅接受 `low`/`high`，在 `google-genai` 上不接受任何级别，因而不发送）。对于 `none`：有原生关闭开关时使用开关（**Claude 4.5** 至 **Opus 5**、**Sonnet 5** 为 `disabled`；**GPT-5.1** 至 **GPT-5.6**、**GPT-6 Luna**、**GPT-6.1 Terra**、**Kimi K3** 与 **Kimi K3.1 Pro** 为 `none`），无关闭开关时使用列出的最低等级（如 **Claude Opus 5.5** 和 **Sonnet 5.5** 上的 `low`）。 |
 | **所有客户端** | 不思考的模型 | 在 embedding 模型、网页工具及 `openai-image`、`openai-speech`、`openai-transcription`、`deepseek-speech`、`deepseek-transcription` 上直接忽略。 |
 | **兼容客户端** | 视端点而定（端点可以拒绝） | **`ant-messages`**：`none` -> `disabled`。**`openai-responses`**：作为 effort 发送（Luna 与 GPT-6.1 Terra 以外的 GPT-6 上 `none` -> `low`）。**`openai-chat`**：默认不发送；在 Mistral 端点上由 `mistral` 插件对模型列表标明会推理的模型发送 `reasoning_effort`（`low` -> `low`，`medium`/`high` -> `high`，`xhigh`/`max` 原样，`none` 不发，非推理模型不发）；vLLM 适配器只发聊天模板思考开关。**`mmsp`**：原样转发给服务端。 |
 
