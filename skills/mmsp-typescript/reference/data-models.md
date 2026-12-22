@@ -41,7 +41,7 @@ Fields:
 - `tools` (`ToolSchema[]`): Tools with `name`, `description`, and optional JSON Schema `parameters`.
 - `thinking_summary` (`boolean`): Request a thinking summary when supported; whether a model returns one is model-dependent (gemini-3.8-flash and gemini-3.1-pro do).
 - `thinking_level` (`ThinkingLevel`): `NONE`, `LOW`, `MEDIUM`, `HIGH`, `XHIGH`, or `MAX`. MMSP maps each level to the closest effort the model supports, so any level is safe to pass.
-- `tool_choice` (`ToolChoice`): `auto`, `required`, `none`, or a list of tool names; support varies by model. Claude Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1 cannot be forced to call a tool: `"required"` and a list of names raise `UnsupportedParameterError` on them.
+- `tool_choice` (`ToolChoice`) accepts `auto`, `required`, `none` or a list of tool names, depending on the model. On `anthropic-official`, `"required"` and a list of names raise `UnsupportedParameterError` for Claude Opus 5.6, Sonnet 5.6, Opus 5.5, Sonnet 5.5, Haiku 5.5 and Fable 5.1.
 - `system_prompt` (`string`): System instruction text.
 - `prompt_caching` (`PromptCaching`): `ENABLE`, `DISABLE`, or `ENHANCE`.
 - `session_id` (`string`): The conversation the request belongs to. Recommended: one stable id per conversation raises the prompt cache hit rate; clients without a cache key ignore it.

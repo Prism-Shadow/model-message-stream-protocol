@@ -148,9 +148,9 @@ describe("google_official thinking level clamping", () => {
   );
 });
 
-// Gemini 4 Hydrogen and Gemini 4 Neon are the generations with "xhigh"; "minimal" and "max" are
-// refused (Hydrogen verified live 2026-11-16, Neon 2026-11-19), so NONE runs at "low" and MAX at "xhigh".
-const GEMINI_HYDROGEN_THINKING_LEVEL_CASES: Array<
+// Hydrogen and Neon refuse "minimal". Helium accepts it, but it still thinks, so NONE runs
+// at "low" on all three. Their highest Interactions level is "xhigh".
+const GEMINI_XHIGH_THINKING_LEVEL_CASES: Array<
   [string, ThinkingLevel, string]
 > = [
   ["gemini-4-hydrogen", ThinkingLevel.NONE, "low"],
@@ -165,10 +165,13 @@ const GEMINI_HYDROGEN_THINKING_LEVEL_CASES: Array<
   ["gemini-4-neon", ThinkingLevel.HIGH, "high"],
   ["gemini-4-neon", ThinkingLevel.XHIGH, "xhigh"],
   ["gemini-4-neon", ThinkingLevel.MAX, "xhigh"],
+  ["gemini-helium", ThinkingLevel.NONE, "low"],
+  ["gemini-helium", ThinkingLevel.XHIGH, "xhigh"],
+  ["gemini-helium", ThinkingLevel.MAX, "xhigh"],
 ];
 
-describe("gemini 4 hydrogen thinking level mapping", () => {
-  test.each(GEMINI_HYDROGEN_THINKING_LEVEL_CASES)(
+describe("gemini xhigh thinking level mapping", () => {
+  test.each(GEMINI_XHIGH_THINKING_LEVEL_CASES)(
     "%s maps %s to %s",
     (model, level, expected) => {
       const client = new AutoLLMClient({ model, apiKey: "test-key" });
@@ -224,13 +227,13 @@ function createGenerateContentAutoClient(model: string): AutoLLMClient {
   });
 }
 
-// The levels the generateContent client sends stop at HIGH, so Hydrogen and Neon run their top two
-// levels there.
+// The generateContent client caps both top levels at HIGH.
 const GEMINI_GENERATE_CONTENT_TOP_LEVEL_CASES: Array<
   [string, ThinkingLevel, string]
 > = [
   ["gemini-4-neon", ThinkingLevel.XHIGH, "high"],
   ["gemini-4-neon", ThinkingLevel.MAX, "high"],
+  ["gemini-helium", ThinkingLevel.MAX, "high"],
   ["gemini-4-hydrogen", ThinkingLevel.MAX, "high"],
 ];
 
@@ -359,6 +362,8 @@ const THINKING_SWITCH_CASES: Array<[string, string, ThinkingLevel, string]> = [
   // Sonnet 5.5 cannot turn thinking off: "between_tools" keeps the thinking between tool calls
   ["claude-sonnet-5-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
   ["claude-opus-5-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
+  ["claude-opus-5-6", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
+  ["claude-sonnet-5-6", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
   ["claude-sonnet-6", "anthropic-official", ThinkingLevel.NONE, "adaptive"],
   ["claude-sonnet-5", "ant-messages", ThinkingLevel.NONE, "disabled"],
   ["claude-sonnet-5", "ant-messages", ThinkingLevel.LOW, "adaptive"],
@@ -459,6 +464,8 @@ const THINKING_EFFORT_CASES: Array<
   // Opus 5.5, Sonnet 5.5, Fable 5 and Fable 5.1 cannot turn thinking off, so NONE is the lowest
   // effort; Haiku 5.5 disables thinking, which carries no effort.
   ["claude-opus-5-5", undefined, ThinkingLevel.NONE, "low"],
+  ["claude-opus-5-6", undefined, ThinkingLevel.NONE, "low"],
+  ["claude-sonnet-5-6", undefined, ThinkingLevel.NONE, "low"],
   ["claude-opus-5-5", undefined, ThinkingLevel.MAX, "max"],
   ["claude-fable-5", undefined, ThinkingLevel.NONE, "low"],
   ["claude-fable-5-1", undefined, ThinkingLevel.NONE, "low"],
@@ -499,6 +506,9 @@ const THINKING_EFFORT_CASES: Array<
   ["kimi-k3.1-pro", undefined, ThinkingLevel.MEDIUM, "high"],
   ["kimi-k3.1-pro", undefined, ThinkingLevel.XHIGH, "max"],
   ["kimi-k3.1-pro-highspeed", undefined, ThinkingLevel.MAX, "max"],
+  ["kimi-k3.2-flash", undefined, ThinkingLevel.NONE, "low"],
+  ["kimi-k3.2-flash", undefined, ThinkingLevel.MEDIUM, "medium"],
+  ["kimi-k3.2-flash", undefined, ThinkingLevel.XHIGH, "xhigh"],
   ["MiniMax-M3", undefined, ThinkingLevel.NONE, "none"],
   ["MiniMax-M3", undefined, ThinkingLevel.LOW, "low"],
   ["MiniMax-M3", undefined, ThinkingLevel.MEDIUM, "medium"],

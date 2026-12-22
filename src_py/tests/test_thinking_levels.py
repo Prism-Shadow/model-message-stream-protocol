@@ -53,10 +53,14 @@ FAMILY_CASES = [
     # Sonnet 5.5 cannot turn thinking off ("between_tools" still thinks), so none runs at low
     ("claude-sonnet-5-5", "anthropic-official", ON, "high"),
     ("claude-opus-5-5", "anthropic-official", ON, "medium"),
+    ("claude-opus-5-6", "anthropic-official", ON, "medium"),
+    ("claude-sonnet-5-6", "anthropic-official", ON, "medium"),
     # Haiku 5.5 takes "disabled" at high effort or below (Anthropic's docs)
     ("claude-haiku-5-5", "anthropic-official", ALL, "medium"),
     ("gemini-3.1-pro-preview", "google-official", ["low", "medium", "high"], "high"),
     ("gemini-4-neon", "google-official", ["low", "medium", "high", "xhigh"], "high"),
+    ("gemini-helium", "google-official", ["low", "medium", "high", "xhigh"], "high"),
+    ("gemini-helium", "google-genai", ["low", "medium", "high"], "high"),
     # "minimal" still thinks, so none runs at low and is not listed; the documented default,
     # "minimal", is no level, so the default is the median
     ("gemini-3.1-flash-lite", "google-official", ["low", "medium", "high"], "medium"),
@@ -75,6 +79,7 @@ FAMILY_CASES = [
     ("glm-5.2", "zai-official", ["none", "high", "max"], "max"),
     ("glm-5.1", "zai-official", ["none", "low"], "low"),
     ("kimi-k3", "moonshot-official", ["none", "low", "high", "max"], "max"),
+    ("kimi-k3.2-flash", "moonshot-official", ON, "max"),
     ("kimi-k2.6", "moonshot-official", ["none", "low"], "low"),
     # K2.5 documents no default: the median of two levels is the higher one
     ("kimi-k2.5", "moonshot-official", ["none", "low"], "low"),
@@ -87,11 +92,15 @@ FAMILY_CASES = [
     ("openai/gpt-6-astra", "openai-responses", ON, "high"),
     # a gateway runs none at low where the vendor cannot turn thinking off
     ("anthropic/claude-opus-5.5", "openai-responses", ON, "medium"),
+    ("anthropic/claude-opus-5.6", "openai-responses", ON, "medium"),
+    ("anthropic/claude-sonnet-5.6", "openai-responses", ON, "medium"),
     # a gateway row defaults as the same model does on its vendor's endpoint
     ("google/gemini-3.6-flash", "openai-responses", ON, "medium"),
+    ("google/gemini-helium", "openai-responses", ["low", "medium", "high", "xhigh"], "high"),
     # a model of no known family keeps the gateway's own levels
     ("x-ai/grok-5", "openai-responses", ALL, "high"),
     ("claude-sonnet-5-5", "ant-messages", ON, "high"),
+    ("claude-sonnet-5-6", "ant-messages", ON, "medium"),
     # any reasoning_effort, sent only when a level is asked for
     ("qwen3.6-plus", "openai-chat", ALL, "high"),
     # the server routes a model of a known family to its vendor's client
@@ -190,6 +199,10 @@ def test_an_unlisted_level_runs_as_the_listed_level_its_group_names():
         "applies_as": {"medium": "high", "xhigh": "high"},
     }
     assert thinking_info("gpt-6-astra", "openai-official")["applies_as"] == {"none": "low"}
+    assert thinking_info("google/gemini-helium", "openai-responses")["applies_as"] == {
+        "none": "low",
+        "max": "xhigh",
+    }
     assert thinking_info("glm-5.1", "zai-official")["applies_as"] == {
         "medium": "low",
         "high": "low",

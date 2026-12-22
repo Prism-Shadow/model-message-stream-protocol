@@ -46,7 +46,7 @@ from . import thinking as moonshot_thinking
 
 
 class MoonshotOfficialClient(LLMClient):
-    """Kimi K3-series LLM client (K3, K3.1 Pro) using the OpenAI-compatible API; also serves the K2 generation."""
+    """Kimi K2 and K3 series client using the OpenAI-compatible API."""
 
     _thinking = moonshot_thinking
 
@@ -97,7 +97,7 @@ class MoonshotOfficialClient(LLMClient):
 
     def _convert_thinking_level_to_reasoning_effort(self, thinking_level: ThinkingLevel) -> str:
         """Convert ThinkingLevel enum to Kimi K3's reasoning_effort."""
-        return moonshot_thinking.convert_thinking_level_to_reasoning_effort(thinking_level)
+        return moonshot_thinking.convert_thinking_level_to_reasoning_effort(self._model, thinking_level)
 
     def _convert_tool_choice(self, tool_choice: ToolChoice) -> str:
         """Convert ToolChoice to OpenAI's tool_choice format."""

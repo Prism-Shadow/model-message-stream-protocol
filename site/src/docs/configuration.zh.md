@@ -60,7 +60,9 @@ description: UniConfig，请求的配置选项，以及每个客户端为它们�
 
 客户端无法发送的参数值会在请求发出前抛出 `UnsupportedParameterError`，并指明客户端和具体参数。客户端用不到的字段会被忽略。下面的表格按客户端给出这两种情况。
 
-`thinking_level` 永远不会抛错。模型无法关闭思考时，`"none"` 取最少的思考：Claude Opus 5.5、Sonnet 5.5、Fable 5、Fable 5.1，GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol、GPT-6.3 Astra，GPT-5.4 Pro 与 GPT-5.5 Pro（`medium`），MiniMax-M4、MiniMax-M3.1-Flash、GLM-5.4 和 GLM-5.3 上是最低的思考档位；Kimi K2.7 Code 上与其他级别一样思考；Gemini 上是模型支持的、`minimal` 以外最低的级别，`minimal` 仍会思考，不会发送。GPT-6 Luna、GPT-6.1 Terra、Kimi K3 和 Kimi K3.1 Pro 原样接受 `"none"`。
+`thinking_level` 永远不会抛错。模型无法关闭思考时，`"none"` 使用最低思考档位。Kimi K3.2 Flash、Claude Opus 5.6、Sonnet 5.6、Opus 5.5、Sonnet 5.5、Fable 5、Fable 5.1、GPT-6 Astra、GPT-6.1 Sol、GPT-6.2 Astra、GPT-6.2 Sol、GPT-6.3 Astra、MiniMax-M4、MiniMax-M3.1-Flash、GLM-5.4 和 GLM-5.3 使用 `low`。GPT-5.4 Pro 和 GPT-5.5 Pro 使用 `medium`。Kimi K2.7 Code 各档位的思考行为相同。Gemini 的 `minimal` 仍会开启思考，MMSP 跳过这一级，在其余档位中选最低的一档。
+
+GPT-6 Luna、GPT-6.1 Terra、Kimi K3 和 Kimi K3.1 Pro 原样接受 `"none"`。
 
 ## 每个客户端发送什么
 
@@ -120,20 +122,20 @@ description: UniConfig，请求的配置选项，以及每个客户端为它们�
 | `openai-chat`、`openai-chat-vllm-adapter` | `auto` | `none` | `required` | `allowed_tools`，`mode: "auto"` |
 | `google-official` | `auto` | `none` | `any` | `allowed_tools`，`mode: "any"` |
 | `google-genai` | `AUTO` | `NONE` | `ANY` | `ANY` 加 `allowed_function_names` |
-| `moonshot-official` | `auto` | `none` | Kimi K3 与 K3.1 Pro 上为 `required`；Kimi K2 上抛错 | 抛错 |
+| `moonshot-official` | `auto` | `none` | Kimi K3 系列上为 `required`，Kimi K2 上抛错 | 抛错 |
 | `deepseek-official` | `auto` | `none` | 抛错 | 抛错 |
 | `minimax-official` | `auto` | `none`；MiniMax-M4 和 MiniMax-M3.1-Flash 上抛错 | 抛错 | 抛错 |
 | `zai-official` | `auto` | 抛错 | 抛错 | 抛错 |
 
-Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具，在它们上面传 `"required"` 或工具名列表会抛错。两个 Google 客户端只在有 `tools` 时发送 `tool_choice`，语音模型忽略它；Gemini Omni 上任何值都抛错。`openai-embedding`、网页工具客户端、媒体客户端和 Gemini 向量模型忽略它。
+在 `anthropic-official` 上，Claude Opus 5.6、Sonnet 5.6、Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不支持强制调用工具。传入 `"required"` 或工具名列表会抛错。两个 Google 客户端只在有 `tools` 时发送 `tool_choice`，语音模型忽略它；Gemini Omni 上任何值都抛错。`openai-embedding`、网页工具客户端、媒体客户端和 Gemini 向量模型忽略它。
 
 ### `thinking_level`
 
-每个客户端都把级别作为其协议的思考档位发送：Anthropic 的两个客户端上是自适应思考加 `output_config.effort`，Responses 客户端上是 `reasoning.effort`，Kimi K3、K3.1 Pro 和 GLM-5.2 及之后的 GLM（同时开启思考）上是 `reasoning_effort`，Gemini 上是 `thinking_level`。Kimi K2 和 GLM-5.2 之前的 GLM 改为发送思考类型；`disabled` 也是思考类型。`openai-chat` 以级别本身的名称发送 `reasoning_effort`，不带级别时什么都不发送，由端点使用其默认值；对目录中有对应项的模型与端点，只发送该项列出的级别；在 Mistral 的端点上，只对 Mistral 模型列表标明会推理的模型发送。厂商无法关闭思考时，网关（`openai-responses`、`ant-messages`）对 `none` 发送 `low`。取第一个匹配的行。
+每个客户端都把级别作为其协议的思考档位发送：Anthropic 的两个客户端上是自适应思考加 `output_config.effort`，Responses 客户端上是 `reasoning.effort`，Kimi K3 系列和 GLM-5.2 及之后的 GLM（同时开启思考）上是 `reasoning_effort`，Gemini 上是 `thinking_level`。Kimi K2 和 GLM-5.2 之前的 GLM 改为发送思考类型；`disabled` 也是思考类型。`openai-chat` 以级别本身的名称发送 `reasoning_effort`，不带级别时什么都不发送，由端点使用其默认值；对目录中有对应项的模型与端点，只发送该项列出的级别；在 Mistral 的端点上，只对 Mistral 模型列表标明会推理的模型发送。厂商无法关闭思考时，网关（`openai-responses`、`ant-messages`）对 `none` 发送 `low`。取第一个匹配的行。
 
 | 客户端与模型 | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | --- | --- | --- | --- | --- | --- | --- |
-| `anthropic-official`：Claude Sonnet 5.5 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `anthropic-official`：Claude Opus 5.6、Sonnet 5.6、Sonnet 5.5 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `anthropic-official`：Claude 4.6 | `disabled` | `low` | `medium` | `high` | `high` | `max` |
 | `anthropic-official`：Claude 4.5、4.7、4.8、Opus 5、Sonnet 5、Haiku 5.5；`ant-messages`：厂商可关闭思考的模型及系列未知的模型 | `disabled` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `anthropic-official`：Claude Opus 5.5、Fable 5、Fable 5.1 及其他 Claude 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
@@ -143,6 +145,7 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 | `openai-official`、`openai-responses`：GPT-5.1 至 GPT-5.6（Pro 模型除外）、GPT-6 Luna、GPT-6.1 Terra | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-official`：其他模型（含 GPT-5 本身）；`openai-responses`：其他 GPT-6 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-responses`：厂商可关闭思考的模型及系列未知的模型 | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
+| `openai-responses`：`google/gemini-helium` | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
 | `openai-responses`：其他模型 | `low`（GPT-5.4 Pro 与 GPT-5.5 Pro 上为 `medium`） | `low` | `medium` | `high` | `xhigh` | `max` |
 | `openai-chat`：Mistral 端点上会推理的模型 | 不发送 | `low` | `high` | `high` | `xhigh` | `max` |
 | `openai-chat`：其他模型（对目录中有对应项的模型与端点，只发送该项列出的级别） | `none` | `low` | `medium` | `high` | `xhigh` | `max` |
@@ -151,12 +154,13 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 | `minimax-official`：MiniMax-M4、MiniMax-M3.1-Flash 及其他 MiniMax 模型 | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `moonshot-official`：Kimi K2.7 Code | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `moonshot-official`：Kimi K2 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
+| `moonshot-official`：Kimi K3.2 Flash | `low` | `low` | `medium` | `high` | `xhigh` | `max` |
 | `moonshot-official`：Kimi K3、Kimi K3.1 Pro 及其他 Kimi 模型 | `none` | `low` | `high` | `high` | `max` | `max` |
 | `zai-official`：GLM-5.2 | `disabled` | `high` | `high` | `high` | `max` | `max` |
 | `zai-official`：GLM-4 系列、GLM-5（含 GLM-5-Turbo 与 GLM-5V-Turbo）、GLM-5.1 | `disabled` | `enabled` | `enabled` | `enabled` | `enabled` | `enabled` |
 | `zai-official`：GLM-5.4、GLM-5.3、GLM-5.3-Flash 及其他 GLM 模型 | `low` | `low` | `high` | `high` | `max` | `max` |
 | `google-official`、`google-genai`：Gemini Omni | `low` | `low` | `high` | `high` | `high` | `high` |
-| `google-official`：Gemini 4 Hydrogen、Gemini 4 Neon | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
+| `google-official`：Gemini Helium、Gemini 4 Hydrogen、Gemini 4 Neon | `low` | `low` | `medium` | `high` | `xhigh` | `xhigh` |
 | `google-official`、`google-genai`：Nano Banana（`gemini-nano-banana-2.1`） | `medium` | `medium` | `medium` | `high` | `high` | `high` |
 | `google-official`、`google-genai`：其他图像模型 | `high` | `high` | `high` | `high` | `high` | `high` |
 | `google-genai`：Gemini 2.5 | 不发送 | 不发送 | 不发送 | 不发送 | 不发送 | 不发送 |
@@ -203,7 +207,7 @@ Claude Opus 5.5、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 不能强制调用工具�
 | --- | --- | --- | --- |
 | `anthropic-official` | `cache_control: {"type": "ephemeral"}`，未设置时也是 | 同上加 `ttl: "1h"` | 不发送 |
 | `anthropic-official`（Bedrock） | 同样的标记加 `ttl: "5m"`，放在最后一条用户消息的最后一块上，未设置时也是 | 同上加 `ttl: "1h"` | 不发送 |
-| `moonshot-official`（Kimi K3 与 K3.1 Pro） | 不发送 | `prompt_cache_options: {"mode": "implicit", "ttl": "1h"}` | 抛错 |
+| `moonshot-official`（Kimi K3 系列） | 不发送 | `prompt_cache_options: {"mode": "implicit", "ttl": "1h"}` | 抛错 |
 | `openai-official`（GPT-5.6 与 GPT-6） | 不发送 | `prompt_cache_options: {"ttl": "12h"}` | 抛错 |
 | 其他所有客户端；`moonshot-official`（Kimi K2）；`openai-official`（更早的 GPT 模型） | 不发送 | 抛错 | 抛错 |
 | `openai-embedding`、`deepseek-webtool`、`jina-webtool`、媒体客户端、Gemini 向量模型 | 忽略 | 忽略 | 忽略 |
@@ -231,7 +235,7 @@ GPT-5.6 与 GPT-6 上，12 小时的缓存写入按 30 分钟写入价格的两�
 | `google-official` | `service_tier: "priority"`；Gemini Omni 上抛错 |
 | `minimax-official` | MiniMax-M3 上为 `service_tier: "priority"`；MiniMax-M4 和 MiniMax-M3.1-Flash 上抛错 |
 | `ant-messages` | `speed: "fast"` 加 beta `fast-mode-2026-02-01` |
-| `anthropic-official` | 同上；Bedrock 上以及 Claude 4.6、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 上抛错 |
+| `anthropic-official` | 同上，但 Bedrock、Claude 4.6、Opus 5.6、Sonnet 5.6、Sonnet 5.5、Haiku 5.5 和 Fable 5.1 会抛错 |
 | `google-genai`、`deepseek-official`、`moonshot-official`、`zai-official`、`openai-embedding`、`deepseek-webtool`、`jina-webtool`、媒体客户端 | 抛错 |
 | Gemini 向量模型 | 忽略 |
 

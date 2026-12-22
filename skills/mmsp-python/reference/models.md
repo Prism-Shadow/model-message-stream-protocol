@@ -4,6 +4,8 @@ Use exact model IDs, and pass the model's client type as `client_type`. If a mod
 
 | Family | Provider | Model IDs | Client type | API Key | Base URL |
 | --- | --- | --- | --- | --- | --- |
+| Gemini Helium | Official | `gemini-helium` | `google-official` | `GEMINI_API_KEY` | `GEMINI_BASE_URL` |
+| Gemini Helium | OpenRouter | `google/gemini-helium` | `openai-responses` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 | Gemini 4 | Official | `gemini-4-neon`, `gemini-4-hydrogen`, `gemini-4-carbon`, `gemini-4-argon` | `google-official` | `GEMINI_API_KEY` | `GEMINI_BASE_URL` |
 | Gemini 4 | Vertex AI | `gemini-4-hydrogen`, `gemini-4-argon` | `google-genai` | the service-account JSON as the key | `GEMINI_BASE_URL` |
 | Gemini 4 | OpenRouter | `google/gemini-4-neon`, `google/gemini-4-hydrogen`, `google/gemini-4-carbon`, `google/gemini-4-argon` | `openai-responses` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
@@ -22,6 +24,8 @@ Use exact model IDs, and pass the model's client type as `client_type`. If a mod
 | Claude 4.7 | Bedrock | `global.anthropic.claude-opus-4-7` | `anthropic-official` | `ANTHROPIC_API_KEY` (`ACCESS_KEY,SECRET_KEY`) | `ANTHROPIC_BASE_URL` (`bedrock://us-east-1`) |
 | Claude 4.8 | Official / ModelVerse | `claude-opus-4-8` | `anthropic-official` | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL` |
 | Claude 4.8 | Bedrock | `global.anthropic.claude-opus-4-8` | `anthropic-official` | `ANTHROPIC_API_KEY` (`ACCESS_KEY,SECRET_KEY`) | `ANTHROPIC_BASE_URL` (`bedrock://us-east-1`) |
+| Claude 5.6 | Official | `claude-opus-5-6`, `claude-sonnet-5-6` | `anthropic-official` | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL` |
+| Claude 5.6 | OpenRouter | `anthropic/claude-opus-5.6`, `anthropic/claude-sonnet-5.6` | `openai-responses` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 | Claude 5.5 / Fable 5.1 | Official | `claude-opus-5-5`, `claude-sonnet-5-5`, `claude-haiku-5-5`, `claude-fable-5-1` | `anthropic-official` | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL` |
 | Claude 5.5 / Fable 5.1 | Bedrock | `global.anthropic.claude-opus-5-5`, `global.anthropic.claude-sonnet-5-5`, `global.anthropic.claude-haiku-5-5`, `global.anthropic.claude-fable-5-1` | `anthropic-official` | `ANTHROPIC_API_KEY` (`ACCESS_KEY,SECRET_KEY`) | `ANTHROPIC_BASE_URL` (`bedrock://us-east-1`) |
 | Claude 5 | Official / ModelVerse | `claude-fable-5`, `claude-opus-5`, `claude-sonnet-5` | `anthropic-official` | `ANTHROPIC_API_KEY` | `ANTHROPIC_BASE_URL` |
@@ -40,6 +44,7 @@ Use exact model IDs, and pass the model's client type as `client_type`. If a mod
 | Kimi-K3 | Official | `kimi-k3` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` |
 | Kimi-K3 | OpenRouter | `moonshotai/kimi-k3` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` |
 | Kimi-K3 | TokenDance | `kimi-k3` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` (`https://tokendance.space/gateway/v1`) |
+| Kimi-K3.2 Flash | Official | `kimi-k3.2-flash` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` |
 | Kimi-K3.1 Pro | Official | `kimi-k3.1-pro`, `kimi-k3.1-pro-highspeed` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` |
 | Kimi-K3.1 Pro | OpenRouter | `moonshotai/kimi-k3.1-pro` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` |
 | Kimi-K3.1 Pro | TokenDance | `kimi-k3.1-pro` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` (`https://tokendance.space/gateway/v1`) |
@@ -85,6 +90,12 @@ Use exact model IDs, and pass the model's client type as `client_type`. If a mod
 | Qwen Image 2.1 | TokenDance | `qwen-image-2.1-turbo`, `qwen-image-2.1-pro` | `openai-image` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 | Fish Audio Drama 3 | OpenRouter | `fish-audio/drama-3` | `openai-speech` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
 | Fish Audio Transcribe 1 | OpenRouter | `fish-audio/transcribe-1` | `openai-transcription` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` |
+
+On their official clients, Kimi K3.2 Flash, Claude Opus 5.6, Claude Sonnet 5.6 and Gemini Helium always think. MMSP maps `none` to `low` on all four.
+
+- Kimi K3.2 Flash requires separate access from Moonshot. It accepts text and images in a 1,048,576-token context window and supports `low`, `medium`, `high`, `xhigh` and `max` (default).
+- Claude Opus 5.6 and Sonnet 5.6 support the same five levels and default to `medium`. Leave `fast_mode` off and use `auto` or `none` for `tool_choice`.
+- Gemini Helium supports `low`, `medium`, `high` (default) and `xhigh`. MMSP maps `max` to `xhigh` on both the official client and OpenRouter. Use `google-official` for video input. It sends `processing: "static"` for stateless replay.
 
 `google-official` serves Gemini models through the Interactions API with a Gemini API key. On Vertex AI, pass `client_type: "google-genai"`, which speaks generateContent, with the service-account JSON key; Vertex AI serves no Gemini model through Interactions, and `google-official` refuses a service-account key. Embedding models use `embedContent` on either client. Thought signatures only replay on the endpoint that issued them, so a history recorded with an API key cannot move to a Vertex AI key with its signatures, or the reverse.
 

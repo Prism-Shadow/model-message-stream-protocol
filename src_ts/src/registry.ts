@@ -290,8 +290,18 @@ function toUsd(value: number, digits: number = PRICE_DIGITS): number {
 // Gateway rows list only the input modalities their client can send: the
 // OpenAI-protocol clients carry text and images, not video, and audio only to a transcription.
 const SUPPORTED_MODELS: RegistryEntry[] = [
-  // --- Official vendor endpoints (71 rows; each vendor's own key variable; list prices from each
+  // --- Official vendor endpoints (each vendor's own key variable; list prices from each
   // vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
+  {
+    // aistudio.google.com/docs/models/gemini-helium#pricing (read 2026-12-22)
+    model: "gemini-helium",
+    base_url: GOOGLE,
+    client: "google-official",
+    input_modalities: ["Text", "Image", "Video", "Audio"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(1.5, 7.5, { cached: 0.075 }),
+  },
   {
     // aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-4-neon
     // (read 2026-11-19); grounding with Google Search or Maps is deliberately not priced
@@ -497,6 +507,24 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
   },
   {
     // cache reads are 5% of the input price
+    model: "claude-opus-5-6",
+    base_url: ANTHROPIC,
+    client: "anthropic-official",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
+  },
+  {
+    model: "claude-sonnet-5-6",
+    base_url: ANTHROPIC,
+    client: "anthropic-official",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(2.0, 10.0, { cached: 0.1 }),
+  },
+  {
     model: "claude-opus-5-5",
     base_url: ANTHROPIC,
     client: "anthropic-official",
@@ -941,6 +969,17 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: usd(1.0, 3.2, { cached: 0.2 }),
   },
   {
+    // platform.kimi.com/docs/guide/kimi-k3-2-flash-quickstart (2026-12-22). Access by agreement.
+    // Video needs a Moonshot file upload, outside this client's message transform.
+    model: "kimi-k3.2-flash",
+    base_url: MOONSHOT,
+    client: "moonshot-official",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: cny(2.0, 8.0, { cached: 0.04 }),
+  },
+  {
     // official list price (2026-10-23); the default 5m cache write costs the input price, so
     // the prompt bucket is exact; only the 1h write of prompt_caching enhance costs 2x
     model: "kimi-k3.1-pro",
@@ -1078,7 +1117,7 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Web"],
     pricing: usd(0.05, null, { tool: 0.0 }),
   },
-  // --- OpenRouter (148 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
+  // --- OpenRouter (key OPENROUTER_API_KEY; USD prices, context windows and modalities
   // from the live models API https://openrouter.ai/api/v1/models and each model's
   // /api/v1/models/{slug}/endpoints list, read 2026-10-24, the rows added 2026-11-16 naming their
   // read date). The API quotes one endpoint per model; where that endpoint runs a promotion (a
@@ -1113,6 +1152,25 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     pricing: usd(10.0, 50.0, { cached: 0.25 }),
+  },
+  {
+    // The Opus and Sonnet 5.6 standard routes use Anthropic's prices (2026-12-22).
+    model: "anthropic/claude-opus-5.6",
+    base_url: OPENROUTER,
+    client: "openai-responses",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(4.0, 20.0, { cached: 0.2 }),
+  },
+  {
+    model: "anthropic/claude-sonnet-5.6",
+    base_url: OPENROUTER,
+    client: "openai-responses",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(2.0, 10.0, { cached: 0.1 }),
   },
   {
     model: "anthropic/claude-opus-5.5",
@@ -1402,6 +1460,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     input_modalities: ["Audio"],
     output_modalities: ["Text"],
     pricing: usd(null, 0.0, { audio: { prompt: 100.0 } }),
+  },
+  {
+    // Standard route (2026-12-22). The Responses client accepts audio but cannot send video.
+    model: "google/gemini-helium",
+    base_url: OPENROUTER,
+    client: "openai-responses",
+    input_modalities: ["Text", "Image", "Audio"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(1.5, 7.5, { cached: 0.075 }),
   },
   {
     // the API quotes the Google AI Studio list rate, with no discount (read 2026-11-19)

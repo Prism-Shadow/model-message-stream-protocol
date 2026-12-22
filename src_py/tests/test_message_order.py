@@ -253,6 +253,26 @@ async def test_a_message_that_cannot_be_sent_as_it_is_raises_invalid_message_err
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("model", "mime_type", "options"),
+    [
+        ("gemini-helium", "video/mp4", {"processing": "static"}),
+        ("gemini-helium", "image/png", {}),
+        ("gemini-4-hydrogen", "video/mp4", {}),
+    ],
+)
+async def test_gemini_media_processing_for_stateless_replay(model: str, mime_type: str, options: dict[str, str]):
+    client = AutoLLMClient(model=model, api_key="test-key")
+    messages = [
+        {"role": "user", "content_items": [{"type": "inline_data.done", "data": b"abc", "mime_type": mime_type}]}
+    ]
+    steps = await client._client.transform_uni_message_to_model_input(messages)  # noqa: SLF001
+    assert steps[0]["content"] == [
+        {"type": mime_type.split("/")[0], "data": "YWJj", "mime_type": mime_type, **options}
+    ]
+
+
+@pytest.mark.asyncio
 async def test_gemini_sends_an_image_only_tool_result_without_an_empty_text_block():
     client = AutoLLMClient(model="gemini-3.8-flash", api_key="test-key")
     assert client._client.__class__.__name__ == "GoogleOfficialClient"  # noqa: SLF001
