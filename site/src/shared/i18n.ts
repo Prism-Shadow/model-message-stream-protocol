@@ -227,7 +227,7 @@ export const STRINGS = {
       },
       modality: { Text: "文本", Image: "图像", Video: "视频", Audio: "音频", Embed: "向量", Web: "网页", in: "输入", out: "输出" },
       price: { text: "文本", image: "图像", video: "视频", audio: "音频", tool: "每次调用" },
-      priceTag: { image: "图", video: "视频", audio: "音频", tool: "次" },
+      priceTag: { image: "图像", video: "视频", audio: "音频", tool: "次" },
       thinking: {
         unit: "默认",
         off: "关闭",

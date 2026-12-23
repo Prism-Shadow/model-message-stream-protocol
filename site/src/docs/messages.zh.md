@@ -2,17 +2,31 @@
 description: UniMessage，每个服务商都能读写的消息，以及它所包含的内容项。
 ---
 
-`UniMessage` 是对话中的一条消息。你发送它，有状态客户端将它存入历史，一条结束的流最终也合成它。
+发送的消息、流结束后合成的响应和有状态客户端保存的历史消息都用 `UniMessage` 表示。
 
 ```json
 {
   "role": "assistant",
   "content_items": [
-    {"type": "thinking.done", "thinking": "The user wants the weather.", "fidelity": {"signature": "EuYB..."}},
+    {
+      "type": "thinking.done",
+      "thinking": "The user wants the weather.",
+      "fidelity": {"signature": "EuYB..."}
+    },
     {"type": "text.done", "text": "Let me check."},
-    {"type": "tool_call.done", "name": "get_weather", "arguments": "{\"location\": \"Paris\"}", "tool_call_id": "call_1"}
+    {
+      "type": "tool_call.done",
+      "name": "get_weather",
+      "arguments": "{\"location\": \"Paris\"}",
+      "tool_call_id": "call_1"
+    }
   ],
-  "usage_metadata": {"cached_tokens": 0, "prompt_tokens": 412, "thoughts_tokens": 31, "response_tokens": 27},
+  "usage_metadata": {
+    "cached_tokens": {"text": 0, "image": 0, "video": 0, "audio": 0, "tool": 0},
+    "prompt_tokens": {"text": 412, "image": 0, "video": 0, "audio": 0, "tool": 0},
+    "thoughts_tokens": {"text": 31, "image": 0, "video": 0, "audio": 0, "tool": 0},
+    "response_tokens": {"text": 27, "image": 0, "video": 0, "audio": 0, "tool": 0}
+  },
   "finish_reason": "tool_call",
   "created_at": 1694502400000
 }
@@ -24,7 +38,7 @@ description: UniMessage，每个服务商都能读写的消息，以及它所包
 | --- | --- | --- |
 | `role` | `"user"` 或 `"assistant"` | 消息的作者。工具结果放在 `user` 消息里发送。 |
 | `content_items` | 内容项列表 | 消息的载荷，按产生顺序排列。 |
-| `usage_metadata` | 对象或 null | token 计数，出现在由流产生的助手消息上。见 [Token 用量](/zh/docs/usage/)。 |
+| `usage_metadata` | 对象或 null | 各模态用量和计费调用次数。见 [Token 用量](/zh/docs/usage/)。 |
 | `finish_reason` | `"stop"`、`"length"`、`"tool_call"`、`"unknown"` 或 null | 响应结束的原因。 |
 | `created_at` | 整数 | Unix 时间，单位毫秒。没有这个字段的消息由 MMSP 补上。 |
 

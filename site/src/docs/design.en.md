@@ -17,7 +17,7 @@ delta       tool_call.delta  get_weather
 delta       tool_call.delta  {"city":
 delta       tool_call.delta  "Paris"}
 delta       tool_call.done   get_weather {"city": "Paris"}
-stop        tool_call        usage_metadata {"prompt_tokens": 412, ...}
+stop        tool_call        usage_metadata.prompt_tokens.text = 412
 ```
 
 **The inner layer marks an item.** Tokens of one kind (text, thinking, a tool call, an image, audio, an embedding) stream as `.delta` fragments, and exactly one `.done` item closes them with the whole thing: the full text, the whole arguments, the joined bytes. `text.delta` means "more of this text is coming"; `text.done` means "this text is finished, and here it is."
