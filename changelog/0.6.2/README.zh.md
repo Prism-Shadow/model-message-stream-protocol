@@ -1,4 +1,4 @@
-# 未发布
+# 0.6.2
 
 [English](README.md)
 
