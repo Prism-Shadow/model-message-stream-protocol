@@ -3,6 +3,7 @@
 - **Date:** 2026-12-23
 - **Type:** refactor
 - **Scope:** `auto_client`, `tests`
+- **PR:** [#410](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/410)
 
 [中文版](2026-12-23-load-clients-on-first-use.zh.md)
 
