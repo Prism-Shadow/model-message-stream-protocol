@@ -2,6 +2,7 @@
 
 [English](README.md)
 
+- [2026-12-23] TypeScript 包改为在首次创建某类型的客户端时才加载该厂商客户端及其 SDK，导入时不再加载全部客户端；Python 包原本就是如此。([详情](2026-12-23-load-clients-on-first-use.zh.md))
 - [2026-12-18] 更正了按模态统计用量、工具调用计数和费用估算的示例。([详情](2026-12-18-usage-and-cost-examples.zh.md), [#406](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/406))
 - [2026-12-16] Registry 新增 Penguin Go 上的 `deepseek-v4.1-flash-1017`，按中继标价 ¥2 / ¥8 / ¥0.04 的闲时半价存储，注册表扩充至 428 个条目；Go 行思考级别的测试对没有厂商行的 id 改与厂商客户端为其推导的级别比较。([详情](2026-12-16-registry-go-deepseek-1017.zh.md), [#402](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/402))
 - [2026-12-15] 中文模型索引页上图像价格前的标签由「图」改为「图像」，与「视频」「音频」标签一样写全；英文页仍为 `img`。([详情](2026-12-15-site-image-price-tag.zh.md), [#400](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/400))
