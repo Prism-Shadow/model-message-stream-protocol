@@ -1,0 +1,837 @@
+{
+  "date": "2026-12-26",
+  "runs": [
+    {
+      "generated_at": "2026-12-26T11:13:31Z",
+      "run_id": "51939516827",
+      "samples": 1,
+      "targets": {
+        "deepseek-official+https://api.deepseek.com+deepseek-flash": {
+          "model": "deepseek-flash",
+          "client": "deepseek-official",
+          "base_url": "https://api.deepseek.com",
+          "status": "up",
+          "ok": 1,
+          "ttft_ms": 854,
+          "tps": 287.3,
+          "usage": {
+            "cached_tokens": {
+              "text": 256,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "prompt_tokens": {
+              "text": 148,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "thoughts_tokens": {
+              "text": 537,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "response_tokens": {
+              "text": 139,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            }
+          },
+          "cost_usd": 0.00040816,
+          "error": null,
+          "checks": {
+            "completion": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "thinking": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "tool_args": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            }
+          },
+          "checked_at": "2026-12-26T11:13:17Z",
+          "samples": [
+            {
+              "ttft_ms": 854,
+              "tps": 287.3,
+              "elapsed_ms": 3230,
+              "usage": {
+                "cached_tokens": {
+                  "text": 256,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "prompt_tokens": {
+                  "text": 148,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "thoughts_tokens": {
+                  "text": 537,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "response_tokens": {
+                  "text": 139,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                }
+              },
+              "finish_reason": "stop",
+              "error": null,
+              "checks": {
+                "completion": "pass",
+                "thinking": "pass",
+                "tool_args": "pass"
+              }
+            }
+          ]
+        },
+        "google-genai+https://aiplatform.googleapis.com+gemini-4-hydrogen": {
+          "model": "gemini-4-hydrogen",
+          "client": "google-genai",
+          "base_url": "https://aiplatform.googleapis.com",
+          "status": "up",
+          "ok": 1,
+          "ttft_ms": 1879,
+          "tps": 294.0,
+          "usage": {
+            "cached_tokens": {
+              "text": 0,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "prompt_tokens": {
+              "text": 196,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "thoughts_tokens": {
+              "text": 275,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "response_tokens": {
+              "text": 96,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            }
+          },
+          "cost_usd": 0.0030765,
+          "error": null,
+          "checks": {
+            "completion": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "thinking": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "tool_args": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            }
+          },
+          "checked_at": "2026-12-26T11:13:18Z",
+          "samples": [
+            {
+              "ttft_ms": 1879,
+              "tps": 294.0,
+              "elapsed_ms": 3322,
+              "usage": {
+                "cached_tokens": {
+                  "text": 0,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "prompt_tokens": {
+                  "text": 196,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "thoughts_tokens": {
+                  "text": 275,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "response_tokens": {
+                  "text": 96,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                }
+              },
+              "finish_reason": "tool_call",
+              "error": null,
+              "checks": {
+                "completion": "pass",
+                "thinking": "pass",
+                "tool_args": "pass"
+              }
+            }
+          ]
+        },
+        "deepseek-official+https://tokendance.space/gateway/v1+deepseek-flash-latest": {
+          "model": "deepseek-flash-latest",
+          "client": "deepseek-official",
+          "base_url": "https://tokendance.space/gateway/v1",
+          "status": "up",
+          "ok": 1,
+          "ttft_ms": 1344,
+          "tps": 306.9,
+          "usage": {
+            "cached_tokens": {
+              "text": 256,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "prompt_tokens": {
+              "text": 148,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "thoughts_tokens": {
+              "text": 367,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "response_tokens": {
+              "text": 138,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            }
+          },
+          "cost_usd": 0.00031045,
+          "error": null,
+          "checks": {
+            "completion": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "thinking": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "tool_args": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            }
+          },
+          "checked_at": "2026-12-26T11:13:17Z",
+          "samples": [
+            {
+              "ttft_ms": 1344,
+              "tps": 306.9,
+              "elapsed_ms": 3026,
+              "usage": {
+                "cached_tokens": {
+                  "text": 256,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "prompt_tokens": {
+                  "text": 148,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "thoughts_tokens": {
+                  "text": 367,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "response_tokens": {
+                  "text": 138,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                }
+              },
+              "finish_reason": "stop",
+              "error": null,
+              "checks": {
+                "completion": "pass",
+                "thinking": "pass",
+                "tool_args": "pass"
+              }
+            }
+          ]
+        },
+        "mmsp+https://go.penguin.ooo/api/v1+deepseek-flash": {
+          "model": "deepseek-flash",
+          "client": "mmsp",
+          "base_url": "https://go.penguin.ooo/api/v1",
+          "status": "up",
+          "ok": 1,
+          "ttft_ms": 1147,
+          "tps": 171.9,
+          "usage": {
+            "cached_tokens": {
+              "text": 0,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "prompt_tokens": {
+              "text": 404,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "thoughts_tokens": {
+              "text": 573,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "response_tokens": {
+              "text": 139,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            }
+          },
+          "cost_usd": 0.00046457,
+          "error": null,
+          "checks": {
+            "completion": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "thinking": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "tool_args": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            }
+          },
+          "checked_at": "2026-12-26T11:13:20Z",
+          "samples": [
+            {
+              "ttft_ms": 1147,
+              "tps": 171.9,
+              "elapsed_ms": 5288,
+              "usage": {
+                "cached_tokens": {
+                  "text": 0,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "prompt_tokens": {
+                  "text": 404,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "thoughts_tokens": {
+                  "text": 573,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "response_tokens": {
+                  "text": 139,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                }
+              },
+              "finish_reason": "stop",
+              "error": null,
+              "checks": {
+                "completion": "pass",
+                "thinking": "pass",
+                "tool_args": "pass"
+              }
+            }
+          ]
+        },
+        "zai-official+https://tokendance.space/gateway/v1+glm-5.3-flash": {
+          "model": "glm-5.3-flash",
+          "client": "zai-official",
+          "base_url": "https://tokendance.space/gateway/v1",
+          "status": "degraded",
+          "ok": 1,
+          "ttft_ms": 1407,
+          "tps": 76.9,
+          "usage": {
+            "cached_tokens": {
+              "text": 0,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "prompt_tokens": {
+              "text": 270,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "thoughts_tokens": {
+              "text": 0,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "response_tokens": {
+              "text": 97,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            }
+          },
+          "cost_usd": 6.269e-05,
+          "error": null,
+          "checks": {
+            "completion": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "thinking": {
+              "pass": 0,
+              "of": 1,
+              "reason": "no_thinking"
+            },
+            "tool_args": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            }
+          },
+          "checked_at": "2026-12-26T11:13:20Z",
+          "samples": [
+            {
+              "ttft_ms": 1407,
+              "tps": 76.9,
+              "elapsed_ms": 2668,
+              "usage": {
+                "cached_tokens": {
+                  "text": 0,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "prompt_tokens": {
+                  "text": 270,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "thoughts_tokens": {
+                  "text": 0,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "response_tokens": {
+                  "text": 97,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                }
+              },
+              "finish_reason": "tool_call",
+              "error": null,
+              "checks": {
+                "completion": "pass",
+                "thinking": "no_thinking",
+                "tool_args": "pass"
+              }
+            }
+          ]
+        },
+        "openai-responses+https://tokendance.space/gateway/v1+qwen3.8-flash": {
+          "model": "qwen3.8-flash",
+          "client": "openai-responses",
+          "base_url": "https://tokendance.space/gateway/v1",
+          "status": "up",
+          "ok": 1,
+          "ttft_ms": 1367,
+          "tps": 163.6,
+          "usage": {
+            "cached_tokens": {
+              "text": 0,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "prompt_tokens": {
+              "text": 453,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "thoughts_tokens": {
+              "text": 900,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "response_tokens": {
+              "text": 123,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            }
+          },
+          "cost_usd": 0.00044636,
+          "error": null,
+          "checks": {
+            "completion": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "thinking": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "tool_args": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            }
+          },
+          "checked_at": "2026-12-26T11:13:25Z",
+          "samples": [
+            {
+              "ttft_ms": 1367,
+              "tps": 163.6,
+              "elapsed_ms": 7666,
+              "usage": {
+                "cached_tokens": {
+                  "text": 0,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "prompt_tokens": {
+                  "text": 453,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "thoughts_tokens": {
+                  "text": 900,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "response_tokens": {
+                  "text": 123,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                }
+              },
+              "finish_reason": "stop",
+              "error": null,
+              "checks": {
+                "completion": "pass",
+                "thinking": "pass",
+                "tool_args": "pass"
+              }
+            }
+          ]
+        },
+        "openai-responses+https://tokendance.space/gateway/v1+hy4-flash": {
+          "model": "hy4-flash",
+          "client": "openai-responses",
+          "base_url": "https://tokendance.space/gateway/v1",
+          "status": "degraded",
+          "ok": 1,
+          "ttft_ms": 1040,
+          "tps": 170.1,
+          "usage": {
+            "cached_tokens": {
+              "text": 256,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "prompt_tokens": {
+              "text": 342,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "thoughts_tokens": {
+              "text": 1644,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "response_tokens": {
+              "text": 4,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            }
+          },
+          "cost_usd": 0.00024801,
+          "error": null,
+          "checks": {
+            "completion": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "thinking": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "tool_args": {
+              "pass": 0,
+              "of": 1,
+              "reason": "no_tool_call"
+            }
+          },
+          "checked_at": "2026-12-26T11:13:31Z",
+          "samples": [
+            {
+              "ttft_ms": 1040,
+              "tps": 170.1,
+              "elapsed_ms": 4859,
+              "usage": {
+                "cached_tokens": {
+                  "text": 256,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "prompt_tokens": {
+                  "text": 342,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "thoughts_tokens": {
+                  "text": 1644,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "response_tokens": {
+                  "text": 4,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                }
+              },
+              "finish_reason": "stop",
+              "error": null,
+              "checks": {
+                "completion": "pass",
+                "thinking": "pass",
+                "tool_args": "no_tool_call"
+              },
+              "retried": "EmptyResponseError: OpenaiResponsesClient returned no content other than thinking (finish_reason='length')."
+            }
+          ]
+        },
+        "anthropic-official+bedrock://us-east-1+global.anthropic.claude-haiku-5-5": {
+          "model": "global.anthropic.claude-haiku-5-5",
+          "client": "anthropic-official",
+          "base_url": "bedrock://us-east-1",
+          "status": "up",
+          "ok": 1,
+          "ttft_ms": 2828,
+          "tps": 394.0,
+          "usage": {
+            "cached_tokens": {
+              "text": 0,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "prompt_tokens": {
+              "text": 517,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "thoughts_tokens": {
+              "text": 0,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            },
+            "response_tokens": {
+              "text": 1230,
+              "image": 0,
+              "video": 0,
+              "audio": 0,
+              "tool": 0
+            }
+          },
+          "cost_usd": 0.0006667,
+          "error": null,
+          "checks": {
+            "completion": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "thinking": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            },
+            "tool_args": {
+              "pass": 1,
+              "of": 1,
+              "reason": null
+            }
+          },
+          "checked_at": "2026-12-26T11:13:26Z",
+          "samples": [
+            {
+              "ttft_ms": 2828,
+              "tps": 394.0,
+              "elapsed_ms": 5951,
+              "usage": {
+                "cached_tokens": {
+                  "text": 0,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "prompt_tokens": {
+                  "text": 517,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "thoughts_tokens": {
+                  "text": 0,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                },
+                "response_tokens": {
+                  "text": 1230,
+                  "image": 0,
+                  "video": 0,
+                  "audio": 0,
+                  "tool": 0
+                }
+              },
+              "finish_reason": "tool_call",
+              "error": null,
+              "checks": {
+                "completion": "pass",
+                "thinking": "pass",
+                "tool_args": "pass"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ]
+}
