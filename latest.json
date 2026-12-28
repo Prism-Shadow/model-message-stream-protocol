@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-12-27T11:22:20Z",
-  "run_id": "52100925493",
+  "generated_at": "2026-12-28T13:35:48Z",
+  "run_id": "52306066844",
   "samples": 1,
   "targets": {
     "deepseek-official+https://api.deepseek.com+deepseek-flash": {
@@ -9,8 +9,8 @@
       "base_url": "https://api.deepseek.com",
       "status": "up",
       "ok": 1,
-      "ttft_ms": 1013,
-      "tps": 271.5,
+      "ttft_ms": 1088,
+      "tps": 219.2,
       "usage": {
         "cached_tokens": {
           "text": 256,
@@ -27,21 +27,21 @@
           "tool": 0
         },
         "thoughts_tokens": {
-          "text": 343,
+          "text": 176,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         },
         "response_tokens": {
-          "text": 137,
+          "text": 128,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         }
       },
-      "cost_usd": 0.00029616,
+      "cost_usd": 0.00019559,
       "error": null,
       "checks": {
         "completion": {
@@ -60,7 +60,7 @@
           "reason": null
         }
       },
-      "checked_at": "2026-12-27T11:22:02Z"
+      "checked_at": "2026-12-28T13:35:27Z"
     },
     "google-genai+https://aiplatform.googleapis.com+gemini-4-hydrogen": {
       "model": "gemini-4-hydrogen",
@@ -68,8 +68,8 @@
       "base_url": "https://aiplatform.googleapis.com",
       "status": "up",
       "ok": 1,
-      "ttft_ms": 1731,
-      "tps": 230.5,
+      "ttft_ms": 2569,
+      "tps": 241.2,
       "usage": {
         "cached_tokens": {
           "text": 0,
@@ -86,21 +86,21 @@
           "tool": 0
         },
         "thoughts_tokens": {
-          "text": 552,
+          "text": 475,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         },
         "response_tokens": {
-          "text": 103,
+          "text": 91,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         }
       },
-      "cost_usd": 0.0052065,
+      "cost_usd": 0.004539,
       "error": null,
       "checks": {
         "completion": {
@@ -119,7 +119,7 @@
           "reason": null
         }
       },
-      "checked_at": "2026-12-27T11:22:04Z"
+      "checked_at": "2026-12-28T13:35:30Z"
     },
     "deepseek-official+https://tokendance.space/gateway/v1+deepseek-flash-latest": {
       "model": "deepseek-flash-latest",
@@ -127,8 +127,8 @@
       "base_url": "https://tokendance.space/gateway/v1",
       "status": "up",
       "ok": 1,
-      "ttft_ms": 1306,
-      "tps": 272.4,
+      "ttft_ms": 1317,
+      "tps": 241.1,
       "usage": {
         "cached_tokens": {
           "text": 256,
@@ -145,21 +145,21 @@
           "tool": 0
         },
         "thoughts_tokens": {
-          "text": 385,
+          "text": 266,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         },
         "response_tokens": {
-          "text": 132,
+          "text": 126,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         }
       },
-      "cost_usd": 0.0003173,
+      "cost_usd": 0.00024587,
       "error": null,
       "checks": {
         "completion": {
@@ -178,7 +178,7 @@
           "reason": null
         }
       },
-      "checked_at": "2026-12-27T11:22:03Z"
+      "checked_at": "2026-12-28T13:35:28Z"
     },
     "mmsp+https://go.penguin.ooo/api/v1+deepseek-flash": {
       "model": "deepseek-flash",
@@ -186,8 +186,8 @@
       "base_url": "https://go.penguin.ooo/api/v1",
       "status": "up",
       "ok": 1,
-      "ttft_ms": 1419,
-      "tps": 113.6,
+      "ttft_ms": 1485,
+      "tps": 106.7,
       "usage": {
         "cached_tokens": {
           "text": 0,
@@ -204,21 +204,21 @@
           "tool": 0
         },
         "thoughts_tokens": {
-          "text": 306,
+          "text": 435,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         },
         "response_tokens": {
-          "text": 130,
+          "text": 137,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         }
       },
-      "cost_usd": 0.00030686,
+      "cost_usd": 0.00038457,
       "error": null,
       "checks": {
         "completion": {
@@ -237,7 +237,7 @@
           "reason": null
         }
       },
-      "checked_at": "2026-12-27T11:22:05Z"
+      "checked_at": "2026-12-28T13:35:32Z"
     },
     "zai-official+https://tokendance.space/gateway/v1+glm-5.3-flash": {
       "model": "glm-5.3-flash",
@@ -245,8 +245,8 @@
       "base_url": "https://tokendance.space/gateway/v1",
       "status": "up",
       "ok": 1,
-      "ttft_ms": 3492,
-      "tps": null,
+      "ttft_ms": 4389,
+      "tps": 65.0,
       "usage": {
         "cached_tokens": {
           "text": 0,
@@ -263,21 +263,21 @@
           "tool": 0
         },
         "thoughts_tokens": {
-          "text": 1,
+          "text": 16,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         },
         "response_tokens": {
-          "text": 91,
+          "text": 101,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         }
       },
-      "cost_usd": 6.089e-05,
+      "cost_usd": 6.989e-05,
       "error": null,
       "checks": {
         "completion": {
@@ -296,7 +296,7 @@
           "reason": null
         }
       },
-      "checked_at": "2026-12-27T11:22:06Z"
+      "checked_at": "2026-12-28T13:35:33Z"
     },
     "openai-responses+https://tokendance.space/gateway/v1+qwen3.8-flash": {
       "model": "qwen3.8-flash",
@@ -304,8 +304,8 @@
       "base_url": "https://tokendance.space/gateway/v1",
       "status": "up",
       "ok": 1,
-      "ttft_ms": 1515,
-      "tps": 112.1,
+      "ttft_ms": 1658,
+      "tps": 100.6,
       "usage": {
         "cached_tokens": {
           "text": 0,
@@ -322,21 +322,21 @@
           "tool": 0
         },
         "thoughts_tokens": {
-          "text": 318,
+          "text": 243,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         },
         "response_tokens": {
-          "text": 119,
+          "text": 107,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         }
       },
-      "cost_usd": 0.00022033,
+      "cost_usd": 0.00018677,
       "error": null,
       "checks": {
         "completion": {
@@ -355,16 +355,16 @@
           "reason": null
         }
       },
-      "checked_at": "2026-12-27T11:22:08Z"
+      "checked_at": "2026-12-28T13:35:33Z"
     },
     "openai-responses+https://tokendance.space/gateway/v1+hy4-flash": {
       "model": "hy4-flash",
       "client": "openai-responses",
       "base_url": "https://tokendance.space/gateway/v1",
-      "status": "up",
-      "ok": 1,
-      "ttft_ms": 866,
-      "tps": 234.9,
+      "status": "down",
+      "ok": 0,
+      "ttft_ms": null,
+      "tps": null,
       "usage": {
         "cached_tokens": {
           "text": 256,
@@ -381,40 +381,40 @@
           "tool": 0
         },
         "thoughts_tokens": {
-          "text": 2400,
+          "text": 3072,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         },
         "response_tokens": {
-          "text": 105,
+          "text": 0,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         }
       },
-      "cost_usd": 0.00037044,
-      "error": null,
+      "cost_usd": 0.00045144,
+      "error": "EmptyResponseError: OpenaiResponsesClient returned no content other than thinking (finish_reason='length').",
       "checks": {
         "completion": {
-          "pass": 1,
+          "pass": 0,
           "of": 1,
-          "reason": null
+          "reason": "error"
         },
         "thinking": {
-          "pass": 1,
-          "of": 1,
+          "pass": 0,
+          "of": 0,
           "reason": null
         },
         "tool_args": {
-          "pass": 1,
-          "of": 1,
+          "pass": 0,
+          "of": 0,
           "reason": null
         }
       },
-      "checked_at": "2026-12-27T11:22:20Z"
+      "checked_at": "2026-12-28T13:35:48Z"
     },
     "anthropic-official+bedrock://us-east-1+global.anthropic.claude-haiku-5-5": {
       "model": "global.anthropic.claude-haiku-5-5",
@@ -422,8 +422,8 @@
       "base_url": "bedrock://us-east-1",
       "status": "up",
       "ok": 1,
-      "ttft_ms": 2790,
-      "tps": 326.8,
+      "ttft_ms": 2620,
+      "tps": 404.8,
       "usage": {
         "cached_tokens": {
           "text": 0,
@@ -447,14 +447,14 @@
           "tool": 0
         },
         "response_tokens": {
-          "text": 1815,
+          "text": 1336,
           "image": 0,
           "video": 0,
           "audio": 0,
           "tool": 0
         }
       },
-      "cost_usd": 0.0009592,
+      "cost_usd": 0.0007197,
       "error": null,
       "checks": {
         "completion": {
@@ -473,7 +473,7 @@
           "reason": null
         }
       },
-      "checked_at": "2026-12-27T11:22:13Z"
+      "checked_at": "2026-12-28T13:35:38Z"
     }
   }
 }
