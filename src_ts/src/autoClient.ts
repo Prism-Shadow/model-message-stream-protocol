@@ -13,28 +13,6 @@
 // limitations under the License.
 
 import { LLMClient } from "./baseClient";
-import { GoogleOfficialClient } from "./google_official";
-import { GoogleGenaiClient } from "./google_genai";
-import { AnthropicOfficialClient } from "./anthropic_official";
-import { OpenAIOfficialClient } from "./openai_official";
-import { ZAIOfficialClient } from "./zai_official";
-import { MoonshotOfficialClient } from "./moonshot_official";
-import { OpenaiChatClient } from "./openai_chat";
-import { OpenaiResponsesClient } from "./openai_responses";
-import { AntMessagesClient } from "./ant_messages";
-import { OpenaiEmbeddingClient } from "./openai_embedding";
-import { OpenaiImageClient } from "./openai_image";
-import { OpenaiSpeechClient } from "./openai_speech";
-import { OpenaiTranscriptionClient } from "./openai_transcription";
-import { DeepSeekOfficialClient } from "./deepseek_official";
-import { MiniMaxOfficialClient } from "./minimax_official";
-import { JinaWebtoolClient } from "./jina_webtool";
-import { DeepSeekWebtoolClient } from "./deepseek_webtool";
-import { DashscopeVideoClient } from "./dashscope_video";
-import { DeepSeekSpeechClient } from "./deepseek_speech";
-import { DeepSeekTranscriptionClient } from "./deepseek_transcription";
-import { OpenaiChatVllmAdapterClient } from "./openai_chat_vllm_adapter";
-import { MmspClient } from "./mmsp";
 import {
   COMPATIBLE_CLIENT_TYPES,
   OFFICIAL_CLIENT_TYPES,
@@ -62,8 +40,12 @@ function clientTypes(): string {
   );
 }
 
+/* eslint-disable @typescript-eslint/no-require-imports */
 /**
  * The client class of a client type routedClientType returns.
+ *
+ * Each client brings its provider's SDK, so a client's module is loaded when a model of its type
+ * is first used: importing this package to read the registry loads none of them.
  *
  * @param clientType - A canonical client type
  * @param model - The model id the client is created for, carried by the error
@@ -71,49 +53,84 @@ function clientTypes(): string {
 function clientClass(clientType: string, model: string): LLMClientConstructor {
   switch (clientType) {
     case "openai-official":
-      return OpenAIOfficialClient;
+      return (
+        require("./openai_official") as typeof import("./openai_official")
+      ).OpenAIOfficialClient;
     case "anthropic-official":
-      return AnthropicOfficialClient;
+      return (
+        require("./anthropic_official") as typeof import("./anthropic_official")
+      ).AnthropicOfficialClient;
     case "google-official":
-      return GoogleOfficialClient;
+      return (
+        require("./google_official") as typeof import("./google_official")
+      ).GoogleOfficialClient;
     case "zai-official":
-      return ZAIOfficialClient;
+      return (require("./zai_official") as typeof import("./zai_official"))
+        .ZAIOfficialClient;
     case "moonshot-official":
-      return MoonshotOfficialClient;
+      return (
+        require("./moonshot_official") as typeof import("./moonshot_official")
+      ).MoonshotOfficialClient;
     case "deepseek-official":
-      return DeepSeekOfficialClient;
+      return (
+        require("./deepseek_official") as typeof import("./deepseek_official")
+      ).DeepSeekOfficialClient;
     case "minimax-official":
-      return MiniMaxOfficialClient;
+      return (
+        require("./minimax_official") as typeof import("./minimax_official")
+      ).MiniMaxOfficialClient;
     case "jina-webtool":
-      return JinaWebtoolClient;
+      return (require("./jina_webtool") as typeof import("./jina_webtool"))
+        .JinaWebtoolClient;
     case "openai-responses":
-      return OpenaiResponsesClient;
+      return (
+        require("./openai_responses") as typeof import("./openai_responses")
+      ).OpenaiResponsesClient;
     case "openai-chat":
-      return OpenaiChatClient;
+      return (require("./openai_chat") as typeof import("./openai_chat"))
+        .OpenaiChatClient;
     case "openai-chat-vllm-adapter":
-      return OpenaiChatVllmAdapterClient;
+      return (
+        require("./openai_chat_vllm_adapter") as typeof import("./openai_chat_vllm_adapter")
+      ).OpenaiChatVllmAdapterClient;
     case "openai-embedding":
-      return OpenaiEmbeddingClient;
+      return (
+        require("./openai_embedding") as typeof import("./openai_embedding")
+      ).OpenaiEmbeddingClient;
     case "openai-image":
-      return OpenaiImageClient;
+      return (require("./openai_image") as typeof import("./openai_image"))
+        .OpenaiImageClient;
     case "openai-speech":
-      return OpenaiSpeechClient;
+      return (require("./openai_speech") as typeof import("./openai_speech"))
+        .OpenaiSpeechClient;
     case "openai-transcription":
-      return OpenaiTranscriptionClient;
+      return (
+        require("./openai_transcription") as typeof import("./openai_transcription")
+      ).OpenaiTranscriptionClient;
     case "ant-messages":
-      return AntMessagesClient;
+      return (require("./ant_messages") as typeof import("./ant_messages"))
+        .AntMessagesClient;
     case "google-genai":
-      return GoogleGenaiClient;
+      return (require("./google_genai") as typeof import("./google_genai"))
+        .GoogleGenaiClient;
     case "deepseek-webtool":
-      return DeepSeekWebtoolClient;
+      return (
+        require("./deepseek_webtool") as typeof import("./deepseek_webtool")
+      ).DeepSeekWebtoolClient;
     case "deepseek-speech":
-      return DeepSeekSpeechClient;
+      return (
+        require("./deepseek_speech") as typeof import("./deepseek_speech")
+      ).DeepSeekSpeechClient;
     case "deepseek-transcription":
-      return DeepSeekTranscriptionClient;
+      return (
+        require("./deepseek_transcription") as typeof import("./deepseek_transcription")
+      ).DeepSeekTranscriptionClient;
     case "dashscope-video":
-      return DashscopeVideoClient;
+      return (
+        require("./dashscope_video") as typeof import("./dashscope_video")
+      ).DashscopeVideoClient;
     case "mmsp":
-      return MmspClient;
+      return (require("./mmsp") as typeof import("./mmsp")).MmspClient;
     default:
       throw new RoutingError({
         model,
@@ -122,6 +139,7 @@ function clientClass(clientType: string, model: string): LLMClientConstructor {
       });
   }
 }
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 /**
  * The one client to call: it creates the client a client type names and forwards to it.
