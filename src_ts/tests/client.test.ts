@@ -45,7 +45,7 @@ function webToolBilled(usage: UsageMetadata): number {
 }
 
 const IMAGE =
-  "https://sghimages.shobserver.com/img/catch/2022/01/22/c1ae0300-9402-4128-a7e6-1244d3874167.jpg";
+  "https://images.pexels.com/photos/31182645/pexels-photo-31182645.jpeg";
 const IMAGE_KEYWORDS = ["flower", "narcissus", "daffodil", "bloom"];
 // eleven seconds of a speech, "...ask not what your country can do for you...", from the Whisper repository
 const AUDIO =

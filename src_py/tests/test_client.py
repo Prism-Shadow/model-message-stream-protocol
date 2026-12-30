@@ -38,7 +38,7 @@ from mmsp import (
 )
 
 
-IMAGE = "https://sghimages.shobserver.com/img/catch/2022/01/22/c1ae0300-9402-4128-a7e6-1244d3874167.jpg"
+IMAGE = "https://images.pexels.com/photos/31182645/pexels-photo-31182645.jpeg"
 IMAGE_KEYWORDS = ("flower", "narcissus", "daffodil", "bloom")
 # eleven seconds of a speech, "...ask not what your country can do for you...", from the Whisper repository
 AUDIO = "https://raw.githubusercontent.com/ggerganov/whisper.cpp/master/samples/jfk.wav"
