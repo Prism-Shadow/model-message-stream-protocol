@@ -45,6 +45,10 @@ Use exact model IDs, and pass the model's client type as `client_type`. If a mod
 | Kimi-K3 | OpenRouter | `moonshotai/kimi-k3` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` |
 | Kimi-K3 | TokenDance | `kimi-k3` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` (`https://tokendance.space/gateway/v1`) |
 | Kimi-K3.2 Flash | Official | `kimi-k3.2-flash` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` |
+| Kimi-K3.2 Flash | TokenDance | `kimi-k3.2-flash` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` (`https://tokendance.space/gateway/v1`) |
+| Kimi-K3.2 Flash | OpenRouter | `moonshotai/kimi-k3.2-flash` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` (`https://openrouter.ai/api/v1`) |
+| HY4.1 Flash | TokenDance | `hy4.1-flash` | `openai-responses` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` (`https://tokendance.space/gateway/v1`) |
+| HY4.1 Flash | OpenRouter | `tencent/hy4.1-flash` | `openai-responses` | `OPENAI_API_KEY` | `OPENAI_BASE_URL` (`https://openrouter.ai/api/v1`) |
 | Kimi-K3.1 Pro | Official | `kimi-k3.1-pro`, `kimi-k3.1-pro-highspeed` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` |
 | Kimi-K3.1 Pro | OpenRouter | `moonshotai/kimi-k3.1-pro` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` |
 | Kimi-K3.1 Pro | TokenDance | `kimi-k3.1-pro` | `moonshot-official` | `MOONSHOT_API_KEY` | `MOONSHOT_BASE_URL` (`https://tokendance.space/gateway/v1`) |
@@ -93,7 +97,7 @@ Use exact model IDs, and pass the model's client type as `client_type`. If a mod
 
 On their official clients, Kimi K3.2 Flash, Claude Opus 5.6, Claude Sonnet 5.6 and Gemini Helium always think. MMSP maps `none` to `low` on all four.
 
-- Kimi K3.2 Flash requires separate access from Moonshot. It accepts text and images in a 1,048,576-token context window and supports `low`, `medium`, `high`, `xhigh` and `max` (default).
+- Direct access to Kimi K3.2 Flash requires Moonshot approval. It accepts text and images in a 1,048,576-token context window (1,000,000 on TokenDance) and supports `low`, `medium`, `high`, `xhigh` and `max` (default).
 - Claude Opus 5.6 and Sonnet 5.6 support the same five levels and default to `medium`. Leave `fast_mode` off and use `auto` or `none` for `tool_choice`.
 - Gemini Helium supports `low`, `medium`, `high` (default) and `xhigh`. MMSP maps `max` to `xhigh` on both the official client and OpenRouter. Use `google-official` for video input. It sends `processing: "static"` for stateless replay.
 

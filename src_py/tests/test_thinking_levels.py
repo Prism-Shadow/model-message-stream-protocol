@@ -99,6 +99,9 @@ FAMILY_CASES = [
     ("google/gemini-helium", "openai-responses", ["low", "medium", "high", "xhigh"], "high"),
     # a model of no known family keeps the gateway's own levels
     ("x-ai/grok-5", "openai-responses", ALL, "high"),
+    # Hy4.1 Flash only switches thinking on and off, with or without the OpenRouter prefix.
+    ("tencent/hy4.1-flash", "openai-responses", ["none", "high"], "high"),
+    ("hy4.1-flash", "openai-responses", ["none", "high"], "high"),
     ("claude-sonnet-5-5", "ant-messages", ON, "high"),
     ("claude-sonnet-5-6", "ant-messages", ON, "medium"),
     # any reasoning_effort, sent only when a level is asked for
@@ -208,6 +211,12 @@ def test_an_unlisted_level_runs_as_the_listed_level_its_group_names():
         "high": "low",
         "xhigh": "low",
         "max": "low",
+    }
+    assert thinking_info("tencent/hy4.1-flash", "openai-responses")["applies_as"] == {
+        "low": "high",
+        "medium": "high",
+        "xhigh": "high",
+        "max": "high",
     }
     # a model without listed levels has no thinking info: nothing is sent
     assert thinking_info("kimi-k2.7-code", "moonshot-official") is None

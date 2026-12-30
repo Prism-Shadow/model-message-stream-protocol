@@ -60,10 +60,10 @@ These are the model families we focus on supporting. The [Model Index](https://m
 | MiniMax-M2.5-M4   | Official, OpenRouter, TokenDance, OpenCode Go                            | `MiniMax-M4`         | Text, Image      | Text                           |
 | Qwen3-4           | DashScope, Qwen Token Plan, OpenRouter, SiliconFlow, TokenDance, OpenCode Go, vLLM | `qwen4-max` | Text, Image     | Text, Embedding                |
 | Grok 4.3-4.7      | OpenRouter, OpenCode Go                                                  | `x-ai/grok-4.7`      | Text, Image      | Text                           |
-| Hy3/Hy4           | OpenRouter, SiliconFlow, TokenDance, OpenCode Go                         | `hy4`                | Text, Image      | Text                           |
+| Hy3/Hy4/Hy4.1     | OpenRouter, SiliconFlow, TokenDance, OpenCode Go                         | `hy4.1-flash`        | Text, Image      | Text                           |
 | MiMo-V2.5/V2.6    | OpenRouter, TokenDance, OpenCode Go                                      | `mimo-v2.6-pro`      | Text, Image      | Text                           |
 
-Moonshot requires separate approval for `kimi-k3.2-flash`.
+Direct access to `kimi-k3.2-flash` requires Moonshot approval. On TokenDance use `kimi-k3.2-flash`, and on OpenRouter use `moonshotai/kimi-k3.2-flash`.
 
 Custom compatible endpoints also work, covering 1000+ online and local models.
 

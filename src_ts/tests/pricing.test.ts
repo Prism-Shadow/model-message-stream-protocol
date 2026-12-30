@@ -248,6 +248,21 @@ describe("the registry's prices", () => {
     });
   });
 
+  test.each<[string, number, number, number]>([
+    ["moonshotai/kimi-k3.2-flash", 0.3, 1.2, 0.006],
+    ["tencent/hy4.1-flash", 0.07, 0.281, 0.003],
+  ])(
+    "OpenRouter uses list rates before discounts for %s",
+    (model, prompt, response, cached) => {
+      expect(pricingOf(model, "https://openrouter.ai/api/v1")).toEqual({
+        currency: "USD",
+        prompt_tokens: { text: prompt },
+        response_tokens: { text: response },
+        cached_tokens: { text: cached },
+      });
+    },
+  );
+
   test("an embedding is priced on its input alone", () => {
     expect(pricingOf("gemini-embedding-2", google)).toEqual({
       currency: "USD",

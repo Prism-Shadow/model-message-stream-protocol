@@ -152,6 +152,9 @@ const FAMILY_CASES: Array<[string, string, string[], string | undefined]> = [
   ],
   // a model of no known family keeps the gateway's own levels
   ["x-ai/grok-5", "openai-responses", ALL, "high"],
+  // Hy4.1 Flash only switches thinking on and off, with or without the OpenRouter prefix.
+  ["tencent/hy4.1-flash", "openai-responses", ["none", "high"], "high"],
+  ["hy4.1-flash", "openai-responses", ["none", "high"], "high"],
   ["claude-sonnet-5-5", "ant-messages", ON, "high"],
   ["claude-sonnet-5-6", "ant-messages", ON, "medium"],
   // any reasoning_effort, sent only when a level is asked for
@@ -319,6 +322,9 @@ describe("thinking levels per model", () => {
       xhigh: "low",
       max: "low",
     });
+    expect(
+      thinkingInfo("tencent/hy4.1-flash", "openai-responses")?.applies_as,
+    ).toEqual({ low: "high", medium: "high", xhigh: "high", max: "high" });
     // a model without listed levels has no thinking info: nothing is sent
     expect(thinkingInfo("kimi-k2.7-code", "moonshot-official")).toBeUndefined();
   });

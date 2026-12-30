@@ -146,6 +146,10 @@ client = AutoLLMClient(
 
 </div>
 
+Kimi K3.2 Flash 在两个网关都使用 `moonshot-official`。TokenDance 的模型 ID 为 `kimi-k3.2-flash`，上下文窗口为 1,000,000 个 token。OpenRouter 的模型 ID 为 `moonshotai/kimi-k3.2-flash`，上下文窗口为 1,048,576 个 token。在 TokenDance 上，`glm-5.4` 使用 `zai-official`，`minimax-m4` 使用 `minimax-official`。
+
+HY4.1 Flash 在两个网关都使用 `openai-responses`。TokenDance 的模型 ID 为 `hy4.1-flash`，OpenRouter 的模型 ID 为 `tencent/hy4.1-flash`。将 `thinking_level` 设为 `none` 可关闭思考，其余档位均按默认的 `high` 处理。
+
 TokenDance 用一个 key 提供多种协议。它的模型列表写明了每个模型支持的协议；选择支持其中一种协议的客户端，例如 `qwen3.5-flash` 用 `openai-chat`，`ling-3.1-flash` 用 `ant-messages`；TokenDance 支持厂商自有 API 时选用厂商的官方客户端：`kimi-k3` 用 `moonshot-official`，`glm-5.3` 用 `zai-official`。它为 DeepSeek 提供的 Responses 路径像 OpenAI 形态的服务端一样，把思维链放在 summary 通道上流式输出，因此 `deepseek-v4.1-flash` 用 `openai-responses`；`deepseek-v4.1-flash-1214` 及其别名 `deepseek-flash-latest` 的 Responses 路径则直接转发 DeepSeek 自己的 Responses API，思维链以 `reasoning_text` 输出，因此这两个 id 用 `deepseek-official`。`openai-chat` 不发送思考等级，注册表中的 TokenDance 条目只在网关没有为该模型定价其他协议、或其他协议无法使用时才用它。
 
 OpenCode Go 也用一个 key 提供多种协议，每种协议各有自己的 base URL，它的文档写明了每个模型用哪种协议：`gpt-6-luna`、`gpt-5.6-luna`、`grok-4.7` 和 Muse Spark 系列用 `openai-responses`；`claude-haiku-5-5`、`minimax-m3` 和 Qwen 系列在 Anthropic 地址上用 `ant-messages`；`gemini-4-argon` 在 Google 地址上用 `google-genai`；其余模型用 `openai-chat`。Fireworks AI、DashScope、Qwen Token Plan 和 Atlas Cloud 上的所有模型都用 `openai-chat`，ModelScope 上的用 `openai-responses`。Penguin Go 是一个 MMSP 服务端，它的模型用 `mmsp`；vLLM 服务端的模型用 `openai-chat-vllm-adapter`。

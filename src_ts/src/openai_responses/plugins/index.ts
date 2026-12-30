@@ -20,9 +20,11 @@ import type { PluginClass } from "../../plugin";
 import { GeminiPlugin } from "./gemini";
 import { GptPlugin } from "./gpt";
 import { OpenRouterPlugin } from "./openrouter";
+import { TencentPlugin } from "./tencent";
 
 export const PLUGINS: readonly PluginClass[] = [
   OpenRouterPlugin,
   GptPlugin,
   GeminiPlugin,
+  TencentPlugin,
 ];

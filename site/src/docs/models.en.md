@@ -146,6 +146,10 @@ Common base URLs, and the variable the examples read each key from:
 
 </div>
 
+Kimi K3.2 Flash uses `moonshot-official` on both gateways. Use `kimi-k3.2-flash` on TokenDance (1,000,000 tokens) or `moonshotai/kimi-k3.2-flash` on OpenRouter (1,048,576 tokens). On TokenDance, `glm-5.4` uses `zai-official` and `minimax-m4` uses `minimax-official`.
+
+HY4.1 Flash uses `openai-responses` on both gateways. Use `hy4.1-flash` on TokenDance or `tencent/hy4.1-flash` on OpenRouter. Set `thinking_level` to `none` to turn thinking off. All other levels use `high`, the default.
+
 TokenDance serves several protocols with one key. Its model list names the protocols of each model; pick a client that speaks one of them, such as `qwen3.5-flash` through `openai-chat` or `ling-3.1-flash` through `ant-messages`, and the vendor's official client where TokenDance speaks the vendor's API: `kimi-k3` through `moonshot-official`, `glm-5.3` through `zai-official`. Its Responses path for DeepSeek streams the chain of thought on the summary channel, as an OpenAI-shaped server does, so `deepseek-v4.1-flash` takes `openai-responses`; for `deepseek-v4.1-flash-1214` and its alias `deepseek-flash-latest` it relays DeepSeek's own Responses API, chain of thought as `reasoning_text`, so those ids take `deepseek-official`. The registry's TokenDance rows take `openai-chat`, which sends no thinking level, only where the gateway prices no other protocol for the model or its other protocols fail.
 
 OpenCode Go also serves several protocols with one key, each at its own base URL, and its docs name the protocol of each model: `openai-responses` for `gpt-6-luna`, `gpt-5.6-luna`, `grok-4.7` and the Muse Spark models; `ant-messages` at the Anthropic base for `claude-haiku-5-5`, `minimax-m3` and the Qwen models; `google-genai` at the Google base for `gemini-4-argon`; and `openai-chat` for the rest. On Fireworks AI, DashScope, Qwen Token Plan and Atlas Cloud every model takes `openai-chat`, and on ModelScope `openai-responses`. Penguin Go is an MMSP server, so its models take `mmsp`; a vLLM server's take `openai-chat-vllm-adapter`.

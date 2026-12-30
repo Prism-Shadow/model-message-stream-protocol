@@ -18,6 +18,7 @@ from ...plugin import ClientPlugin
 from .gemini import GeminiPlugin
 from .gpt import GptPlugin
 from .openrouter import OpenRouterPlugin
+from .tencent import TencentPlugin
 
 
-PLUGINS: tuple[type[ClientPlugin], ...] = (OpenRouterPlugin, GptPlugin, GeminiPlugin)
+PLUGINS: tuple[type[ClientPlugin], ...] = (OpenRouterPlugin, GptPlugin, GeminiPlugin, TencentPlugin)
