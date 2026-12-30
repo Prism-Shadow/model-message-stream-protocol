@@ -29,15 +29,14 @@ from ..types import ThinkingLevel
 # closest supported level when a model rejects the requested one.
 _GEMINI_LEVEL_ORDER = ("MINIMAL", "LOW", "MEDIUM", "HIGH")
 
-# The models that still take "minimal". Gemini 2.5, every Pro model, 3.7 onward and Gemini 4
-# refuse it with a 400, so a model matched by no row gets the LOW/MEDIUM/HIGH that all of them
-# take, and a new generation inherits the newest one's levels rather than the oldest's.
+# Only explicit model markers admit "minimal". Unknown generations use low, medium and high.
 _MINIMAL_THINKING_MODELS = (
     "gemini-3-flash",
     "gemini-3.1-flash-lite",
     "gemini-3.5-flash",
     "gemini-3.6-flash",
     "gemini-robotics",
+    "gemini-helium",
 )
 
 
@@ -46,8 +45,8 @@ def supported_thinking_levels(model: str) -> tuple[str, ...]:
 
     An empty tuple means the model rejects the thinking_level parameter
     entirely, so it must be omitted from the request. The levels stop at HIGH
-    even on Hydrogen and Neon: @google/genai 2.x, which the TypeScript package
-    accepts, has no XHIGH, and both packages send the same levels.
+    even on Helium, Hydrogen and Neon. The minimum supported @google/genai
+    version has no XHIGH, and both packages send the same levels.
     """
     # family routing ignores case, so the generation markers do too
     model = model.lower()
