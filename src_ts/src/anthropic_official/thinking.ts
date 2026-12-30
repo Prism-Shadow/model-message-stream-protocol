@@ -31,17 +31,22 @@ import { ThinkingLevel } from "../types";
 // only the thinking before the first tool call, so it is not sent, and `none` runs at the lowest
 // effort too (MMSP-RFC-0014 §3.1).
 const DISABLED_THINKING = ["4-5", "4-6", "4-7", "4-8", "haiku-5-5"];
-// Opus 5 and Sonnet 5, told from their 5.5 successors by the "-5-5" those carry
+// The original Opus 5 and Sonnet 5 ids also appear inside their always-on successors.
 const DISABLED_THINKING_5_0 = ["opus-5", "sonnet-5"];
-const CLAUDE_5_5 = ["opus-5-5", "sonnet-5-5"];
+const ALWAYS_ON_OPUS_SONNET = [
+  "opus-5-5",
+  "sonnet-5-5",
+  "opus-5-6",
+  "sonnet-5-6",
+];
 
 // What a request without a thinking config runs at. Claude 4.6 through 4.8 do not think
 // (llmsdk_docs/claude4_7/docs/whats-new-claude-4-7.md, claude5/docs/migration-guide.md); every
 // later generation runs adaptive thinking at its default effort: high on Opus 5 (adaptive without
 // a thinking block verified live 2026-10-23), Fable 5, Fable 5.1 and Sonnet 5.5, medium on
 // Opus 5.5 and Haiku 5.5 (claude5_5/docs/models-overview.md, claude5/docs/migration-guide.md).
-// Sonnet 5's default effort is not documented. First match wins, so a 5.5 or 5.1 id is matched
-// before the 5 it contains.
+// Opus and Sonnet 5.6 both default to medium. First match wins, so match each minor version
+// before the 5 it contains. Sonnet 5's default effort is not documented.
 const DEFAULT_THINKING: readonly (readonly [
   string,
   ThinkingLevel | undefined,
@@ -49,6 +54,8 @@ const DEFAULT_THINKING: readonly (readonly [
   ["4-6", ThinkingLevel.NONE],
   ["4-7", ThinkingLevel.NONE],
   ["4-8", ThinkingLevel.NONE],
+  ["opus-5-6", ThinkingLevel.MEDIUM],
+  ["sonnet-5-6", ThinkingLevel.MEDIUM],
   ["opus-5-5", ThinkingLevel.MEDIUM],
   ["sonnet-5-5", ThinkingLevel.HIGH],
   ["haiku-5-5", ThinkingLevel.MEDIUM],
@@ -78,7 +85,7 @@ export function convertThinkingLevelToThinkingConfig(
   const takesDisabled =
     generation(model, DISABLED_THINKING) ||
     (generation(model, DISABLED_THINKING_5_0) &&
-      !generation(model, CLAUDE_5_5));
+      !generation(model, ALWAYS_ON_OPUS_SONNET));
   const none = takesDisabled
     ? { thinking: { type: "disabled" } }
     : { thinking: { type: "adaptive" }, output_config: { effort: "low" } };

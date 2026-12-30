@@ -287,8 +287,18 @@ def _cny(
 # its notes. Gateway rows list only the input modalities their client can send: the
 # OpenAI-protocol clients carry text and images, not video, and audio only to a transcription.
 _SUPPORTED_MODELS: list[_RegistryEntry] = [
-    # --- Official vendor endpoints (71 rows; each vendor's own key variable; list prices from each
+    # --- Official vendor endpoints (each vendor's own key variable; list prices from each
     # vendor's pricing page, the rows added 2026-10-24 naming their page and read date)
+    {
+        # aistudio.google.com/docs/models/gemini-helium#pricing (read 2026-12-22)
+        "model": "gemini-helium",
+        "base_url": _GOOGLE,
+        "client": "google-official",
+        "input_modalities": ["Text", "Image", "Video", "Audio"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(1.5, 7.5, cached=0.075),
+    },
     {
         # aistudio.google.com/docs/pricing and aistudio.google.com/docs/models/gemini-4-neon
         # (read 2026-11-19); grounding with Google Search or Maps is deliberately not priced
@@ -488,6 +498,24 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
     },
     {
         # cache reads are 5% of the input price
+        "model": "claude-opus-5-6",
+        "base_url": _ANTHROPIC,
+        "client": "anthropic-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _usd(4.0, 20.0, cached=0.2),
+    },
+    {
+        "model": "claude-sonnet-5-6",
+        "base_url": _ANTHROPIC,
+        "client": "anthropic-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _usd(2.0, 10.0, cached=0.1),
+    },
+    {
         "model": "claude-opus-5-5",
         "base_url": _ANTHROPIC,
         "client": "anthropic-official",
@@ -917,6 +945,17 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(1.0, 3.2, cached=0.2),
     },
     {
+        # platform.kimi.com/docs/guide/kimi-k3-2-flash-quickstart (2026-12-22). Access by agreement.
+        # Video needs a Moonshot file upload, outside this client's message transform.
+        "model": "kimi-k3.2-flash",
+        "base_url": _MOONSHOT,
+        "client": "moonshot-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _cny(2.0, 8.0, cached=0.04),
+    },
+    {
         # official list price (2026-10-23); the default 5m cache write costs the input price, so
         # the prompt bucket is exact; only the 1h write of prompt_caching enhance costs 2x
         "model": "kimi-k3.1-pro",
@@ -1054,7 +1093,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "output_modalities": ["Web"],
         "pricing": _usd(0.05, None, tool=0.0),
     },
-    # --- OpenRouter (148 rows; key OPENROUTER_API_KEY; USD prices, context windows and modalities
+    # --- OpenRouter (key OPENROUTER_API_KEY; USD prices, context windows and modalities
     # from the live models API https://openrouter.ai/api/v1/models and each model's
     # /api/v1/models/{slug}/endpoints list, read 2026-10-24, the rows added 2026-11-16 naming their
     # read date). The API quotes one endpoint per model; where that endpoint runs a promotion (a
@@ -1089,6 +1128,25 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "output_modalities": ["Text"],
         "context_window": 1000000,
         "pricing": _usd(10.0, 50.0, cached=0.25),
+    },
+    {
+        # The Opus and Sonnet 5.6 standard routes use Anthropic's prices (2026-12-22).
+        "model": "anthropic/claude-opus-5.6",
+        "base_url": _OPENROUTER,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _usd(4.0, 20.0, cached=0.2),
+    },
+    {
+        "model": "anthropic/claude-sonnet-5.6",
+        "base_url": _OPENROUTER,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _usd(2.0, 10.0, cached=0.1),
     },
     {
         "model": "anthropic/claude-opus-5.5",
@@ -1378,6 +1436,16 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "input_modalities": ["Audio"],
         "output_modalities": ["Text"],
         "pricing": _usd(None, 0.0, audio={"prompt": 100.0}),
+    },
+    {
+        # Standard route (2026-12-22). The Responses client accepts audio but cannot send video.
+        "model": "google/gemini-helium",
+        "base_url": _OPENROUTER,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image", "Audio"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(1.5, 7.5, cached=0.075),
     },
     {
         # the API quotes the Google AI Studio list rate, with no discount (read 2026-11-19)
@@ -1727,6 +1795,17 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(0.2, 0.2, cached=0.02),
         # never reasons: OpenRouter lists no reasoning parameter for it (read 2026-12-13)
         "thinking_levels": [],
+    },
+    {
+        # Modal and Moonshot AI quote the same rates (2026-12-30). OpenRouter also takes
+        # base64 video, which the Moonshot client does not send.
+        "model": "moonshotai/kimi-k3.2-flash",
+        "base_url": _OPENROUTER,
+        "client": "moonshot-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(0.3, 1.2, cached=0.006),
     },
     {
         # the slug's `moonshotai/highspeed` endpoint (4/20/0.2) is a provider route, not a model id
@@ -2296,6 +2375,17 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(0.1, 0.3),
     },
     {
+        # Tencent lists a 50% discount at $0.035 input, $0.1405 output and $0.0015 cache
+        # read per million tokens (2026-12-30). Store the full rates.
+        "model": "tencent/hy4.1-flash",
+        "base_url": _OPENROUTER,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(0.07, 0.281, cached=0.003),
+    },
+    {
         # Tencent's endpoint, the only one, runs a 50% discount ($0.417 input, $1.2505 output, $0.021
         # cache read)
         "model": "tencent/hy4",
@@ -2840,7 +2930,7 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "context_window": 1000000,
         "pricing": _usd(3.0, 15.0, cached=0.3),
     },
-    # --- TokenDance (81 rows; key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
+    # --- TokenDance (key TOKENDANCE_API_KEY; CNY prices at the `items` rate of the public
     # catalog https://tokendance.space/portal/api/models/all, read 2026-10-24, the rows added or
     # repriced since naming their read date). The `items` rate is what TokenDance bills, below the
     # `reference` price the catalog shows beside some models. Each row's client speaks a protocol
@@ -2984,6 +3074,16 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _cny(1.89, 7.56, cached=0.189),
     },
     {
+        # The catalog also lists video (2026-12-30), which this client cannot send.
+        "model": "kimi-k3.2-flash",
+        "base_url": _TOKENDANCE,
+        "client": "moonshot-official",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _cny(2.0, 8.0, cached=0.04),
+    },
+    {
         # catalog 2026-10-23, whose context window is 1000000 rather than Moonshot's 1048576
         "model": "kimi-k3.1-pro",
         "base_url": _TOKENDANCE,
@@ -3030,14 +3130,14 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _cny(4.0, 21.0, cached=0.8),
     },
     {
-        # read 2026-12-09
+        # The items rate is 90% of the reference price on all three protocols (2026-12-30).
         "model": "glm-5.4",
         "base_url": _TOKENDANCE,
         "client": "zai-official",
         "input_modalities": ["Text", "Image"],
         "output_modalities": ["Text"],
         "context_window": 1000000,
-        "pricing": _cny(8.0, 28.0, cached=2.0),
+        "pricing": _cny(7.2, 25.2, cached=1.8),
     },
     {
         "model": "glm-5.3",
@@ -3331,6 +3431,16 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "output_modalities": ["Text"],
         "context_window": 1024000,
         "pricing": _cny(3.0, 9.0, cached=0.15),
+    },
+    {
+        # The catalog also lists video (2026-12-30), which this client cannot send.
+        "model": "hy4.1-flash",
+        "base_url": _TOKENDANCE,
+        "client": "openai-responses",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _cny(0.5, 2.0, cached=0.02),
     },
     {
         # the catalog's items rate (read 2026-12-10), one rate on the Messages, Chat Completions and

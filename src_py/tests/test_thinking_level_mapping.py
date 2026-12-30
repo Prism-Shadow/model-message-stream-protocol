@@ -135,9 +135,9 @@ def test_gemini3_8_thinking_level_clamps_to_model_support(model: str, level: Thi
     assert client._client._convert_thinking_level(level) == expected  # noqa: SLF001
 
 
-# Gemini 4 Hydrogen and Gemini 4 Neon are the generations with "xhigh"; "minimal" and "max" are
-# refused (Hydrogen verified live 2026-11-16, Neon 2026-11-19), so NONE runs at "low" and MAX at "xhigh".
-GEMINI_HYDROGEN_THINKING_LEVEL_CASES = [
+# Hydrogen and Neon refuse "minimal". Helium accepts it, but it still thinks, so NONE runs
+# at "low" on all three. Their highest Interactions level is "xhigh".
+GEMINI_XHIGH_THINKING_LEVEL_CASES = [
     ("gemini-4-hydrogen", ThinkingLevel.NONE, "low"),
     ("gemini-4-hydrogen", ThinkingLevel.LOW, "low"),
     ("gemini-4-hydrogen", ThinkingLevel.MEDIUM, "medium"),
@@ -150,11 +150,14 @@ GEMINI_HYDROGEN_THINKING_LEVEL_CASES = [
     ("gemini-4-neon", ThinkingLevel.HIGH, "high"),
     ("gemini-4-neon", ThinkingLevel.XHIGH, "xhigh"),
     ("gemini-4-neon", ThinkingLevel.MAX, "xhigh"),
+    ("gemini-helium", ThinkingLevel.NONE, "low"),
+    ("gemini-helium", ThinkingLevel.XHIGH, "xhigh"),
+    ("gemini-helium", ThinkingLevel.MAX, "xhigh"),
 ]
 
 
-@pytest.mark.parametrize(("model", "level", "expected"), GEMINI_HYDROGEN_THINKING_LEVEL_CASES)
-def test_gemini_4_hydrogen_thinking_level_reaches_xhigh(model: str, level: ThinkingLevel, expected: str):
+@pytest.mark.parametrize(("model", "level", "expected"), GEMINI_XHIGH_THINKING_LEVEL_CASES)
+def test_gemini_thinking_level_reaches_xhigh(model: str, level: ThinkingLevel, expected: str):
     client = AutoLLMClient(model=model, api_key="test-key")
     assert client._client.__class__.__name__ == "GoogleOfficialClient"
     assert client._client._convert_thinking_level(level) == expected  # noqa: SLF001
@@ -186,11 +189,11 @@ def _create_generate_content_auto_client(model: str) -> AutoLLMClient:
     return AutoLLMClient(model=model, api_key="test-key", client_type="google-genai")
 
 
-# The levels the generateContent client sends stop at HIGH, so Hydrogen and Neon run their top two
-# levels there.
+# The generateContent client caps both top levels at HIGH.
 GEMINI_GENERATE_CONTENT_TOP_LEVEL_CASES = [
     ("gemini-4-neon", ThinkingLevel.XHIGH, "high"),
     ("gemini-4-neon", ThinkingLevel.MAX, "high"),
+    ("gemini-helium", ThinkingLevel.MAX, "high"),
     ("gemini-4-hydrogen", ThinkingLevel.MAX, "high"),
 ]
 
@@ -299,6 +302,8 @@ THINKING_SWITCH_CASES = [
     # Sonnet 5.5 cannot turn thinking off: "between_tools" keeps the thinking between tool calls
     ("claude-sonnet-5-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"),
     ("claude-opus-5-5", "anthropic-official", ThinkingLevel.NONE, "adaptive"),
+    ("claude-opus-5-6", "anthropic-official", ThinkingLevel.NONE, "adaptive"),
+    ("claude-sonnet-5-6", "anthropic-official", ThinkingLevel.NONE, "adaptive"),
     ("claude-sonnet-6", "anthropic-official", ThinkingLevel.NONE, "adaptive"),
     ("claude-sonnet-5", "ant-messages", ThinkingLevel.NONE, "disabled"),
     ("claude-sonnet-5", "ant-messages", ThinkingLevel.LOW, "adaptive"),
@@ -391,6 +396,8 @@ THINKING_EFFORT_CASES = [
     # Opus 5.5, Sonnet 5.5, Fable 5 and Fable 5.1 cannot turn thinking off, so NONE is the lowest
     # effort; Haiku 5.5 disables thinking, which carries no effort.
     ("claude-opus-5-5", None, ThinkingLevel.NONE, "low"),
+    ("claude-opus-5-6", None, ThinkingLevel.NONE, "low"),
+    ("claude-sonnet-5-6", None, ThinkingLevel.NONE, "low"),
     ("claude-opus-5-5", None, ThinkingLevel.MAX, "max"),
     ("claude-fable-5", None, ThinkingLevel.NONE, "low"),
     ("claude-fable-5-1", None, ThinkingLevel.NONE, "low"),
@@ -423,6 +430,9 @@ THINKING_EFFORT_CASES = [
     ("kimi-k3.1-pro", None, ThinkingLevel.MEDIUM, "high"),
     ("kimi-k3.1-pro", None, ThinkingLevel.XHIGH, "max"),
     ("kimi-k3.1-pro-highspeed", None, ThinkingLevel.MAX, "max"),
+    ("kimi-k3.2-flash", None, ThinkingLevel.NONE, "low"),
+    ("kimi-k3.2-flash", None, ThinkingLevel.MEDIUM, "medium"),
+    ("kimi-k3.2-flash", None, ThinkingLevel.XHIGH, "xhigh"),
     ("MiniMax-M3", None, ThinkingLevel.NONE, "none"),
     ("MiniMax-M3", None, ThinkingLevel.LOW, "low"),
     ("MiniMax-M3", None, ThinkingLevel.MEDIUM, "medium"),

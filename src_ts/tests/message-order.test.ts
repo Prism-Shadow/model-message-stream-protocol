@@ -350,6 +350,32 @@ describe.each(MESSAGE_ORDER_CASES)(
 );
 
 describe("Message transform shape for GoogleOfficialClient", () => {
+  test.each([
+    ["gemini-helium", "video/mp4", { processing: "static" }],
+    ["gemini-helium", "image/png", {}],
+    ["gemini-4-hydrogen", "video/mp4", {}],
+  ] as const)(
+    "%s prepares %s for stateless replay",
+    async (model, mime, options) => {
+      const client = routedClient(model);
+      const steps = await client.transformUniMessageToModelInput([
+        {
+          role: "user",
+          content_items: [
+            {
+              type: "inline_data.done",
+              data: Buffer.from("abc"),
+              mime_type: mime,
+            },
+          ],
+        },
+      ]);
+      expect(steps[0].content).toStrictEqual([
+        { type: mime.split("/")[0], data: "YWJj", mime_type: mime, ...options },
+      ]);
+    },
+  );
+
   test("sends an image-only tool result without an empty text block", async () => {
     const client = routedClient("gemini-3.8-flash");
     expect(client.constructor.name).toBe("GoogleOfficialClient");
