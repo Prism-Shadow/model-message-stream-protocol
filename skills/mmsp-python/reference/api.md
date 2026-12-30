@@ -97,10 +97,11 @@ def normalize_legacy_messages(messages: list[UniMessage]) -> list[UniMessage]:
 All MMSP errors subclass `MMSPError` (a `ValueError`; `ProviderStreamError` is also a
 `RuntimeError`). Unsupported `UniConfig`
 values (e.g. `temperature` or `tool_choice` on models that reject them) raise
-`UnsupportedParameterError`, which carries `client` and `parameter` attributes. Thinking
-levels never raise: every client maps each `ThinkingLevel` to the closest supported level,
-and `thinking_info` lists the levels a model tells apart; `MMSP_DEBUG` logs one line when a
-level runs as another.
+`UnsupportedParameterError`, which carries `client` and `parameter` attributes.
+MMSP does not raise `UnsupportedParameterError` for a `ThinkingLevel`.
+Set `MMSP_DEBUG` to see omitted or remapped levels. If a custom `openai-chat` endpoint
+rejects `reasoning_effort`, omit `thinking_level` to use the endpoint's default.
+
 Errors raised while streaming (`ToolCallArgumentParseError`, `EmptyResponseError`,
 `IncompleteStreamError`, `StreamProtocolError`) are listed in [Data models](data-models.md#errors).
 The others, with their attributes:
