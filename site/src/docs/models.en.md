@@ -117,6 +117,8 @@ client = AutoLLMClient(
 
 Common base URLs, and the variable the examples read each key from:
 
+<div class="gateway-endpoints">
+
 | Gateway | Base URL | Key |
 | --- | --- | --- |
 | OpenRouter | `https://openrouter.ai/api/v1` | `OPENROUTER_API_KEY` |
@@ -133,6 +135,8 @@ Common base URLs, and the variable the examples read each key from:
 | Penguin Go | `https://go.penguin.ooo/api/v1` | `PENGUIN_GO_API_KEY` |
 | ModelScope | `https://api-inference.modelscope.cn/v1` | `MODELSCOPE_API_KEY`: the account's access token |
 | vLLM | `http://127.0.0.1:8000/v1/` | `VLLM_API_KEY`, only when the server is started with one |
+
+</div>
 
 TokenDance serves several protocols with one key. Its model list names the protocols of each model; pick a client that speaks one of them, such as `qwen3.5-flash` through `openai-chat` or `ling-3.1-flash` through `ant-messages`, and the vendor's official client where TokenDance speaks the vendor's API: `kimi-k3` through `moonshot-official`, `glm-5.3` through `zai-official`. Its Responses path for DeepSeek streams the chain of thought on the summary channel, as an OpenAI-shaped server does, so `deepseek-v4.1-flash` takes `openai-responses`; for `deepseek-v4.1-flash-1214` and its alias `deepseek-flash-latest` it relays DeepSeek's own Responses API, chain of thought as `reasoning_text`, so those ids take `deepseek-official`. The registry's TokenDance rows take `openai-chat`, which sends no thinking level, only where the gateway prices no other protocol for the model or its other protocols fail.
 
