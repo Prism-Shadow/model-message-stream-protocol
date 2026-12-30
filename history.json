@@ -847,6 +847,32 @@
           }
         },
         "samples": 1
+      },
+      "2026-12-30": {
+        "status": "up",
+        "ok": 1,
+        "ttft_ms": 737,
+        "tps": 229.2,
+        "cost_usd": 0.00031845,
+        "error": null,
+        "checks": {
+          "completion": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "thinking": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "tool_args": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          }
+        },
+        "samples": 1
       }
     },
     "google-genai+https://aiplatform.googleapis.com+gemini-3.8-flash": {
@@ -2427,6 +2453,32 @@
           }
         },
         "samples": 1
+      },
+      "2026-12-30": {
+        "status": "up",
+        "ok": 1,
+        "ttft_ms": 1733,
+        "tps": 52.6,
+        "cost_usd": 7.061e-05,
+        "error": null,
+        "checks": {
+          "completion": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "thinking": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "tool_args": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          }
+        },
+        "samples": 1
       }
     },
     "openai-responses+https://tokendance.space/gateway/v1+qwen3.8-flash": {
@@ -3070,6 +3122,32 @@
         "ttft_ms": 1508,
         "tps": 113.2,
         "cost_usd": 0.00018137,
+        "error": null,
+        "checks": {
+          "completion": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "thinking": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "tool_args": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          }
+        },
+        "samples": 1
+      },
+      "2026-12-30": {
+        "status": "up",
+        "ok": 1,
+        "ttft_ms": 2524,
+        "tps": 111.7,
+        "cost_usd": 0.00019333,
         "error": null,
         "checks": {
           "completion": {
@@ -4025,6 +4103,32 @@
           }
         },
         "samples": 1
+      },
+      "2026-12-30": {
+        "status": "up",
+        "ok": 1,
+        "ttft_ms": 1886,
+        "tps": 236.8,
+        "cost_usd": 0.004899,
+        "error": null,
+        "checks": {
+          "completion": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "thinking": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "tool_args": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          }
+        },
+        "samples": 1
       }
     },
     "deepseek-official+https://tokendance.space/gateway/v1+deepseek-flash-latest": {
@@ -4398,6 +4502,32 @@
         "ttft_ms": 1278,
         "tps": 288.6,
         "cost_usd": 0.00030016,
+        "error": null,
+        "checks": {
+          "completion": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "thinking": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "tool_args": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          }
+        },
+        "samples": 1
+      },
+      "2026-12-30": {
+        "status": "up",
+        "ok": 1,
+        "ttft_ms": 1565,
+        "tps": 272.1,
+        "cost_usd": 0.00029159,
         "error": null,
         "checks": {
           "completion": {
@@ -4809,6 +4939,32 @@
           }
         },
         "samples": 1
+      },
+      "2026-12-30": {
+        "status": "up",
+        "ok": 1,
+        "ttft_ms": 1635,
+        "tps": 108.8,
+        "cost_usd": 0.00038,
+        "error": null,
+        "checks": {
+          "completion": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "thinking": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "tool_args": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          }
+        },
+        "samples": 1
       }
     },
     "openai-responses+https://tokendance.space/gateway/v1+hy4-flash": {
@@ -5201,6 +5357,32 @@
           }
         },
         "samples": 1
+      },
+      "2026-12-30": {
+        "status": "up",
+        "ok": 1,
+        "ttft_ms": 1538,
+        "tps": 156.3,
+        "cost_usd": 0.00031529,
+        "error": null,
+        "checks": {
+          "completion": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "thinking": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "tool_args": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          }
+        },
+        "samples": 1
       }
     },
     "anthropic-official+bedrock://us-east-1+global.anthropic.claude-haiku-5-5": {
@@ -5574,6 +5756,32 @@
         "ttft_ms": 2926,
         "tps": 325.1,
         "cost_usd": 0.0007512,
+        "error": null,
+        "checks": {
+          "completion": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "thinking": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          },
+          "tool_args": {
+            "pass": 1,
+            "of": 1,
+            "reason": null
+          }
+        },
+        "samples": 1
+      },
+      "2026-12-30": {
+        "status": "up",
+        "ok": 1,
+        "ttft_ms": 2836,
+        "tps": 356.0,
+        "cost_usd": 0.0006377,
         "error": null,
         "checks": {
           "completion": {
