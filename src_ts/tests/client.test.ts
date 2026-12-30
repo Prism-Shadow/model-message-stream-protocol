@@ -46,7 +46,7 @@ function webToolBilled(usage: UsageMetadata): number {
 
 const IMAGE =
   "https://gcore.jsdelivr.net/gh/scikit-learn/scikit-learn@1.7.2/sklearn/datasets/images/flower.jpg";
-const IMAGE_KEYWORDS = ["flower", "narcissus", "daffodil", "bloom"];
+const IMAGE_KEYWORDS = ["flower", "dahlia", "bloom"];
 // eleven seconds of a speech, "...ask not what your country can do for you...", from the Whisper repository
 const AUDIO =
   "https://raw.githubusercontent.com/ggerganov/whisper.cpp/master/samples/jfk.wav";
