@@ -1,0 +1,5 @@
+# 未发布
+
+[English](README.md)
+
+- [2026-12-22] MMSP-RFC-0003 明确了 Gemini Helium、Kimi K3.2 Flash 和 Claude 5.6 的思考等级。([详情](2026-12-22-model-effort-rfc.zh.md), [#407](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/407))
