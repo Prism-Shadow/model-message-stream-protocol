@@ -158,6 +158,8 @@ def _pricing_of(model: str, base_url: str, currency: str = "USD") -> ModelPricin
 
 
 _GOOGLE = "https://generativelanguage.googleapis.com"
+_OPENROUTER = "https://openrouter.ai/api/v1"
+_FIREWORKS = "https://api.fireworks.ai/inference/v1"
 
 
 def test_a_vendors_modality_prices_are_stored_by_modality():
@@ -191,6 +193,10 @@ _DASHSCOPE = "https://dashscope.aliyuncs.com/compatible-mode/v1"
         (_ATLASCLOUD, "zai-org/glm-5.4", 1.4, 4.4, 0.26),
         (_SILICONFLOW, "tencent/Hy4.1-flash", 0.071429, 0.285714, 0.002857),
         (_DASHSCOPE, "kimi/kimi-k3.2-flash", 0.285714, 1.142857, 0.005714),
+        (_FIREWORKS, "accounts/fireworks/models/kimi-k3p2-flash", 0.3, 1.2, 0.006),
+        (_FIREWORKS, "accounts/fireworks/models/hy4p1-flash", 0.07, 0.281, 0.003),
+        (_FIREWORKS, "accounts/fireworks/models/deepseek-v4p1-flash-1214", 0.15, 0.6, 0.003),
+        (_FIREWORKS, "accounts/fireworks/models/deepseek-v4p1-flash-1017", 0.3, 1.2, 0.006),
     ],
 )
 def test_gateway_uses_list_rates_before_discounts(base_url, model, prompt, response, cached):
@@ -231,7 +237,7 @@ def test_a_web_tool_billed_by_the_request_prices_the_call():
         ("claude-opus-5-5", "https://api.anthropic.com", "USD"),
         ("gemini-4-neon", _GOOGLE, "USD"),
         ("gemini-nano-banana-2.1", _GOOGLE, "USD"),
-        ("perplexity/sonar", "https://openrouter.ai/api/v1", "USD"),
+        ("perplexity/sonar", _OPENROUTER, "USD"),
         ("minimax-m3.1-flash", "https://tokendance.space/gateway", "CNY"),
         ("gemini-4-argon", "https://go.penguin.ooo/api/v1", "USD"),
     ],

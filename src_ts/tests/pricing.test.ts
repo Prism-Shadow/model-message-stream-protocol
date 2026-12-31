@@ -221,6 +221,8 @@ describe("the registry's prices", () => {
   });
 
   const google = "https://generativelanguage.googleapis.com";
+  const openrouter = "https://openrouter.ai/api/v1";
+  const fireworks = "https://api.fireworks.ai/inference/v1";
   const pricingOf = (
     model: string,
     baseUrl: string,
@@ -248,7 +250,6 @@ describe("the registry's prices", () => {
     });
   });
 
-  const openrouter = "https://openrouter.ai/api/v1";
   const atlascloud = "https://api.atlascloud.ai/v1";
   const siliconflow = "https://api.siliconflow.cn/v1";
   const dashscope = "https://dashscope.aliyuncs.com/compatible-mode/v1";
@@ -259,6 +260,22 @@ describe("the registry's prices", () => {
     [atlascloud, "zai-org/glm-5.4", 1.4, 4.4, 0.26],
     [siliconflow, "tencent/Hy4.1-flash", 0.071429, 0.285714, 0.002857],
     [dashscope, "kimi/kimi-k3.2-flash", 0.285714, 1.142857, 0.005714],
+    [fireworks, "accounts/fireworks/models/kimi-k3p2-flash", 0.3, 1.2, 0.006],
+    [fireworks, "accounts/fireworks/models/hy4p1-flash", 0.07, 0.281, 0.003],
+    [
+      fireworks,
+      "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      0.15,
+      0.6,
+      0.003,
+    ],
+    [
+      fireworks,
+      "accounts/fireworks/models/deepseek-v4p1-flash-1017",
+      0.3,
+      1.2,
+      0.006,
+    ],
   ])(
     "%s uses list rates before discounts for %s",
     (baseUrl, model, prompt, response, cached) => {
@@ -312,7 +329,7 @@ describe("the registry's prices", () => {
       ["claude-opus-5-5", "https://api.anthropic.com", "USD"],
       ["gemini-4-neon", google, "USD"],
       ["gemini-nano-banana-2.1", google, "USD"],
-      ["perplexity/sonar", "https://openrouter.ai/api/v1", "USD"],
+      ["perplexity/sonar", openrouter, "USD"],
       ["minimax-m3.1-flash", "https://tokendance.space/gateway", "CNY"],
       ["gemini-4-argon", "https://go.penguin.ooo/api/v1", "USD"],
     ];

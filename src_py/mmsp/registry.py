@@ -4109,13 +4109,22 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "context_window": 262144,
         "pricing": _usd(0.0, 0.0),
     },
-    # --- Fireworks AI (13 rows; key FIREWORKS_API_KEY; ids, client and base URL from the
-    # penguin-harness catalog, and USD serverless prices, context windows and image input from each
-    # model's page at https://fireworks.ai/models/<owner>/<slug>, read 2026-10-24; unverified: no
-    # live call was made, for want of a key). The pages show a 1,048,576-token window as "1040k"
-    # beside the exact figure in their FAQ, so a bare "1040k" is recorded as 1048576. Six of the
-    # models are on-demand only on the read date and their pages list no serverless price; those
-    # rows carry the harness catalog's price.
+    # --- Fireworks AI (FIREWORKS_API_KEY). Serverless Chat Completions models with tool
+    # calling, checked on 2026-12-31 against https://fireworks.ai/models?deployment=serverless
+    # and each model card. Standard USD rates per million tokens. On-demand rows retain their
+    # historical prices. Kimi K3.2 Flash describes its window as one million tokens.
+    # The V4.1 effort levels follow https://docs.fireworks.ai/api-reference/post-chatcompletions.
+    {
+        "model": "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(0.15, 0.6, cached=0.003),
+        "thinking_levels": [ThinkingLevel.NONE, ThinkingLevel.LOW, ThinkingLevel.HIGH, ThinkingLevel.MAX],
+        "default_thinking_level": ThinkingLevel.HIGH,
+    },
     {
         "model": "accounts/fireworks/models/deepseek-v4p1-flash",
         "base_url": _FIREWORKS,
@@ -4124,9 +4133,17 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "output_modalities": ["Text"],
         "context_window": 1048576,
         "pricing": _usd(0.3, 1.2, cached=0.006),
-        # Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
-        # 2026-12-13). DeepSeek V4.1: none turns thinking off, medium and xhigh run as high; high is
-        # the default
+        "thinking_levels": [ThinkingLevel.NONE, ThinkingLevel.LOW, ThinkingLevel.HIGH, ThinkingLevel.MAX],
+        "default_thinking_level": ThinkingLevel.HIGH,
+    },
+    {
+        "model": "accounts/fireworks/models/deepseek-v4p1-flash-1017",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(0.3, 1.2, cached=0.006),
         "thinking_levels": [ThinkingLevel.NONE, ThinkingLevel.LOW, ThinkingLevel.HIGH, ThinkingLevel.MAX],
         "default_thinking_level": ThinkingLevel.HIGH,
     },
@@ -4191,6 +4208,24 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "default_thinking_level": ThinkingLevel.LOW,
     },
     {
+        "model": "accounts/fireworks/models/ember-1",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(3, 15, cached=0.3),
+    },
+    {
+        "model": "accounts/fireworks/models/glm-5p4",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(1.4, 4.4, cached=0.26),
+    },
+    {
         "model": "accounts/fireworks/models/glm-5p3",
         "base_url": _FIREWORKS,
         "client": "openai-chat",
@@ -4224,7 +4259,43 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "default_thinking_level": ThinkingLevel.MAX,
     },
     {
-        # the page also lists audio input, which openai-chat does not send
+        "model": "accounts/fireworks/models/hy4p1-flash",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 524288,
+        "pricing": _usd(0.07, 0.281, cached=0.003),
+    },
+    {
+        "model": "accounts/fireworks/models/hy4-flash",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 524288,
+        "pricing": _usd(0.07, 0.281, cached=0.003),
+    },
+    {
+        "model": "accounts/fireworks/models/inkling-2-small",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(0.3, 1, cached=0.03),
+    },
+    {
+        "model": "accounts/fireworks/models/inkling-2-mini",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(0.15, 0.5, cached=0.015),
+    },
+    {
+        # on-demand only; the harness catalog's price. openai-chat does not send audio input
         "model": "accounts/fireworks/models/inkling",
         "base_url": _FIREWORKS,
         "client": "openai-chat",
@@ -4232,6 +4303,24 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "output_modalities": ["Text"],
         "context_window": 1048576,
         "pricing": _usd(1.0, 4.05, cached=0.17),
+    },
+    {
+        "model": "accounts/fireworks/models/kimi-k3p2-flash",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1000000,
+        "pricing": _usd(0.3, 1.2, cached=0.006),
+    },
+    {
+        "model": "accounts/fireworks/models/kimi-k3p1-pro",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(2, 10, cached=0.2),
     },
     {
         "model": "accounts/fireworks/models/kimi-k3",
@@ -4259,8 +4348,25 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "pricing": _usd(0.95, 4.0, cached=0.19),
     },
     {
-        # the page serves a 512K window, below the model's native 1,048,576 (512,000 on
-        # models.dev; the harness has 524,288), and takes no image input
+        "model": "accounts/fireworks/models/minimax-m4",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(0.8, 3.1, cached=0.05),
+    },
+    {
+        "model": "accounts/fireworks/models/minimax-m3p1-flash",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(0.15, 0.6, cached=0.015),
+    },
+    {
+        # The Serverless endpoint takes text only and lists 512,000 tokens.
         "model": "accounts/fireworks/models/minimax-m3",
         "base_url": _FIREWORKS,
         "client": "openai-chat",
@@ -4268,6 +4374,51 @@ _SUPPORTED_MODELS: list[_RegistryEntry] = [
         "output_modalities": ["Text"],
         "context_window": 512000,
         "pricing": _usd(0.3, 1.2, cached=0.06),
+    },
+    {
+        "model": "accounts/fireworks/models/muse-spark-open",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(1.25, 4.25, cached=0.15),
+    },
+    {
+        "model": "accounts/fireworks/models/nemotron-3p5-super-vl",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(0.2, 0.5, cached=0.04),
+    },
+    {
+        "model": "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text"],
+        "output_modalities": ["Text"],
+        "context_window": 262144,
+        "pricing": _usd(0.05, 0.2, cached=0.01),
+    },
+    {
+        "model": "accounts/fireworks/models/nemotron-3-ultra-nvfp4",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text"],
+        "output_modalities": ["Text"],
+        "context_window": 262144,
+        "pricing": _usd(0.6, 2.4, cached=0.12),
+    },
+    {
+        "model": "accounts/fireworks/models/qwen4-max",
+        "base_url": _FIREWORKS,
+        "client": "openai-chat",
+        "input_modalities": ["Text", "Image"],
+        "output_modalities": ["Text"],
+        "context_window": 1048576,
+        "pricing": _usd(1.5, 4.5, cached=0.075),
     },
     {
         # the page gives no context length; the window is the harness catalog's, the vendor's
