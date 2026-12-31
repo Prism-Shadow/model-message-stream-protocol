@@ -176,6 +176,22 @@ def test_a_vendors_modality_prices_are_stored_by_modality():
     }
 
 
+@pytest.mark.parametrize(
+    ("model", "prompt", "response", "cached"),
+    [
+        ("moonshotai/kimi-k3.2-flash", 0.3, 1.2, 0.006),
+        ("tencent/hy4.1-flash", 0.07, 0.281, 0.003),
+    ],
+)
+def test_openrouter_uses_list_rates_before_discounts(model, prompt, response, cached):
+    assert _pricing_of(model, "https://openrouter.ai/api/v1") == {
+        "currency": "USD",
+        "prompt_tokens": {"text": prompt},
+        "response_tokens": {"text": response},
+        "cached_tokens": {"text": cached},
+    }
+
+
 def test_an_embedding_is_priced_on_its_input_alone():
     assert _pricing_of("gemini-embedding-2", _GOOGLE) == {
         "currency": "USD",

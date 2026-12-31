@@ -34,7 +34,7 @@ Python 将这些字段命名为 `tool_name`、`tool_call_id`、`raw_arguments_le
 
 错误不针对某一个内容项或某一条消息时，`item_type` 和 `message_index` 为 `None`。`ApiKeyRequiredError` 的消息给出解决办法：传入 key，或设置环境变量；若传了 `base_url`，则去掉它并设置环境变量。TypeScript 将这些字段命名为 `itemType`、`messageIndex`、`clientType`、`apiKeyEnv`、`baseUrlEnv` 和 `baseUrl`（Python 中为 `None` 的地方是 `null`），方法名为 `streamingResponseStateful`。
 
-思考级别从不抛错。每个客户端都会把你要求的级别映射到模型支持的最接近的一档。
+MMSP 不会因[思考等级](/zh/docs/configuration/#thinking_level)不受支持而抛出 `UnsupportedParameterError`。如果自定义 `openai-chat` 端点拒绝 `reasoning_effort`，请省略 `thinking_level`，让端点使用默认值。
 
 ## 经由 MMSP 服务端
 

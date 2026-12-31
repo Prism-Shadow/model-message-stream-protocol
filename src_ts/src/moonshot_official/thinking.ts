@@ -70,10 +70,16 @@ export function convertThinkingLevelToThinkingConfig(
  * Convert ThinkingLevel enum to Kimi K3's reasoning_effort.
  */
 export function convertThinkingLevelToReasoningEffort(
+  model: string,
   thinkingLevel: ThinkingLevel,
 ): string {
+  // K3.2 Flash always reasons and supports all five efforts (platform.kimi.com/docs/api/models-overview).
+  if (model.toLowerCase().includes("k3.2-flash")) {
+    return thinkingLevel === ThinkingLevel.NONE ? "low" : thinkingLevel;
+  }
+
   const mapping: { [key: string]: string } = {
-    // "none" turns reasoning off on the K3 series (verified live 2026-10-23; the docs list
+    // "none" turns reasoning off on K3 and K3.1 (verified live 2026-10-23; the docs list
     // only low/high/max)
     [ThinkingLevel.NONE]: "none",
     [ThinkingLevel.LOW]: "low",
@@ -91,7 +97,7 @@ export function convertThinkingLevelToReasoningEffort(
 export function thinkingParams(model: string, level: ThinkingLevel): object {
   return isK2(model)
     ? { thinking: convertThinkingLevelToThinkingConfig(model, level) }
-    : { reasoning_effort: convertThinkingLevelToReasoningEffort(level) };
+    : { reasoning_effort: convertThinkingLevelToReasoningEffort(model, level) };
 }
 
 /**

@@ -34,7 +34,7 @@ Python names the fields `tool_name`, `tool_call_id`, `raw_arguments_length`, `ra
 
 `item_type` and `message_index` are `None` when the error is not about one item or one message. `ApiKeyRequiredError`'s message names the fix: pass the key, or set the variable; for a `base_url`, drop it and set the variables. TypeScript names the fields `itemType`, `messageIndex`, `clientType`, `apiKeyEnv`, `baseUrlEnv` and `baseUrl` (`null` where Python has `None`), and the method `streamingResponseStateful`.
 
-Thinking levels never raise. Every client maps the level you ask for to the closest one the model supports.
+MMSP does not raise `UnsupportedParameterError` for a [thinking level](/docs/configuration/#thinking_level). If a custom `openai-chat` endpoint rejects `reasoning_effort`, omit `thinking_level` to use the endpoint's default.
 
 ## Through an MMSP server
 

@@ -33,9 +33,7 @@ const GEMINI_LEVEL_ORDER: GeminiThinkingLevel[] = [
   "xhigh",
 ];
 
-// The models that still take "minimal". Gemini 2.5, every Pro model, 3.7 onward and Gemini 4
-// refuse it with a 400, so a model matched by no row gets the low/medium/high that all of them
-// take, and a new generation inherits the newest one's levels rather than the oldest's.
+// Only explicit model markers admit "minimal". Unknown generations use low, medium and high.
 const MINIMAL_THINKING_MODELS: readonly string[] = [
   "gemini-3-flash",
   "gemini-3.1-flash-lite",
@@ -45,7 +43,7 @@ const MINIMAL_THINKING_MODELS: readonly string[] = [
 ];
 
 // What a request without a thinking level runs at, from each model's page: "high" on Gemini 3
-// Flash, 3.1 Pro, Neon and Hydrogen, "medium" on 3.6 to 3.8 Flash, Argon, Carbon and Nano Banana,
+// Flash, 3.1 Pro, Neon, Hydrogen and Helium, "medium" on 3.6 to 3.8 Flash, Argon, Carbon and Nano Banana,
 // "minimal" on the Flash-Lite and Flash Image models (llmsdk_docs/gemini3*, gemini4,
 // gemini_interactions). No level sends "minimal", so those take the median of their levels, as
 // Gemini Omni does, whose default is not documented. First match wins, so an image model is
@@ -63,6 +61,7 @@ const DEFAULT_THINKING: readonly (readonly [
   ["gemini-3.6-flash", ThinkingLevel.MEDIUM],
   ["gemini-3.7-flash", ThinkingLevel.MEDIUM],
   ["gemini-3.8-flash", ThinkingLevel.MEDIUM],
+  ["gemini-helium", ThinkingLevel.HIGH],
   ["gemini-4-neon", ThinkingLevel.HIGH],
   ["gemini-4-hydrogen", ThinkingLevel.HIGH],
   ["gemini-4-argon", ThinkingLevel.MEDIUM],
@@ -101,12 +100,15 @@ export function supportedThinkingLevels(model: string): GeminiThinkingLevel[] {
     // "medium" is refused too: "Allowed values are: high, low." (2.5 Flash and Pro verified live 2026-11-19)
     return ["low", "high"];
   }
+  if (lowered.includes("gemini-helium")) {
+    return GEMINI_LEVEL_ORDER;
+  }
   if (
     ["gemini-4-hydrogen", "gemini-4-neon"].some((version) =>
       lowered.includes(version),
     )
   ) {
-    // the generations with "xhigh"; "minimal" and "max" are refused (verified live 2026-11-16 and 2026-11-19)
+    // These models refuse "minimal" and "max" (verified live 2026-11-16 and 2026-11-19)
     return ["low", "medium", "high", "xhigh"];
   }
   if (MINIMAL_THINKING_MODELS.some((version) => lowered.includes(version))) {
@@ -131,8 +133,7 @@ export function convertThinkingLevel(
     [ThinkingLevel.MEDIUM]: "medium",
     [ThinkingLevel.HIGH]: "high",
     [ThinkingLevel.XHIGH]: "xhigh",
-    // Gemini stops at "xhigh", which only Hydrogen and Neon take; the clamping below runs both
-    // top levels at "high" on every other model
+    // Gemini stops at "xhigh". The per-model clamp handles models with a lower ceiling.
     [ThinkingLevel.MAX]: "xhigh",
   };
   const level = mapping[thinkingLevel];
