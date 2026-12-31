@@ -3841,15 +3841,13 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Video"],
     pricing: cny(0.0, null, { video: { response: 600.0 } }),
   },
-  // --- OpenCode Go (34 rows; key OPENCODE_API_KEY; ids and each row's protocol from the endpoints
-  // table of https://opencode.ai/v2/docs/console/go/, USD per-token rates from its usage-limits
-  // table, and context windows and input modalities from models.dev's `opencode-go` provider
-  // (https://models.dev/api.json), all read 2026-10-24, and the six rows added 2026-11-28 from the
-  // public models endpoint https://opencode.ai/inference/go/v1/models; unverified: no live call was
-  // made, for want of a key). A subscription gateway: a rate is what a request draws from the Go
-  // ($10) or Go Plus ($40) monthly allowance, the same on both plans. Rows on the Messages
-  // protocol, like the vendors' own rows, keep the input rate in the prompt bucket; the docs price
-  // their cache writes apart.
+  // --- OpenCode Go (OPENCODE_API_KEY). Rates measure subscription allowance consumed per
+  // million tokens. Source for current chat rows: https://opencode.ai/inference/go/v1/models
+  // (2026-12-31). Legacy rows keep the last published rates. Messages rows use the input
+  // price in the prompt bucket and exclude separate cache writes.
+  // For Chat Completions, the recommended @opencode/ai openai-compatible adapter sends
+  // reasoning_effort. Use the model's capabilities.reasoning.effort and documented default.
+  // Limit inputs to text and images that the openai-chat client can forward.
   {
     // base tier for prompts up to 200K tokens; every rate doubles above it
     model: "grok-4.7",
@@ -3859,6 +3857,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 500000,
     pricing: usd(2.0, 6.0, { cached: 0.5 }),
+  },
+  {
+    model: "glm-5.4",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
+    thinking_levels: [ThinkingLevel.LOW, ThinkingLevel.HIGH, ThinkingLevel.MAX],
   },
   {
     model: "glm-5.3-flash",
@@ -3930,6 +3938,17 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
+    model: "kimi-k3.2-flash",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.3, 1.2, { cached: 0.006 }),
+    thinking_levels: [ThinkingLevel.LOW, ThinkingLevel.HIGH, ThinkingLevel.MAX],
+    default_thinking_level: ThinkingLevel.HIGH,
+  },
+  {
     model: "kimi-k3.1-pro",
     base_url: OPENCODE_GO,
     client: "openai-chat",
@@ -3976,6 +3995,22 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: usd(0.3, 1.2, { cached: 0.006 }),
   },
   {
+    model: "step-5",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(1.0, 2.7, { cached: 0.1 }),
+    thinking_levels: [
+      ThinkingLevel.LOW,
+      ThinkingLevel.MEDIUM,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.XHIGH,
+      ThinkingLevel.MAX,
+    ],
+  },
+  {
     model: "step-5-preview",
     base_url: OPENCODE_GO,
     client: "openai-chat",
@@ -4019,6 +4054,23 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(0.435, 0.87, { cached: 0.003625 }),
+  },
+  {
+    model: "minimax-m4",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(0.8, 3.1, { cached: 0.05 }),
+    thinking_levels: [
+      ThinkingLevel.LOW,
+      ThinkingLevel.MEDIUM,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.XHIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.MAX,
   },
   {
     model: "minimax-m3.1-flash",
@@ -4098,9 +4150,8 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: usd(0.4, 1.6, { cached: 0.04 }),
   },
   {
-    // off-peak rate for this row and the next; weekday peak hours (UTC 01:00-04:00,
-    // 06:00-10:00) cost double, and both need the Global region in the workspace's privacy
-    // settings
+    // DeepSeek shows off-peak rates. Weekday peak hours (UTC 01:00-04:00,
+    // 06:00-10:00) cost double on Flash, Flash Fast and Pro.
     model: "deepseek-v4.1-flash",
     base_url: OPENCODE_GO,
     client: "openai-chat",
@@ -4110,6 +4161,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: usd(0.15, 0.6, { cached: 0.003 }),
   },
   {
+    model: "deepseek-v4.1-flash-fast",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(0.3, 1.2, { cached: 0.006 }),
+    thinking_levels: [ThinkingLevel.LOW, ThinkingLevel.HIGH, ThinkingLevel.MAX],
+  },
+  {
     model: "deepseek-v4-pro",
     base_url: OPENCODE_GO,
     client: "openai-chat",
@@ -4117,6 +4178,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     pricing: usd(0.66, 1.98, { cached: 0.022 }),
+  },
+  {
+    model: "hy4-flash",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.07, 0.281, { cached: 0.003 }),
+    thinking_levels: [ThinkingLevel.NONE, ThinkingLevel.HIGH],
   },
   {
     model: "hy4",
@@ -4173,7 +4244,7 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     client: "openai-chat",
     input_modalities: ["Text"],
     output_modalities: ["Text"],
-    context_window: 262144,
+    context_window: 1048576,
     pricing: usd(0.0, 0.0),
   },
   // --- Fireworks AI (FIREWORKS_API_KEY). Serverless Chat Completions models with tool
