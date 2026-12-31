@@ -298,7 +298,9 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
                   <span class="flex h-4 w-4 shrink-0 items-center justify-center" data-tip={row.vendor?.name} data-row-mark>
                     <VendorMark id={row.vendor?.mark} title={row.vendor?.name ?? row.model.split("/")[0]} />
                   </span>
-                  <span class="mono min-w-0 text-[13px] wrap-anywhere text-balance">{row.model}</span>
+                  <span class="mono min-w-0 text-[13px] wrap-anywhere text-balance">{row.model.split("/").map((part, index) => (
+                    <>{index > 0 && <>/<wbr /></>}{part}</>
+                  ))}</span>
                 </span>
               </td>
               <td data-cell="provider">
