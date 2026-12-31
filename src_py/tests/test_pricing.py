@@ -176,15 +176,25 @@ def test_a_vendors_modality_prices_are_stored_by_modality():
     }
 
 
+_OPENROUTER = "https://openrouter.ai/api/v1"
+_ATLASCLOUD = "https://api.atlascloud.ai/v1"
+_SILICONFLOW = "https://api.siliconflow.cn/v1"
+_DASHSCOPE = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+
+
 @pytest.mark.parametrize(
-    ("model", "prompt", "response", "cached"),
+    ("base_url", "model", "prompt", "response", "cached"),
     [
-        ("moonshotai/kimi-k3.2-flash", 0.3, 1.2, 0.006),
-        ("tencent/hy4.1-flash", 0.07, 0.281, 0.003),
+        (_OPENROUTER, "moonshotai/kimi-k3.2-flash", 0.3, 1.2, 0.006),
+        (_OPENROUTER, "tencent/hy4.1-flash", 0.07, 0.281, 0.003),
+        (_ATLASCLOUD, "openai/gpt-6.3-astra", 10.0, 40.0, 0.4),
+        (_ATLASCLOUD, "zai-org/glm-5.4", 1.4, 4.4, 0.26),
+        (_SILICONFLOW, "tencent/Hy4.1-flash", 0.071429, 0.285714, 0.002857),
+        (_DASHSCOPE, "kimi/kimi-k3.2-flash", 0.285714, 1.142857, 0.005714),
     ],
 )
-def test_openrouter_uses_list_rates_before_discounts(model, prompt, response, cached):
-    assert _pricing_of(model, "https://openrouter.ai/api/v1") == {
+def test_gateway_uses_list_rates_before_discounts(base_url, model, prompt, response, cached):
+    assert _pricing_of(model, base_url) == {
         "currency": "USD",
         "prompt_tokens": {"text": prompt},
         "response_tokens": {"text": response},

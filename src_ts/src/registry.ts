@@ -2652,7 +2652,7 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     context_window: 200000,
     pricing: usd(0.0605, 0.4),
   },
-  // --- SiliconFlow (14 rows; key SILICONFLOW_API_KEY; CNY list prices from
+  // --- SiliconFlow (15 rows; key SILICONFLOW_API_KEY; CNY list prices from
   // https://siliconflow.cn/pricing, and context windows and image input from the model records
   // that page embeds, read 2026-10-19, the row added 2026-10-24 naming its read date). There is
   // no public pricing API. Its DeepSeek Flash rows store the 02:00-08:00 (Beijing) rate, as the
@@ -2763,6 +2763,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 262144,
     pricing: cny(3.0, 12.0),
+  },
+  {
+    // https://www.siliconflow.cn/models/tencent%2FHy4.1-flash (2026-12-31)
+    model: "tencent/Hy4.1-flash",
+    base_url: SILICONFLOW,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: cny(0.5, 2.0, { cached: 0.02 }),
   },
   {
     model: "tencent/Hy4-preview",
@@ -4331,7 +4341,7 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     context_window: 1000000,
     pricing: usd(2.0, 6.0, { cached: 0.25 }),
   },
-  // --- DashScope (11 rows; key DASHSCOPE_API_KEY; ids, client and base URL from the
+  // --- DashScope (12 rows; key DASHSCOPE_API_KEY; ids, client and base URL from the
   // penguin-harness catalog, and CNY list prices and input modalities from each model's page at
   // https://www.qianwenai.com/models/<id>, read 2026-10-24, the row added 2026-11-16 naming its
   // sources and read date; unverified: no live call was made, for want of a key). Alibaba Cloud
@@ -4347,6 +4357,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     pricing: cny(1.0, 4.0, { cached: 0.1 }),
+  },
+  {
+    // https://www.qianwenai.com/models/kimi%2Fkimi-k3.2-flash (2026-12-31)
+    model: "kimi/kimi-k3.2-flash",
+    base_url: DASHSCOPE,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: cny(2.0, 8.0, { cached: 0.04 }),
   },
   {
     model: "kimi/kimi-k3",
@@ -4535,7 +4555,7 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     context_window: 1000000,
     pricing: cny(2.0, 8.0, { cached: 0.4 }),
   },
-  // --- Atlas Cloud (3 rows; key ATLASCLOUD_API_KEY; ids, client and base URL from the
+  // --- Atlas Cloud (5 rows; key ATLASCLOUD_API_KEY; ids, client and base URL from the
   // penguin-harness catalog, USD prices, context windows and input modalities from the public
   // catalog API, https://api.atlascloud.ai/v1/models, and list prices from
   // https://www.atlascloud.ai/pricing/models, read 2026-10-24; unverified: no live call was made,
@@ -4568,6 +4588,26 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 262144,
     pricing: usd(0.248, 1.485),
+  },
+  {
+    // https://www.atlascloud.ai/pricing/models (2026-12-31), this row and the next.
+    // As on the direct route, the prompt rate is the 30-minute cache-write rate up to 272K input.
+    model: "openai/gpt-6.3-astra",
+    base_url: ATLASCLOUD,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1050000,
+    pricing: usd(10.0, 40.0, { cached: 0.4 }),
+  },
+  {
+    model: "zai-org/glm-5.4",
+    base_url: ATLASCLOUD,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
   },
   // --- Penguin Go (17 rows; key PENGUIN_GO_API_KEY; ids, context windows, image input and the
   // relay's list prices from the penguin-harness catalog, which carries the owner-confirmed relay
