@@ -3,6 +3,7 @@
 - **Date:** 2026-12-31
 - **Type:** process
 - **Scope:** `.github/ci`
+- **PR:** [#415](https://github.com/Prism-Shadow/model-message-stream-protocol/pull/415)
 
 [English](2026-12-31-openrouter-transcription-ci.md)
 
