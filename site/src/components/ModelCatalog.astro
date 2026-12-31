@@ -87,7 +87,7 @@ const providerOfRow = rows.map((row) => {
 const columns = s.columns;
 // the units sit in the headers, small, so the cells hold bare numbers; the prices' follows the switch
 const units = { price: PRICE_UNITS[currency], latency: LATENCY_UNIT, throughput: s.status.tps };
-const priceTitle = `${currency} ${s.perMillion}`;
+const priceTitle = `${currency} ${s.priceUnits}`;
 const head = "px-3 py-2.5 text-[11px] font-medium tracking-wider text-gray-500 uppercase dark:text-gray-400";
 const sortButton =
   "group items-center gap-1 whitespace-nowrap uppercase transition-colors hover:text-gray-900 dark:hover:text-gray-100";
@@ -126,7 +126,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
   class:list={["catalog", className]}
   data-catalog
   data-currency={currency}
-  data-words={JSON.stringify({ ...s.status, ...s.kit, models: s.models, perMillion: s.perMillion, modality: s.modality, columns, price: s.price, priceTag: s.priceTag })}
+  data-words={JSON.stringify({ ...s.status, ...s.kit, models: s.models, perMillion: s.perMillion, priceUnits: s.priceUnits, modality: s.modality, columns, price: s.price, priceTag: s.priceTag })}
   data-status-page={statusPage}
   data-run-id={latest?.run_id}
   data-site={import.meta.env.SITE}
@@ -349,13 +349,13 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
               </td>
               {PRICE_CELLS.map(([cell, set]) => {
                 const [modality, inUsd] = shownPrice(usd[set]);
-                const inCny = cny[set][modality]!;
+                const [, inCny] = shownPrice(cny[set]);
                 const full = pricedByModality(usd[set]);
                 const many = pricedMany(usd[set]);
                 const both = Object.fromEntries(Object.entries(usd[set]).map(([m, value]) => [m, [value, cny[set][m as keyof KitPricing[typeof set]]]]));
                 const figure = <span data-figure>{formatPrice(currency === "CNY" ? inCny : inUsd)}</span>;
                 return (
-                  <td data-cell={cell} data-price data-usd={String(inUsd)} data-cny={String(inCny)} data-m={full ? JSON.stringify(both) : undefined}>
+                  <td data-cell={cell} data-price data-tool={modality === "tool" ? "" : undefined} data-usd={String(inUsd)} data-cny={String(inCny)} data-m={full ? JSON.stringify(both) : undefined}>
                     {modality !== "text" && <span class="catalog-tag">{s.priceTag[modality]}</span>}
                     {many ? (
                       <span class="price-many" tabindex="0" data-tip={formatPriceRows(currency === "CNY" ? cny[set] : usd[set], s.price)}>
@@ -897,6 +897,9 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     .catalog-table td[data-price] {
       --unit: var(--u-price);
     }
+    .catalog-table td[data-tool] {
+      --unit: var(--u-currency);
+    }
     .catalog-table td[data-cell="latency"] {
       --label: var(--l-latency);
       --unit: var(--u-latency);
@@ -1053,6 +1056,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
     page: string;
     models: string;
     perMillion: string;
+    priceUnits: string;
     modality: Record<Modality, string>;
     columns: Record<string, string>;
     price: Record<UsageModality, string>;
@@ -1165,7 +1169,8 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       const model = modelOf(row);
       open = row;
       row.dataset.open = "";
-      kit = catalogKit(entryOf(row, model, url), providers[Number(row.dataset.p)], locale, site, words.modality);
+      const entry = entryOf(row, model, url);
+      kit = catalogKit(entry, providers[Number(row.dataset.p)], locale, site, words.modality);
       slot("model").textContent = model;
       slot("url").textContent = url;
       slot("mark").replaceChildren(...clones(row.querySelector("[data-row-mark]")));
@@ -1199,7 +1204,8 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
           ? `${words.columns[cell.dataset.cell!]} ${formatPriceList(setOf(cell, currency), words.price, separator)}`
           : `${words.columns[cell.dataset.cell!]} ${cell.querySelector("[data-figure]")!.textContent}`,
       );
-      slot("prices").textContent = `${prices.join(" · ")} ${currency} ${words.perMillion}`;
+      const units = entry.pricing.response_tokens.tool === undefined ? words.perMillion : words.priceUnits;
+      slot("prices").textContent = `${prices.join(" · ")} ${currency} ${units}`;
       // a probed entry's latency and throughput, each after its column's name as the context is,
       // with their units, since the dialog has no headers to carry them
       const status = row.dataset.status as Status | undefined;
@@ -1353,7 +1359,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
       }
       for (const unit of priceUnits) {
         unit.textContent = PRICE_UNITS[currency];
-        unit.dataset.tip = `${currency} ${words.perMillion}`;
+        unit.dataset.tip = `${currency} ${words.priceUnits}`;
       }
       // the figure, after a modality tag where it has one; a set with more than one price lists
       // them all in its tooltip
@@ -1362,6 +1368,7 @@ const stroke = { fill: "none", stroke: "currentColor", "stroke-width": "2", "str
         const many = cell.querySelector<HTMLElement>(".price-many");
         if (many) many.dataset.tip = formatPriceRows(setOf(cell, currency), words.price);
       }
+      table.style.setProperty("--u-currency", JSON.stringify(currency === "CNY" ? "¥" : "$"));
       table.style.setProperty("--u-price", JSON.stringify(PRICE_UNITS[currency]));
     };
     for (const button of segmented.querySelectorAll<HTMLButtonElement>("button")) {

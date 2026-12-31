@@ -52,10 +52,15 @@ export interface KitPricing {
 // text price: an image model's output shows its image price
 export const PRICE_ORDER: readonly UsageModality[] = ["text", "image", "video", "audio", "tool"];
 
+// SDK rates and models.json stay per call. Scale only the figures readers see, before rounding.
+function displayRate(modality: UsageModality, rate: number): number {
+  return modality === "tool" ? rate * 1000 : rate;
+}
+
 /** The price a column shows of a set: its text price, else its first of image, video, audio and a call. */
 export function shownPrice(set: ModalityPrices): [UsageModality, number] {
   const modality = PRICE_ORDER.find((m) => set[m] !== undefined)!;
-  return [modality, set[modality]!];
+  return [modality, displayRate(modality, set[modality]!)];
 }
 
 /** Whether a set prices anything but text, so that the column's one figure does not tell all of it. */
@@ -66,7 +71,7 @@ export function pricedByModality(set: ModalityPrices): boolean {
 /** A set's prices in order, each after its modality's name: "text 7.50, image 30.00". */
 export function formatPriceList(set: ModalityPrices, names: Record<UsageModality, string>, separator: string): string {
   return PRICE_ORDER.filter((m) => set[m] !== undefined)
-    .map((m) => `${names[m]} ${formatPrice(set[m]!)}`)
+    .map((m) => `${names[m]} ${formatPrice(displayRate(m, set[m]!))}`)
     .join(separator);
 }
 
@@ -78,7 +83,7 @@ export function pricedMany(set: ModalityPrices): boolean {
 /** A set's prices as the rows of a tooltip (Tooltip.astro): one "name<TAB>figure" line each. */
 export function formatPriceRows(set: ModalityPrices, names: Record<UsageModality, string>): string {
   return PRICE_ORDER.filter((m) => set[m] !== undefined)
-    .map((m) => `${names[m]}\t${formatPrice(set[m]!)}`)
+    .map((m) => `${names[m]}\t${formatPrice(displayRate(m, set[m]!))}`)
     .join("\n");
 }
 
@@ -336,9 +341,9 @@ const PROMPT = {
     keyOf: (provider: string) => `${provider}'s API key`,
     modalities: "Modalities",
     context: (window: string, tokens: string) => `Context window: ${window} tokens (${tokens})`,
-    prices: "List prices per 1M tokens, USD (a call per call)",
+    prices: "List prices in USD per 1M tokens or 1,000 calls",
     price: { cached: "cached", input: "input", output: "output (thinking too)" },
-    modality: { text: "text", image: "image", video: "video", audio: "audio", tool: "per call" },
+    modality: { text: "text", image: "image", video: "video", audio: "audio", tool: "per 1,000 calls" },
     code: "Code",
     program: (language: string, file: string) => `${language}, \`${file}\`:`,
     steps: "Steps",
@@ -364,9 +369,9 @@ const PROMPT = {
     keyOf: (provider: string) => `${provider} 的 API key`,
     modalities: "模态",
     context: (window: string, tokens: string) => `上下文窗口：${window} tokens（${tokens}）`,
-    prices: "每百万 tokens 标价（美元，调用按次）",
+    prices: "美元标价（每百万 tokens 或每千次调用）",
     price: { cached: "缓存", input: "输入", output: "输出（含推理）" },
-    modality: { text: "文本", image: "图像", video: "视频", audio: "音频", tool: "每次调用" },
+    modality: { text: "文本", image: "图像", video: "视频", audio: "音频", tool: "每千次调用" },
     code: "代码",
     program: (language: string, file: string) => `${language}，\`${file}\`：`,
     steps: "步骤",
@@ -500,7 +505,7 @@ export function formatContext(tokens: number): string {
   return `${trim(tokens / 1000)}K`;
 }
 
-// a price per million tokens: two decimals from 1 up, three significant digits below, so a CNY
+// a price per million tokens or thousand calls: two decimals from 1 up, three significant digits below, so a CNY
 // list price converted to USD reads 0.143, not 0.1429
 export function formatPrice(value: number): string {
   if (value === 0) return "0";
