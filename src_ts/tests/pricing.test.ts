@@ -255,6 +255,7 @@ describe("the registry's prices", () => {
   const dashscope = "https://dashscope.aliyuncs.com/compatible-mode/v1";
   test.each<[string, string, number, number, number]>([
     [openrouter, "moonshotai/kimi-k3.2-flash", 0.3, 1.2, 0.006],
+    [openrouter, "prime-intellect/intellect-4", 0.1, 0.4, 0.01],
     [openrouter, "tencent/hy4.1-flash", 0.07, 0.281, 0.003],
     [atlascloud, "openai/gpt-6.3-astra", 10.0, 40.0, 0.4],
     [atlascloud, "zai-org/glm-5.4", 1.4, 4.4, 0.26],

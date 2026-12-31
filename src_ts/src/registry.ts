@@ -2216,6 +2216,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     thinking_levels: [],
   },
   {
+    // Prime Intellect lists a single text-only endpoint without a discount (2026-12-31).
+    model: "prime-intellect/intellect-4",
+    base_url: OPENROUTER,
+    client: "openai-responses",
+    input_modalities: ["Text"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.1, 0.4, { cached: 0.01 }),
+  },
+  {
     // Alibaba's endpoint, the only one, with no discount (read 2026-11-16); the prompt bucket
     // carries the input rate, not the $1.875 cache write
     model: "qwen/qwen4-max",
@@ -3131,6 +3141,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: cny(13.0, 68.0, { cached: 1.3 }),
   },
   {
+    // TokenDance lists video too (2026-12-31). The Moonshot client sends text and images.
+    model: "kimi-k3.1-pro-highspeed",
+    base_url: TOKENDANCE,
+    client: "moonshot-official",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: cny(26.0, 136.0, { cached: 1.3 }),
+  },
+  {
     model: "kimi-k3",
     base_url: TOKENDANCE,
     client: "moonshot-official",
@@ -3287,6 +3307,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     model: "qwen3.8-flash",
     base_url: TOKENDANCE,
     client: "openai-responses",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: cny(0.8, 2.7, { cached: 0.1 }),
+  },
+  {
+    // TokenDance lists only Chat Completions (2026-12-31). The client omits audio and video.
+    model: "qwen3.8-omni-flash",
+    base_url: TOKENDANCE,
+    client: "openai-chat",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
@@ -3604,6 +3634,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     pricing: cny(2.0, 8.0, { cached: 0.04 }),
+  },
+  {
+    // Messages and Chat Completions have equal rates (2026-12-31). The client omits video.
+    model: "ling-3.2-flash",
+    base_url: TOKENDANCE_ANTHROPIC,
+    client: "ant-messages",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: cny(2.0, 6.0, { cached: 0.4 }),
   },
   {
     model: "ling-3.1-flash",
