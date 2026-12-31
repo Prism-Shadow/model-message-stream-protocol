@@ -221,8 +221,6 @@ describe("the registry's prices", () => {
   });
 
   const google = "https://generativelanguage.googleapis.com";
-  const openrouter = "https://openrouter.ai/api/v1";
-  const fireworks = "https://api.fireworks.ai/inference/v1";
   const pricingOf = (
     model: string,
     baseUrl: string,
@@ -250,6 +248,10 @@ describe("the registry's prices", () => {
     });
   });
 
+  const openrouter = "https://openrouter.ai/api/v1";
+  const fireworks = "https://api.fireworks.ai/inference/v1";
+  const opencodeGo = "https://opencode.ai/inference/go/openai/v1";
+  const tokendance = "https://tokendance.space/gateway/v1";
   const atlascloud = "https://api.atlascloud.ai/v1";
   const siliconflow = "https://api.siliconflow.cn/v1";
   const dashscope = "https://dashscope.aliyuncs.com/compatible-mode/v1";
@@ -257,6 +259,9 @@ describe("the registry's prices", () => {
     [openrouter, "moonshotai/kimi-k3.2-flash", 0.3, 1.2, 0.006],
     [openrouter, "prime-intellect/intellect-4", 0.1, 0.4, 0.01],
     [openrouter, "tencent/hy4.1-flash", 0.07, 0.281, 0.003],
+    [opencodeGo, "deepseek-v4.1-flash-fast", 0.3, 1.2, 0.006],
+    [opencodeGo, "hy4-flash", 0.07, 0.281, 0.003],
+    [tokendance, "qwen3.8-omni-flash", 0.114286, 0.385714, 0.014286],
     [atlascloud, "openai/gpt-6.3-astra", 10.0, 40.0, 0.4],
     [atlascloud, "zai-org/glm-5.4", 1.4, 4.4, 0.26],
     [siliconflow, "tencent/Hy4.1-flash", 0.071429, 0.285714, 0.002857],

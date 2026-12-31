@@ -158,8 +158,6 @@ def _pricing_of(model: str, base_url: str, currency: str = "USD") -> ModelPricin
 
 
 _GOOGLE = "https://generativelanguage.googleapis.com"
-_OPENROUTER = "https://openrouter.ai/api/v1"
-_FIREWORKS = "https://api.fireworks.ai/inference/v1"
 
 
 def test_a_vendors_modality_prices_are_stored_by_modality():
@@ -179,6 +177,9 @@ def test_a_vendors_modality_prices_are_stored_by_modality():
 
 
 _OPENROUTER = "https://openrouter.ai/api/v1"
+_FIREWORKS = "https://api.fireworks.ai/inference/v1"
+_OPENCODE_GO = "https://opencode.ai/inference/go/openai/v1"
+_TOKENDANCE = "https://tokendance.space/gateway/v1"
 _ATLASCLOUD = "https://api.atlascloud.ai/v1"
 _SILICONFLOW = "https://api.siliconflow.cn/v1"
 _DASHSCOPE = "https://dashscope.aliyuncs.com/compatible-mode/v1"
@@ -190,6 +191,9 @@ _DASHSCOPE = "https://dashscope.aliyuncs.com/compatible-mode/v1"
         (_OPENROUTER, "moonshotai/kimi-k3.2-flash", 0.3, 1.2, 0.006),
         (_OPENROUTER, "prime-intellect/intellect-4", 0.1, 0.4, 0.01),
         (_OPENROUTER, "tencent/hy4.1-flash", 0.07, 0.281, 0.003),
+        (_OPENCODE_GO, "deepseek-v4.1-flash-fast", 0.3, 1.2, 0.006),
+        (_OPENCODE_GO, "hy4-flash", 0.07, 0.281, 0.003),
+        (_TOKENDANCE, "qwen3.8-omni-flash", 0.114286, 0.385714, 0.014286),
         (_ATLASCLOUD, "openai/gpt-6.3-astra", 10.0, 40.0, 0.4),
         (_ATLASCLOUD, "zai-org/glm-5.4", 1.4, 4.4, 0.26),
         (_SILICONFLOW, "tencent/Hy4.1-flash", 0.071429, 0.285714, 0.002857),
