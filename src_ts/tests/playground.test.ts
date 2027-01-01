@@ -471,6 +471,51 @@ describe("Playground", () => {
       },
     ],
     [
+      "OpenCode Go kimi-k3.2-flash",
+      {
+        model: "kimi-k3.2-flash",
+        client_type: "openai-chat",
+        base_url: "https://opencode.ai/inference/go/openai/v1",
+      },
+      {
+        thinking: {
+          levels: ["low", "high", "max"],
+          default: "high",
+          applies_as: {},
+        },
+      },
+    ],
+    [
+      "OpenCode Go minimax-m4",
+      {
+        model: "minimax-m4",
+        client_type: "openai-chat",
+        base_url: "https://opencode.ai/inference/go/openai/v1",
+      },
+      {
+        thinking: {
+          levels: ["low", "medium", "high", "xhigh", "max"],
+          default: "max",
+          applies_as: {},
+        },
+      },
+    ],
+    [
+      "OpenCode Go hy4-flash",
+      {
+        model: "hy4-flash",
+        client_type: "openai-chat",
+        base_url: "https://opencode.ai/inference/go/openai/v1",
+      },
+      {
+        thinking: {
+          levels: ["none", "high"],
+          default: "high",
+          applies_as: {},
+        },
+      },
+    ],
+    [
       "a model id typed in for an endpoint the registry does not list",
       {
         model: "my-model",

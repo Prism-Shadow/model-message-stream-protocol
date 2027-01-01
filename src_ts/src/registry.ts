@@ -2216,6 +2216,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     thinking_levels: [],
   },
   {
+    // Prime Intellect lists a single text-only endpoint without a discount (2026-12-31).
+    model: "prime-intellect/intellect-4",
+    base_url: OPENROUTER,
+    client: "openai-responses",
+    input_modalities: ["Text"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.1, 0.4, { cached: 0.01 }),
+  },
+  {
     // Alibaba's endpoint, the only one, with no discount (read 2026-11-16); the prompt bucket
     // carries the input rate, not the $1.875 cache write
     model: "qwen/qwen4-max",
@@ -2652,7 +2662,7 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     context_window: 200000,
     pricing: usd(0.0605, 0.4),
   },
-  // --- SiliconFlow (14 rows; key SILICONFLOW_API_KEY; CNY list prices from
+  // --- SiliconFlow (15 rows; key SILICONFLOW_API_KEY; CNY list prices from
   // https://siliconflow.cn/pricing, and context windows and image input from the model records
   // that page embeds, read 2026-10-19, the row added 2026-10-24 naming its read date). There is
   // no public pricing API. Its DeepSeek Flash rows store the 02:00-08:00 (Beijing) rate, as the
@@ -2763,6 +2773,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 262144,
     pricing: cny(3.0, 12.0),
+  },
+  {
+    // https://www.siliconflow.cn/models/tencent%2FHy4.1-flash (2026-12-31)
+    model: "tencent/Hy4.1-flash",
+    base_url: SILICONFLOW,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: cny(0.5, 2.0, { cached: 0.02 }),
   },
   {
     model: "tencent/Hy4-preview",
@@ -3121,6 +3141,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: cny(13.0, 68.0, { cached: 1.3 }),
   },
   {
+    // TokenDance lists video too (2026-12-31). The Moonshot client sends text and images.
+    model: "kimi-k3.1-pro-highspeed",
+    base_url: TOKENDANCE,
+    client: "moonshot-official",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: cny(26.0, 136.0, { cached: 1.3 }),
+  },
+  {
     model: "kimi-k3",
     base_url: TOKENDANCE,
     client: "moonshot-official",
@@ -3277,6 +3307,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     model: "qwen3.8-flash",
     base_url: TOKENDANCE,
     client: "openai-responses",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: cny(0.8, 2.7, { cached: 0.1 }),
+  },
+  {
+    // TokenDance lists only Chat Completions (2026-12-31). The client omits audio and video.
+    model: "qwen3.8-omni-flash",
+    base_url: TOKENDANCE,
+    client: "openai-chat",
     input_modalities: ["Text", "Image"],
     output_modalities: ["Text"],
     context_window: 1000000,
@@ -3596,6 +3636,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: cny(2.0, 8.0, { cached: 0.04 }),
   },
   {
+    // Messages and Chat Completions have equal rates (2026-12-31). The client omits video.
+    model: "ling-3.2-flash",
+    base_url: TOKENDANCE_ANTHROPIC,
+    client: "ant-messages",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: cny(2.0, 6.0, { cached: 0.4 }),
+  },
+  {
     model: "ling-3.1-flash",
     base_url: TOKENDANCE_ANTHROPIC,
     client: "ant-messages",
@@ -3791,15 +3841,13 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Video"],
     pricing: cny(0.0, null, { video: { response: 600.0 } }),
   },
-  // --- OpenCode Go (34 rows; key OPENCODE_API_KEY; ids and each row's protocol from the endpoints
-  // table of https://opencode.ai/v2/docs/console/go/, USD per-token rates from its usage-limits
-  // table, and context windows and input modalities from models.dev's `opencode-go` provider
-  // (https://models.dev/api.json), all read 2026-10-24, and the six rows added 2026-11-28 from the
-  // public models endpoint https://opencode.ai/inference/go/v1/models; unverified: no live call was
-  // made, for want of a key). A subscription gateway: a rate is what a request draws from the Go
-  // ($10) or Go Plus ($40) monthly allowance, the same on both plans. Rows on the Messages
-  // protocol, like the vendors' own rows, keep the input rate in the prompt bucket; the docs price
-  // their cache writes apart.
+  // --- OpenCode Go (OPENCODE_API_KEY). Rates measure subscription allowance consumed per
+  // million tokens. Source for current chat rows: https://opencode.ai/inference/go/v1/models
+  // (2026-12-31). Legacy rows keep the last published rates. Messages rows use the input
+  // price in the prompt bucket and exclude separate cache writes.
+  // For Chat Completions, the recommended @opencode/ai openai-compatible adapter sends
+  // reasoning_effort. Use the model's capabilities.reasoning.effort and documented default.
+  // Limit inputs to text and images that the openai-chat client can forward.
   {
     // base tier for prompts up to 200K tokens; every rate doubles above it
     model: "grok-4.7",
@@ -3809,6 +3857,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 500000,
     pricing: usd(2.0, 6.0, { cached: 0.5 }),
+  },
+  {
+    model: "glm-5.4",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
+    thinking_levels: [ThinkingLevel.LOW, ThinkingLevel.HIGH, ThinkingLevel.MAX],
   },
   {
     model: "glm-5.3-flash",
@@ -3880,6 +3938,17 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: usd(4.0, 20.0, { cached: 0.2 }),
   },
   {
+    model: "kimi-k3.2-flash",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.3, 1.2, { cached: 0.006 }),
+    thinking_levels: [ThinkingLevel.LOW, ThinkingLevel.HIGH, ThinkingLevel.MAX],
+    default_thinking_level: ThinkingLevel.HIGH,
+  },
+  {
     model: "kimi-k3.1-pro",
     base_url: OPENCODE_GO,
     client: "openai-chat",
@@ -3926,6 +3995,22 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: usd(0.3, 1.2, { cached: 0.006 }),
   },
   {
+    model: "step-5",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(1.0, 2.7, { cached: 0.1 }),
+    thinking_levels: [
+      ThinkingLevel.LOW,
+      ThinkingLevel.MEDIUM,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.XHIGH,
+      ThinkingLevel.MAX,
+    ],
+  },
+  {
     model: "step-5-preview",
     base_url: OPENCODE_GO,
     client: "openai-chat",
@@ -3969,6 +4054,23 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(0.435, 0.87, { cached: 0.003625 }),
+  },
+  {
+    model: "minimax-m4",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(0.8, 3.1, { cached: 0.05 }),
+    thinking_levels: [
+      ThinkingLevel.LOW,
+      ThinkingLevel.MEDIUM,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.XHIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.MAX,
   },
   {
     model: "minimax-m3.1-flash",
@@ -4048,9 +4150,8 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: usd(0.4, 1.6, { cached: 0.04 }),
   },
   {
-    // off-peak rate for this row and the next; weekday peak hours (UTC 01:00-04:00,
-    // 06:00-10:00) cost double, and both need the Global region in the workspace's privacy
-    // settings
+    // DeepSeek shows off-peak rates. Weekday peak hours (UTC 01:00-04:00,
+    // 06:00-10:00) cost double on Flash, Flash Fast and Pro.
     model: "deepseek-v4.1-flash",
     base_url: OPENCODE_GO,
     client: "openai-chat",
@@ -4060,6 +4161,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: usd(0.15, 0.6, { cached: 0.003 }),
   },
   {
+    model: "deepseek-v4.1-flash-fast",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(0.3, 1.2, { cached: 0.006 }),
+    thinking_levels: [ThinkingLevel.LOW, ThinkingLevel.HIGH, ThinkingLevel.MAX],
+  },
+  {
     model: "deepseek-v4-pro",
     base_url: OPENCODE_GO,
     client: "openai-chat",
@@ -4067,6 +4178,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     pricing: usd(0.66, 1.98, { cached: 0.022 }),
+  },
+  {
+    model: "hy4-flash",
+    base_url: OPENCODE_GO,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.07, 0.281, { cached: 0.003 }),
+    thinking_levels: [ThinkingLevel.NONE, ThinkingLevel.HIGH],
   },
   {
     model: "hy4",
@@ -4123,16 +4244,30 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     client: "openai-chat",
     input_modalities: ["Text"],
     output_modalities: ["Text"],
-    context_window: 262144,
+    context_window: 1048576,
     pricing: usd(0.0, 0.0),
   },
-  // --- Fireworks AI (13 rows; key FIREWORKS_API_KEY; ids, client and base URL from the
-  // penguin-harness catalog, and USD serverless prices, context windows and image input from each
-  // model's page at https://fireworks.ai/models/<owner>/<slug>, read 2026-10-24; unverified: no
-  // live call was made, for want of a key). The pages show a 1,048,576-token window as "1040k"
-  // beside the exact figure in their FAQ, so a bare "1040k" is recorded as 1048576. Six of the
-  // models are on-demand only on the read date and their pages list no serverless price; those
-  // rows carry the harness catalog's price.
+  // --- Fireworks AI (FIREWORKS_API_KEY). Serverless Chat Completions models with tool
+  // calling, checked on 2026-12-31 against https://fireworks.ai/models?deployment=serverless
+  // and each model card. Standard USD rates per million tokens. On-demand rows retain their
+  // historical prices. Kimi K3.2 Flash describes its window as one million tokens.
+  // The V4.1 effort levels follow https://docs.fireworks.ai/api-reference/post-chatcompletions.
+  {
+    model: "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.15, 0.6, { cached: 0.003 }),
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.HIGH,
+  },
   {
     model: "accounts/fireworks/models/deepseek-v4p1-flash",
     base_url: FIREWORKS,
@@ -4141,9 +4276,22 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(0.3, 1.2, { cached: 0.006 }),
-    // Fireworks documents reasoning_effort for this model (docs.fireworks.ai chat completions, read
-    // 2026-12-13). DeepSeek V4.1: none turns thinking off, medium and xhigh run as high; high is
-    // the default
+    thinking_levels: [
+      ThinkingLevel.NONE,
+      ThinkingLevel.LOW,
+      ThinkingLevel.HIGH,
+      ThinkingLevel.MAX,
+    ],
+    default_thinking_level: ThinkingLevel.HIGH,
+  },
+  {
+    model: "accounts/fireworks/models/deepseek-v4p1-flash-1017",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.3, 1.2, { cached: 0.006 }),
     thinking_levels: [
       ThinkingLevel.NONE,
       ThinkingLevel.LOW,
@@ -4233,6 +4381,24 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     default_thinking_level: ThinkingLevel.LOW,
   },
   {
+    model: "accounts/fireworks/models/ember-1",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(3, 15, { cached: 0.3 }),
+  },
+  {
+    model: "accounts/fireworks/models/glm-5p4",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
+  },
+  {
     model: "accounts/fireworks/models/glm-5p3",
     base_url: FIREWORKS,
     client: "openai-chat",
@@ -4270,7 +4436,43 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     default_thinking_level: ThinkingLevel.MAX,
   },
   {
-    // the page also lists audio input, which openai-chat does not send
+    model: "accounts/fireworks/models/hy4p1-flash",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 524288,
+    pricing: usd(0.07, 0.281, { cached: 0.003 }),
+  },
+  {
+    model: "accounts/fireworks/models/hy4-flash",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 524288,
+    pricing: usd(0.07, 0.281, { cached: 0.003 }),
+  },
+  {
+    model: "accounts/fireworks/models/inkling-2-small",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.3, 1, { cached: 0.03 }),
+  },
+  {
+    model: "accounts/fireworks/models/inkling-2-mini",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.15, 0.5, { cached: 0.015 }),
+  },
+  {
+    // on-demand only; the harness catalog's price. openai-chat does not send audio input
     model: "accounts/fireworks/models/inkling",
     base_url: FIREWORKS,
     client: "openai-chat",
@@ -4278,6 +4480,24 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 1048576,
     pricing: usd(1.0, 4.05, { cached: 0.17 }),
+  },
+  {
+    model: "accounts/fireworks/models/kimi-k3p2-flash",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: usd(0.3, 1.2, { cached: 0.006 }),
+  },
+  {
+    model: "accounts/fireworks/models/kimi-k3p1-pro",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(2, 10, { cached: 0.2 }),
   },
   {
     model: "accounts/fireworks/models/kimi-k3",
@@ -4310,8 +4530,25 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     pricing: usd(0.95, 4.0, { cached: 0.19 }),
   },
   {
-    // the page serves a 512K window, below the model's native 1,048,576 (512,000 on
-    // models.dev; the harness has 524,288), and takes no image input
+    model: "accounts/fireworks/models/minimax-m4",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.8, 3.1, { cached: 0.05 }),
+  },
+  {
+    model: "accounts/fireworks/models/minimax-m3p1-flash",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.15, 0.6, { cached: 0.015 }),
+  },
+  {
+    // The Serverless endpoint takes text only and lists 512,000 tokens.
     model: "accounts/fireworks/models/minimax-m3",
     base_url: FIREWORKS,
     client: "openai-chat",
@@ -4319,6 +4556,51 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 512000,
     pricing: usd(0.3, 1.2, { cached: 0.06 }),
+  },
+  {
+    model: "accounts/fireworks/models/muse-spark-open",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(1.25, 4.25, { cached: 0.15 }),
+  },
+  {
+    model: "accounts/fireworks/models/nemotron-3p5-super-vl",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(0.2, 0.5, { cached: 0.04 }),
+  },
+  {
+    model: "accounts/fireworks/models/nemotron-lightning-3p5-30b-a3b",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text"],
+    output_modalities: ["Text"],
+    context_window: 262144,
+    pricing: usd(0.05, 0.2, { cached: 0.01 }),
+  },
+  {
+    model: "accounts/fireworks/models/nemotron-3-ultra-nvfp4",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text"],
+    output_modalities: ["Text"],
+    context_window: 262144,
+    pricing: usd(0.6, 2.4, { cached: 0.12 }),
+  },
+  {
+    model: "accounts/fireworks/models/qwen4-max",
+    base_url: FIREWORKS,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(1.5, 4.5, { cached: 0.075 }),
   },
   {
     // the page gives no context length; the window is the harness catalog's, the vendor's
@@ -4331,7 +4613,7 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     context_window: 1000000,
     pricing: usd(2.0, 6.0, { cached: 0.25 }),
   },
-  // --- DashScope (11 rows; key DASHSCOPE_API_KEY; ids, client and base URL from the
+  // --- DashScope (12 rows; key DASHSCOPE_API_KEY; ids, client and base URL from the
   // penguin-harness catalog, and CNY list prices and input modalities from each model's page at
   // https://www.qianwenai.com/models/<id>, read 2026-10-24, the row added 2026-11-16 naming its
   // sources and read date; unverified: no live call was made, for want of a key). Alibaba Cloud
@@ -4347,6 +4629,16 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 1000000,
     pricing: cny(1.0, 4.0, { cached: 0.1 }),
+  },
+  {
+    // https://www.qianwenai.com/models/kimi%2Fkimi-k3.2-flash (2026-12-31)
+    model: "kimi/kimi-k3.2-flash",
+    base_url: DASHSCOPE,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1000000,
+    pricing: cny(2.0, 8.0, { cached: 0.04 }),
   },
   {
     model: "kimi/kimi-k3",
@@ -4535,7 +4827,7 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     context_window: 1000000,
     pricing: cny(2.0, 8.0, { cached: 0.4 }),
   },
-  // --- Atlas Cloud (3 rows; key ATLASCLOUD_API_KEY; ids, client and base URL from the
+  // --- Atlas Cloud (5 rows; key ATLASCLOUD_API_KEY; ids, client and base URL from the
   // penguin-harness catalog, USD prices, context windows and input modalities from the public
   // catalog API, https://api.atlascloud.ai/v1/models, and list prices from
   // https://www.atlascloud.ai/pricing/models, read 2026-10-24; unverified: no live call was made,
@@ -4568,6 +4860,26 @@ const SUPPORTED_MODELS: RegistryEntry[] = [
     output_modalities: ["Text"],
     context_window: 262144,
     pricing: usd(0.248, 1.485),
+  },
+  {
+    // https://www.atlascloud.ai/pricing/models (2026-12-31), this row and the next.
+    // As on the direct route, the prompt rate is the 30-minute cache-write rate up to 272K input.
+    model: "openai/gpt-6.3-astra",
+    base_url: ATLASCLOUD,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1050000,
+    pricing: usd(10.0, 40.0, { cached: 0.4 }),
+  },
+  {
+    model: "zai-org/glm-5.4",
+    base_url: ATLASCLOUD,
+    client: "openai-chat",
+    input_modalities: ["Text", "Image"],
+    output_modalities: ["Text"],
+    context_window: 1048576,
+    pricing: usd(1.4, 4.4, { cached: 0.26 }),
   },
   // --- Penguin Go (17 rows; key PENGUIN_GO_API_KEY; ids, context windows, image input and the
   // relay's list prices from the penguin-harness catalog, which carries the owner-confirmed relay

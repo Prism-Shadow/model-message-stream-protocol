@@ -404,6 +404,33 @@ def test_chat_app_serves_the_registry_to_the_model_menu():
             id="a catalog endpoint that states its levels",
         ),
         pytest.param(
+            {
+                "model": "kimi-k3.2-flash",
+                "client_type": "openai-chat",
+                "base_url": "https://opencode.ai/inference/go/openai/v1",
+            },
+            {"thinking": {"levels": ["low", "high", "max"], "default": "high", "applies_as": {}}},
+            id="OpenCode Go kimi-k3.2-flash",
+        ),
+        pytest.param(
+            {
+                "model": "minimax-m4",
+                "client_type": "openai-chat",
+                "base_url": "https://opencode.ai/inference/go/openai/v1",
+            },
+            {"thinking": {"levels": ["low", "medium", "high", "xhigh", "max"], "default": "max", "applies_as": {}}},
+            id="OpenCode Go minimax-m4",
+        ),
+        pytest.param(
+            {
+                "model": "hy4-flash",
+                "client_type": "openai-chat",
+                "base_url": "https://opencode.ai/inference/go/openai/v1",
+            },
+            {"thinking": {"levels": ["none", "high"], "default": "high", "applies_as": {}}},
+            id="OpenCode Go hy4-flash",
+        ),
+        pytest.param(
             {"model": "my-model", "client_type": "openai-chat", "base_url": "https://llm.example.test/v1"},
             {
                 "thinking": {

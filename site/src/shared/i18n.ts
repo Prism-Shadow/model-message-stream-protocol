@@ -63,6 +63,7 @@ export const STRINGS = {
       noMatch: "No model matches.",
       currency: "Currency",
       perMillion: "per 1M tokens",
+      priceUnits: "per 1M tokens or 1,000 calls",
       json: "The catalog as JSON",
       columns: {
         model: "Model",
@@ -77,10 +78,10 @@ export const STRINGS = {
         throughput: "Throughput",
       },
       modality: { Text: "Text", Image: "Image", Video: "Video", Audio: "Audio", Embed: "Embedding", Web: "Web", in: "In", out: "Out" },
-      // a price set's modalities, as a price's tooltip and the kit list them; a call is priced per call
-      price: { text: "text", image: "image", video: "video", audio: "audio", tool: "per call" },
+      // a price set's modalities, as a price's tooltip and the kit list them; tool prices are per thousand calls
+      price: { text: "text", image: "image", video: "video", audio: "audio", tool: "per 1,000 calls" },
       // the tag before a column's figure where the set has no text price
-      priceTag: { image: "img", video: "video", audio: "audio", tool: "call" },
+      priceTag: { image: "img", video: "video", audio: "audio", tool: "1K calls" },
       // the thinking cell: the header's legend for the accent the default takes, the levels in words
       // (the cell's hidden text and the kit dialog), and the tooltip's rows
       thinking: {
@@ -212,6 +213,7 @@ export const STRINGS = {
       noMatch: "没有匹配的模型。",
       currency: "货币",
       perMillion: "每百万 tokens",
+      priceUnits: "每百万 tokens 或每千次调用",
       json: "JSON 格式的模型目录",
       columns: {
         model: "模型",
@@ -226,8 +228,8 @@ export const STRINGS = {
         throughput: "吞吐",
       },
       modality: { Text: "文本", Image: "图像", Video: "视频", Audio: "音频", Embed: "向量", Web: "网页", in: "输入", out: "输出" },
-      price: { text: "文本", image: "图像", video: "视频", audio: "音频", tool: "每次调用" },
-      priceTag: { image: "图像", video: "视频", audio: "音频", tool: "次" },
+      price: { text: "文本", image: "图像", video: "视频", audio: "音频", tool: "每千次调用" },
+      priceTag: { image: "图像", video: "视频", audio: "音频", tool: "千次调用" },
       thinking: {
         unit: "默认",
         off: "关闭",

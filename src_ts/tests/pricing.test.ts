@@ -248,13 +248,44 @@ describe("the registry's prices", () => {
     });
   });
 
-  test.each<[string, number, number, number]>([
-    ["moonshotai/kimi-k3.2-flash", 0.3, 1.2, 0.006],
-    ["tencent/hy4.1-flash", 0.07, 0.281, 0.003],
+  const openrouter = "https://openrouter.ai/api/v1";
+  const fireworks = "https://api.fireworks.ai/inference/v1";
+  const opencodeGo = "https://opencode.ai/inference/go/openai/v1";
+  const tokendance = "https://tokendance.space/gateway/v1";
+  const atlascloud = "https://api.atlascloud.ai/v1";
+  const siliconflow = "https://api.siliconflow.cn/v1";
+  const dashscope = "https://dashscope.aliyuncs.com/compatible-mode/v1";
+  test.each<[string, string, number, number, number]>([
+    [openrouter, "moonshotai/kimi-k3.2-flash", 0.3, 1.2, 0.006],
+    [openrouter, "prime-intellect/intellect-4", 0.1, 0.4, 0.01],
+    [openrouter, "tencent/hy4.1-flash", 0.07, 0.281, 0.003],
+    [opencodeGo, "deepseek-v4.1-flash-fast", 0.3, 1.2, 0.006],
+    [opencodeGo, "hy4-flash", 0.07, 0.281, 0.003],
+    [tokendance, "qwen3.8-omni-flash", 0.114286, 0.385714, 0.014286],
+    [atlascloud, "openai/gpt-6.3-astra", 10.0, 40.0, 0.4],
+    [atlascloud, "zai-org/glm-5.4", 1.4, 4.4, 0.26],
+    [siliconflow, "tencent/Hy4.1-flash", 0.071429, 0.285714, 0.002857],
+    [dashscope, "kimi/kimi-k3.2-flash", 0.285714, 1.142857, 0.005714],
+    [fireworks, "accounts/fireworks/models/kimi-k3p2-flash", 0.3, 1.2, 0.006],
+    [fireworks, "accounts/fireworks/models/hy4p1-flash", 0.07, 0.281, 0.003],
+    [
+      fireworks,
+      "accounts/fireworks/models/deepseek-v4p1-flash-1214",
+      0.15,
+      0.6,
+      0.003,
+    ],
+    [
+      fireworks,
+      "accounts/fireworks/models/deepseek-v4p1-flash-1017",
+      0.3,
+      1.2,
+      0.006,
+    ],
   ])(
-    "OpenRouter uses list rates before discounts for %s",
-    (model, prompt, response, cached) => {
-      expect(pricingOf(model, "https://openrouter.ai/api/v1")).toEqual({
+    "%s uses list rates before discounts for %s",
+    (baseUrl, model, prompt, response, cached) => {
+      expect(pricingOf(model, baseUrl)).toEqual({
         currency: "USD",
         prompt_tokens: { text: prompt },
         response_tokens: { text: response },
@@ -304,7 +335,7 @@ describe("the registry's prices", () => {
       ["claude-opus-5-5", "https://api.anthropic.com", "USD"],
       ["gemini-4-neon", google, "USD"],
       ["gemini-nano-banana-2.1", google, "USD"],
-      ["perplexity/sonar", "https://openrouter.ai/api/v1", "USD"],
+      ["perplexity/sonar", openrouter, "USD"],
       ["minimax-m3.1-flash", "https://tokendance.space/gateway", "CNY"],
       ["gemini-4-argon", "https://go.penguin.ooo/api/v1", "USD"],
     ];
